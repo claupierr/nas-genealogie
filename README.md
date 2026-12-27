@@ -13,7 +13,20 @@ qu'une.
 > ⚠️ **Généalogie n'a pas de mot de passe** : quiconque atteint l'adresse voit tout, y compris les personnes vivantes. Gardez-la sur votre
 > ordinateur, sur un réseau local de confiance ou derrière un VPN (Tailscale, WireGuard…). **Ne l'exposez jamais sur Internet.**
 
-## Démarrer en cinq minutes
+## Sous Windows : rien à installer
+
+Windows 10 ou 11 (64 bits). **[Télécharger Genealogie-Windows.zip](https://github.com/claupierr/nas-genealogie/releases/latest/download/Genealogie-Windows.zip)**
+
+1. Clic droit sur le ZIP, **Extraire tout…**
+2. Copiez vos fichiers `.ged` dans le dossier **`gedcom`** (ou, pour essayer, ceux du dossier `exemples`).
+3. Double-cliquez sur **Lancer Genealogie** : l'application s'ouvre dans le navigateur. Fermer la fenêtre noire l'arrête.
+4. « Ouvrir la gestion des données », puis **Rafraîchir**.
+
+« Windows a protégé votre ordinateur » : l'application n'est pas signée. « Informations complémentaires », puis « Exécuter quand même ».
+Elle n'est visible que depuis ce PC. Vos `.ged` sont ailleurs ? **Changer de dossier** ouvre le réglage (`GENEALOGIE_SOURCE` dans `.env`). Pour
+mettre à jour, fermez l'application et extrayez le nouveau ZIP au même endroit : fichiers, réglages et choix sont gardés.
+
+## Avec Docker, en cinq minutes
 
 Il faut [Docker](https://docs.docker.com/get-docker/) et Git.
 
@@ -79,7 +92,7 @@ L'arbre se reconstruit depuis vos `.ged` ; seuls vos choix (`choix.sqlite`) ne s
 
 ## Installer sans Docker
 
-Python 3.12 ou plus récent (essayé sous Linux, avec Python 3.12 et 3.14). Sous Ubuntu et Debian, installez d'abord
+Python 3.12 ou plus récent (essayé sous Linux, avec Python 3.12 et 3.14 ; pour Windows, prendre le ZIP ci-dessus). Sous Ubuntu et Debian, installez d'abord
 `sudo apt install python3-venv`.
 
 ```bash
@@ -127,6 +140,7 @@ serveur/     principal.py (point d'entrée) · api/ (routes) · gedcom/ (lecture
 web/         pages, css/app.css, js/ : noyau/ · donnees/ (calculs purs) · rendu/ · gestes/ · pages/ ; carte/ ; vendor/
 tests/       unittest (Python) et Deno (js/), sur des familles fictives
 systemd/     service et sauvegarde hebdomadaire
+windows/     lanceur, .bat et fabrication du ZIP (essayé et publié par .github/workflows/windows.yml)
 ```
 
 ```bash

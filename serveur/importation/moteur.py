@@ -15,7 +15,7 @@ from pathlib import Path
 import configuration
 from calculs import derivation
 from rapprochement.identite import Identites
-from stockage import arbre, choix
+from stockage import arbre, bascule, choix
 
 from . import dossier
 
@@ -56,7 +56,7 @@ class Moteur:
     def demarrer(self) -> None:
         """Au lancement du service : une construction interrompue est oubliée, l'ancienne base n'a pas bougé."""
         configuration.DONNEES.mkdir(parents=True, exist_ok=True)
-        configuration.BASE_NOUVELLE.unlink(missing_ok=True)
+        bascule.effacer(configuration.BASE_NOUVELLE)
 
     # --- dossier source ---
     def comparer_dossier(self, choisis) -> dict:
@@ -157,7 +157,7 @@ class Moteur:
     def _suivre(self, plan: dict) -> None:
         dernier = {}
         try:
-            with subprocess.Popen([sys.executable, str(_TACHE)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as processus:
+            with subprocess.Popen([sys.executable, str(_TACHE)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8") as processus:
                 json.dump(plan, processus.stdin)
                 processus.stdin.close()
                 for ligne in processus.stdout:
@@ -173,22 +173,16 @@ class Moteur:
                 self._basculer(resultat)
         except Exception as erreur:  # fil d'arrière-plan : l'échec est journalisé et montré, l'ancienne base reste en service
             journal.exception("Rafraîchissement en échec")
-            configuration.BASE_NOUVELLE.unlink(missing_ok=True)
+            bascule.effacer(configuration.BASE_NOUVELLE)
             self._poser(phase="echec", erreur=str(erreur))
 
     def _basculer(self, resultat: dict) -> None:
         if resultat["action"] == "construire" and configuration.BASE.exists():
-            self._garder(configuration.BASE_PRECEDENTE)
-        configuration.BASE_NOUVELLE.replace(configuration.BASE)
+            bascule.doubler(configuration.BASE, configuration.BASE_PRECEDENTE)
+        bascule.remplacer(configuration.BASE_NOUVELLE, configuration.BASE)
         self._actualiser_designations()
         self._poser(phase="repos", termine=resultat)
         self.apres_bascule()
-
-    @staticmethod
-    def _garder(copie: Path) -> None:
-        """Second nom pour la base en service : elle ne manque à aucun moment, même si le serveur s'arrête pendant la bascule."""
-        copie.unlink(missing_ok=True)
-        copie.hardlink_to(configuration.BASE)
 
     @staticmethod
     def _actualiser_designations() -> None:
@@ -213,7 +207,7 @@ class Moteur:
                 self._poser(phase="echec", erreur=str(erreur))
                 raise
         else:
-            configuration.BASE_NOUVELLE.unlink(missing_ok=True)
+            bascule.effacer(configuration.BASE_NOUVELLE)
             self._poser(phase="repos")
 
     def revenir(self) -> None:
@@ -222,9 +216,9 @@ class Moteur:
             raise ValueError("Aucune base précédente")
         self._reserver()
         try:
-            self._garder(configuration.BASE_NOUVELLE)
-            configuration.BASE_PRECEDENTE.replace(configuration.BASE)
-            configuration.BASE_NOUVELLE.replace(configuration.BASE_PRECEDENTE)
+            bascule.doubler(configuration.BASE, configuration.BASE_NOUVELLE)
+            bascule.remplacer(configuration.BASE_PRECEDENTE, configuration.BASE)
+            bascule.remplacer(configuration.BASE_NOUVELLE, configuration.BASE_PRECEDENTE)
             self._actualiser_designations()
         finally:
             self._poser(phase="repos")

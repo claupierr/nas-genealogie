@@ -19,3 +19,6 @@ tests
 notes.txt
 Dockerfile
 docker-compose.yml
+windows
+.github
+.gitattributes

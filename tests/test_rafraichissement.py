@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from importation.moteur import moteur  # noqa: E402
 from principal import app  # noqa: E402
 import sauvegarde  # noqa: E402
-from stockage import consultation  # noqa: E402
+from stockage import bascule, consultation  # noqa: E402
 
 
 def empreintes() -> dict:
@@ -41,8 +41,8 @@ class Rafraichissement(unittest.TestCase):
                 f.unlink()
         for f, octets in self.reference.items():
             (DONNEES / f"{f}.essai").write_bytes(octets)
-            (DONNEES / f"{f}.essai").replace(DONNEES / f)  # d'un coup, comme l'application : une préparation de dessin peut être en cours
-        (DONNEES / "arbre-precedente.sqlite").unlink(missing_ok=True)
+            bascule.remplacer(DONNEES / f"{f}.essai", DONNEES / f)  # d'un coup, comme l'application : une préparation de dessin peut être en cours
+        bascule.effacer(DONNEES / "arbre-precedente.sqlite")
         moteur._poser(phase="repos")
 
     # --- outils ---

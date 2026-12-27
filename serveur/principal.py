@@ -38,7 +38,8 @@ ENTETES_SECURITE = {
 
 FOND = "application/vnd.pmtiles"  # fond de carte
 mimetypes.add_type(FOND, ".pmtiles")
-mimetypes.add_type("text/javascript", ".mjs")
+for suffixe, nature in ((".js", "text/javascript"), (".mjs", "text/javascript"), (".css", "text/css"), (".svg", "image/svg+xml")):
+    mimetypes.add_type(nature, suffixe)  # Windows les lit dans son registre, parfois faux : la page resterait blanche
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=cycle_de_vie)
 app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=1,

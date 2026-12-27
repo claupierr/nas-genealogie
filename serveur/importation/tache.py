@@ -65,6 +65,8 @@ def rederiver(plan: dict) -> dict:
 
 
 if __name__ == "__main__":
+    sys.stdin.reconfigure(encoding="utf-8")  # comme `moteur` : Windows prendrait sinon son propre encodage
+    sys.stdout.reconfigure(encoding="utf-8")
     demande = json.load(sys.stdin)
     try:
         _dire(resultat={"construire": construire, "rederiver": rederiver}[demande["action"]](demande))

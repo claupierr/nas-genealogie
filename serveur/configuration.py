@@ -11,7 +11,7 @@ def _lire_env(chemin: Path) -> dict[str, str]:
     valeurs: dict[str, str] = {}
     if not chemin.is_file():
         return valeurs
-    for numero, ligne in enumerate(chemin.read_text(encoding="utf-8").splitlines(), 1):
+    for numero, ligne in enumerate(chemin.read_text(encoding="utf-8-sig").splitlines(), 1):
         ligne = ligne.strip()
         if not ligne or ligne.startswith("#"):
             continue
@@ -26,7 +26,8 @@ _ENV = _lire_env(RACINE / ".env")
 
 
 def _chemin(cle: str, defaut: Path) -> Path:
-    return Path(os.environ.get(cle, _ENV.get(cle, str(defaut))))
+    """Un chemin relatif part du dossier du projet, d'où que le serveur soit lancé."""
+    return RACINE / os.environ.get(cle, _ENV.get(cle, str(defaut)))
 
 
 SOURCE = _chemin("GENEALOGIE_SOURCE", RACINE / "gedcom")  # .ged : lecture seule, jamais d'écriture

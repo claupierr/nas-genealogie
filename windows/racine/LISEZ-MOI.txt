@@ -1,0 +1,59 @@
+GÉNÉALOGIE - votre arbre généalogique, sur votre PC
+===================================================
+
+Il faut Windows 10 ou 11 (64 bits). Rien à installer.
+
+
+PREMIÈRE FOIS
+
+1. Décompressez le ZIP : clic droit dessus, « Extraire tout... ».
+   Choisissez un endroit simple, par exemple le dossier Documents.
+
+2. Dans votre logiciel ou site de généalogie, exportez votre arbre
+   au format GEDCOM (.ged). Un fichier par branche de la famille.
+
+3. Copiez ces fichiers .ged dans le dossier « gedcom ».
+   Pas de fichier ? Copiez-y ceux du dossier « exemples »
+   (une famille inventée).
+
+4. Double-cliquez sur « Lancer Genealogie ».
+   Une fenêtre noire s'ouvre, puis l'application apparaît
+   dans votre navigateur.
+
+5. Cliquez sur « Ouvrir la gestion des données »,
+   puis sur « Rafraîchir ».
+
+
+WINDOWS AFFICHE UN AVERTISSEMENT ?
+
+« Windows a protégé votre ordinateur » : cliquez sur
+« Informations complémentaires », puis « Exécuter quand même ».
+Ce message vient de ce que l'application n'est pas signée
+(une signature est payante). Ne l'acceptez que si le ZIP vient de
+https://github.com/claupierr/nas-genealogie
+
+
+ENSUITE
+
+- Ouvrir : double-clic sur « Lancer Genealogie ».
+- Fermer : fermez la fenêtre noire. Fermer l'onglet ne suffit pas.
+- Arbre modifié : exportez-le sous le même nom de fichier,
+  remplacez l'ancien, puis « Rafraîchir ».
+- Vos .ged sont ailleurs ? « Changer de dossier » ouvre le fichier
+  de réglages (.env) : écrivez l'emplacement après
+  GENEALOGIE_SOURCE= , enregistrez, relancez l'application.
+
+
+NOUVELLE VERSION
+
+Fermez l'application, puis décompressez le nouveau ZIP au même
+endroit en acceptant de remplacer les fichiers. Vos .ged, vos
+réglages et vos choix sont gardés.
+
+
+VIE PRIVÉE
+
+Tout reste sur ce PC : aucun compte, aucun envoi sur Internet.
+L'application n'est visible que depuis ce PC.
+Vos choix (personnes réunies, lieux corrigés) sont dans le dossier
+« data » : c'est lui qu'il faut copier pour les sauvegarder.
