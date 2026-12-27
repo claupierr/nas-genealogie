@@ -1,0 +1,45 @@
+// Fond de carte : MapLibre et tuiles servies par l'application, aux couleurs du thème. Aucune requête extérieure.
+import { AttributionControl, Map as Carte, addProtocol } from '../../vendor/maplibre/maplibre-gl.mjs';
+import { Protocol } from '../../vendor/pmtiles.js';
+import { couleur, suivreTheme } from './toile.js';
+
+addProtocol('pmtiles', new Protocol().tile);
+const SOURCES = 'Natural Earth · <a href="https://www.geonames.org" target="_blank" rel="noopener noreferrer">GeoNames</a> (CC BY 4.0) · MapLibre';
+
+function style(villes) {
+  const [mer, terre, cote, texte] = ['mer', 'terre', 'cote', 'texte-2'].map(couleur);
+  const couche = (id, type, source, paint, reste = {}) => ({ id, type, source: 'fond', 'source-layer': source, paint, ...reste });
+  const noms = { 'text-color': texte, 'text-halo-color': terre, 'text-halo-width': 1.2 };
+  return {
+    version: 8,
+    glyphs: new URL('carte/glyphes/{fontstack}/{range}.pbf', document.baseURI).href.replaceAll('%7B', '{').replaceAll('%7D', '}'),
+    sources: { fond: { type: 'vector', url: `pmtiles://${new URL('carte/monde.pmtiles', document.baseURI).href}`, attribution: SOURCES } },
+    layers: [
+      { id: 'mer', type: 'background', paint: { 'background-color': mer } },
+      couche('terres', 'fill', 'pays', { 'fill-color': terre }),
+      couche('lacs', 'fill', 'lacs', { 'fill-color': mer }),
+      couche('regions', 'line', 'regions', { 'line-color': cote, 'line-width': 0.4 }, { minzoom: 5 }),
+      couche('frontieres', 'line', 'pays', { 'line-color': cote, 'line-width': 1 }),
+      ...(villes ? [
+        couche('points-villes', 'circle', 'villes', { 'circle-color': texte, 'circle-radius': 1.8 }, { minzoom: 4 }),
+        couche('noms-villes', 'symbol', 'villes', noms, { minzoom: 4, layout: { 'text-field': ['get', 'nom'], 'text-font': ['Noto Sans Regular'],
+          'text-size': 11, 'text-anchor': 'top', 'text-offset': [0, 0.4], 'symbol-sort-key': ['-', 0, ['get', 'pop']] } }),
+      ] : [
+        couche('noms-pays', 'symbol', 'etiquettes_pays', noms, { maxzoom: 5, layout: { 'text-field': ['get', 'nom'], 'text-font': ['Noto Sans Medium'],
+          'text-size': 12, 'text-max-width': 8, 'symbol-sort-key': ['get', 'rang'] } }),
+      ]),
+    ],
+  };
+}
+
+// villes : avec les noms de villes, pour se repérer en plaçant un lieu.
+export function creerFond(conteneur, { villes = false } = {}) {
+  const carte = new Carte({ container: conteneur, style: style(villes), center: [2.5, 46.6], zoom: 4.6, minZoom: 1, maxZoom: 12, attributionControl: false,
+    dragRotate: false, pitchWithRotate: false, touchPitch: false, renderWorldCopies: false });
+  carte.touchZoomRotate.disableRotation();
+  carte.keyboard.disableRotation();
+  carte.addControl(new AttributionControl({ compact: true }), 'bottom-left');
+  carte.once('load', () => conteneur.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
+  suivreTheme(() => carte.setStyle(style(villes)));
+  return carte;
+}

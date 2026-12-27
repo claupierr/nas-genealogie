@@ -1,0 +1,18 @@
+# Démarrer : docker compose up -d        Mettre à jour : git pull && docker compose up -d --build
+services:
+  genealogie:
+    build: .
+    image: genealogie:local
+    container_name: genealogie
+    restart: unless-stopped
+    ports:
+      # Le premier nombre est le port de l'adresse du site. Généalogie n'a pas de mot de passe : réseau privé seulement.
+      # Pour n'y accéder que depuis cet ordinateur : "127.0.0.1:8103:8103"
+      - "8103:8103"
+    volumes:
+      # Vos exports .ged, en lecture seule. Pour un autre dossier, changer la partie avant le premier « : »
+      - ./gedcom:/app/gedcom:ro
+      - donnees:/app/data
+
+volumes:
+  donnees:

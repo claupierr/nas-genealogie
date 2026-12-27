@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Statistiques — Généalogie</title>
+<link rel="icon" href="favicon.svg">
+<script src="js/theme.js"></script>
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/pages/statistiques.js"></script>
+</head>
+<body class="plein-ecran sans-resume page-statistiques">
+
+<header class="barre">
+  <h1>Généalogie</h1>
+  <nav aria-label="Écrans">
+    <a data-page="./" href="./">Arbre</a>
+    <a data-page="constellation.html" href="constellation.html">Constellation</a>
+    <a data-page="carte.html" href="carte.html">Carte</a>
+    <a data-page="statistiques.html" href="statistiques.html" aria-current="page">Statistiques</a>
+  </nav>
+  <p id="etat" role="status">Connexion…</p>
+  <button type="button" class="rond" id="chercher" title="Rechercher une personne" aria-label="Rechercher une personne" aria-expanded="false"><i data-picto="recherche"></i></button>
+  <a class="rond" href="donnees.html" title="Gestion des données" aria-label="Gestion des données"><i data-picto="donnees"></i></a>
+  <button type="button" class="rond" id="theme">
+    <svg class="icone" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
+    <svg class="icone" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+  </button>
+</header>
+
+<section id="recherche" class="flottant" aria-label="Recherche" hidden>
+  <label><span class="discret">Prénom, nom ou commune de naissance</span><input type="search" placeholder="Rechercher une personne" autocomplete="off" maxlength="100"></label>
+  <ul></ul>
+  <p class="discret" role="status" hidden></p>
+</section>
+
+<section id="filtres" class="boite" popover aria-label="Filtres">
+  <h2>Filtres</h2>
+  <label>Sexe <select name="sexe"><option value="">Femmes et hommes</option><option value="F">Femmes</option><option value="M">Hommes</option></select></label>
+  <label>Personnes <select name="perimetre"><option value="">Tout le monde</option><option value="famille">Toute la famille</option><option value="directe">Lignée directe</option></select></label>
+  <p class="discret">Personnes ayant vécu pendant cette période.</p>
+  <button type="button" class="contour" id="sans-filtre">Tout afficher</button>
+</section>
+
+<main id="sans-donnees" hidden>
+  <section class="carte">
+    <h2>Aucune donnée pour l’instant</h2>
+    <p>Copiez vos exports GEDCOM (.ged) dans le dossier source (« gedcom », sauf réglage contraire), puis cliquez sur « Rafraîchir » dans la gestion des données.</p>
+    <a class="plein" href="donnees.html">Ouvrir la gestion des données</a>
+  </section>
+</main>
+
+<main id="ecran" hidden>
+  <div id="colonne">
+    <section id="selection" class="carte" aria-label="Personnes comptées">
+      <div class="segments" id="branches" role="group" aria-label="Branche"></div>
+      <button type="button" class="contour" id="comparer" title="Comparer les deux branches, chacune en part de ses personnes"><i data-picto="comparer"></i>Comparer</button>
+      <button type="button" class="rond" id="filtrer" popovertarget="filtres" title="Filtrer" aria-label="Filtrer"><i data-picto="filtre"></i></button>
+      <div class="place-legende"></div>
+      <p class="discret" id="resume" role="status"></p>
+    </section>
+    <div id="cartes"></div>
+    <section id="frise" class="carte" aria-label="Période vécue"></section>
+  </div>
+  <section id="liste" class="carte ouvert" aria-label="Personnes comptées" hidden>
+    <div class="tete"><div><h2></h2><p class="discret" id="sous-titre"></p></div>
+      <button type="button" class="rond" id="fermer-liste" title="Fermer" aria-label="Fermer"><i data-picto="fermer"></i></button></div>
+    <div id="liste-contenu"></div>
+  </section>
+  <section id="panneau" class="carte" aria-label="Personne sélectionnée">
+    <div class="tete">
+      <div id="identite"></div>
+      <button type="button" class="rond" id="fermer-fiche" title="Fermer la fiche" aria-label="Fermer la fiche" hidden><i data-picto="fermer"></i></button>
+    </div>
+    <div id="contenu"></div>
+    <div id="parente"></div>
+    <div id="legende"></div>
+    <div class="actions">
+      <button type="button" class="plein" id="voir-fiche"><i data-picto="fiche"></i>Voir la fiche</button>
+      <a class="contour autre-ecran" data-page="./" href="./"><i data-picto="arbre"></i>Voir dans l’arbre</a>
+      <button type="button" class="contour" id="centrale" hidden>Personne centrale par défaut</button>
+    </div>
+  </section>
+</main>
+
+<div id="message" popover="manual" role="status"></div>
+</body>
+</html>

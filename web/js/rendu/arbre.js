@@ -1,0 +1,202 @@
+// Dessin de l'arbre : liens sur un Canvas, cartes en boutons. L'arbre entier peut compter des milliers de personnes : seules les cartes à
+// l'écran existent dans la page, et de trop loin pour être lues, elles deviennent de simples rectangles du Canvas.
+import { creer } from '../noyau/dom.js';
+import { annees, nom, nomComplet, prenom, vie } from '../noyau/format.js';
+import { animer, effacer } from './animation.js';
+import { teinte } from './branches.js';
+import { Toile, couleur } from './toile.js';
+
+export const LISIBLE = 0.3;  // échelle en deçà de laquelle les cartes sont des rectangles
+const MARGE = 150;           // pixels autour de l'écran où les cartes sont déjà prêtes
+const ESTOMPE = 0.25;       // comme .ecartee (css/app.css)
+const REPERE = 9;            // rayon minimal du repère autour d'une personne mise en avant, vue de loin
+
+export class DessinArbre extends Toile {
+  // surChoix(ref) : clic sur une carte
+  constructor(canvas, couche, vue, surChoix) {
+    super(canvas);
+    Object.assign(this, { couche, vue, surChoix, places: new Map(), liens: [], partants: [], avancement: 1 });
+  }
+
+  // Passe à une nouvelle disposition ; les cartes déjà placées glissent de leur ancienne place à la nouvelle.
+  // retenue(p) : faux pour une personne écartée par les filtres ; chemin : { cartes, liens } à mettre en évidence, ou null
+  // (donnees/liaison.js). `suivre(k)` : avancement (0 à 1) à chaque image, pour animer aussi le cadrage.
+  montrer({ cartes, liens }, { retenue, chemin }, suivre) {
+    const anciennes = this.places, anciens = new Map(this.liens.map((l) => [l.cle, l]));
+    this.couleurs = null;  // les branches peuvent différer
+    Object.assign(this, { retenue, chemin });
+    this.places = new Map(cartes.map((carte) => {
+      const a = anciennes.get(carte.cle);
+      anciennes.delete(carte.cle);
+      const place = { carte, x: a?.x ?? carte.x, y: a?.y ?? carte.y, nouvelle: !a, element: a?.element };
+      place.x0 = place.x;
+      place.y0 = place.y;
+      if (place.element) this.#remplir(place);
+      return [carte.cle, place];
+    }));
+    effacer([...anciennes.values()].map((a) => a.element).filter(Boolean), 250);
+    this.liens = liens.map((l) => {
+      const nouveau = !anciens.delete(l.cle);
+      return { cle: l.cle, haut: this.places.get(l.haut.cle), dx: l.dx, bas: this.places.get(l.bas.cle), branche: l.de?.branche, nouveau,
+        evident: !!chemin?.liens.has(l.cle), estompe: !!chemin && !chemin.liens.has(l.cle) };
+    });
+    this.partants = [...anciens.values()];
+
+    const placer = (k) => {
+      this.avancement = k;
+      for (const p of this.places.values()) {
+        p.x = p.x0 + (p.carte.x - p.x0) * k;
+        p.y = p.y0 + (p.carte.y - p.y0) * k;
+      }
+      if (k === 1) this.partants = [];
+      suivre(k);
+      this.demander();
+    };
+    animer(placer, [...this.places.values()].every((p) => p.nouvelle) ? 0 : undefined);  // premier dessin : immédiat
+  }
+
+  // Autres filtres, même disposition : seul l'estompage change.
+  filtrer(retenue) {
+    this.retenue = retenue;
+    for (const { element, carte } of this.places.values()) element?.classList.toggle('ecartee', this.#estompee(carte));
+    this.demander();
+  }
+
+  // Place de la carte la plus proche d'un point de l'écran.
+  proche(x, y) {
+    const { vue } = this, X = (x - vue.x) / vue.echelle, Y = (y - vue.y) / vue.echelle;
+    let choisie = null, mieux = Infinity;
+    for (const p of this.places.values()) {
+      const d = Math.hypot(p.x - X, p.y - Y);
+      if (d < mieux) [choisie, mieux] = [p, d];
+    }
+    return choisie;
+  }
+
+  // Au moins une carte serait à l'écran, avec son milieu, pour cette vue.
+  visible({ x, y, echelle: e }) {
+    return [...this.places.values()].some((p) => this.dedans(x + p.x * e, y + p.y * e));
+  }
+
+  dessiner() {
+    if (!this.places.size || !this.canvas.width) return;
+    if (!this.couleurs) this.#lireCouleurs();
+    const { vue } = this, e = vue.echelle, lisible = e >= LISIBLE;
+    this.couche.style.transform = `translate(${vue.x}px, ${vue.y}px) scale(${e})`;
+    const x1 = (-MARGE - vue.x) / e, x2 = (this.l + MARGE - vue.x) / e, y1 = (-MARGE - vue.y) / e, y2 = (this.h + MARGE - vue.y) / e;
+    const visibles = [];
+    for (const p of this.places.values()) {
+      const { l, h } = p.carte;
+      if (p.x + l / 2 > x1 && p.x - l / 2 < x2 && p.y + h / 2 > y1 && p.y - h / 2 < y2) visibles.push(p);
+      else this.#retirer(p);
+    }
+    this.effacer();
+    this.#liens(x1, x2, y1, y2);
+    for (const p of visibles) if (lisible) this.#poser(p); else this.#retirer(p);
+    if (!lisible) this.#rectangles(visibles);
+  }
+
+  // En retrait : hors du chemin mis en évidence, sinon écartée par les filtres.
+  #estompee({ cle, personne }) {
+    return this.chemin ? !this.chemin.cartes.has(cle) : !!personne && !this.retenue(personne);
+  }
+
+  // --- cartes ---
+
+  #poser(p) {
+    if (!p.element) {
+      p.element = creer('button', { type: 'button' });
+      this.#remplir(p);
+      this.couche.append(p.element);
+    }
+    p.element.style.transform = `translate(${p.x - p.carte.l / 2}px, ${p.y - p.carte.h / 2}px)`;
+    p.element.style.opacity = p.nouvelle ? this.avancement : 1;
+  }
+
+  #retirer(p) {
+    p.element?.remove();
+    p.element = null;
+  }
+
+  #remplir({ element, carte: c }) {
+    const p = c.personne;
+    element.className = ['personne', c.centrale && 'centrale', !p && 'inconnue', c.cote, this.#estompee(c) && 'ecartee',
+      this.chemin?.cartes.has(c.cle) && 'sur-chemin'].filter(Boolean).join(' ');
+    element.style.width = `${c.l}px`;
+    element.style.height = `${c.h}px`;
+    element.disabled = !p;
+    if (!p) {
+      element.replaceChildren(creer('b', { textContent: 'Inconnu' }), creer('span', { textContent: c.role }));
+      return;
+    }
+    element.dataset.teinte = teinte(p.branche);
+    element.dataset.ref = p.ref;
+    element.title = `${nomComplet(p)}, ${vie(p)}`;
+    element.onclick = () => this.surChoix(p.ref);
+    element.replaceChildren(...[
+      creer('b', { textContent: prenom(p) }), creer('span', { textContent: nom(p) }),
+      creer('small', { textContent: annees(p), className: p.signe_naissance === 'est' ? 'estimee' : '' }),
+      c.numero && creer('em', { className: 'numero', textContent: c.numero, title: `Personne ${c.numero}` }),
+      c.places > 1 && creer('em', { className: 'implexe', textContent: `×${c.places}`, title: `Présent à ${c.places} places de l’arbre` })].filter(Boolean));
+  }
+
+  // --- Canvas ---
+
+  #lireCouleurs() {
+    this.couleurs = { texte: couleur('texte') };
+    this.teintes = new Map();
+  }
+
+  #teinte(branche) {
+    if (!this.teintes.has(branche)) this.teintes.set(branche, couleur(branche === undefined ? 'gris' : teinte(branche)));
+    return this.teintes.get(branche);
+  }
+
+  // Un seul tracé par couleur et opacité : bien plus rapide que des milliers de petits.
+  #liens(x1, x2, y1, y2) {
+    const { ctx, vue } = this, e = vue.echelle, traces = new Map(), X = (x) => vue.x + x * e, Y = (y) => vue.y + y * e;
+    const ajouter = (lien, opacite) => {
+      const { haut, bas } = lien, xh = haut.x + lien.dx, yh = haut.y + haut.carte.h / 2, xb = bas.x, yb = bas.y - bas.carte.h / 2;
+      if (Math.max(xh, xb) < x1 || Math.min(xh, xb) > x2 || Math.max(yh, yb) < y1 || Math.min(yh, yb) > y2) return;
+      if (lien.estompe) opacite *= ESTOMPE;
+      const cle = `${lien.branche} ${opacite} ${lien.evident}`, m = Y((yh + yb) / 2);
+      let trace = traces.get(cle);
+      if (!trace) traces.set(cle, trace = { chemin: new Path2D(), branche: lien.branche, opacite, evident: lien.evident });
+      trace.chemin.moveTo(X(xh), Y(yh));
+      trace.chemin.bezierCurveTo(X(xh), m, X(xb), m, X(xb), Y(yb));
+    };
+    const k = this.avancement;
+    for (const lien of this.liens) ajouter(lien, lien.nouveau ? k : 1);
+    if (k < 1 / 3) for (const lien of this.partants) ajouter(lien, 1 - 3 * k);  // effacés avant les cartes : elles ne bougent plus avec eux
+    for (const { chemin, branche, opacite, evident } of [...traces.values()].sort((a, b) => a.evident - b.evident)) {  // le chemin par-dessus
+      ctx.lineWidth = evident ? Math.max(2.5, 5 * e) : Math.max(0.4, 2 * e);
+      ctx.globalAlpha = opacite * (e < LISIBLE && !evident ? 0.6 : 1);
+      ctx.strokeStyle = this.#teinte(branche);
+      ctx.stroke(chemin);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  #rectangles(places) {
+    const { ctx, vue } = this, e = vue.echelle, connues = places.filter((p) => p.carte.personne);
+    for (const [cle, siennes] of Map.groupBy(connues, (p) => `${p.carte.personne.branche} ${this.#estompee(p.carte)}`)) {
+      ctx.globalAlpha = cle.endsWith('true') ? ESTOMPE : 1;
+      ctx.fillStyle = this.#teinte(siennes[0].carte.personne.branche);
+      ctx.beginPath();
+      for (const { x, y, carte } of siennes) {
+        const mini = this.chemin?.cartes.has(carte.cle) ? 5 : 1, l = Math.max(mini, (carte.l - 4) * e), h = Math.max(mini, 2, carte.h * e);
+        ctx.rect(vue.x + x * e - l / 2, vue.y + y * e - h / 2, l, h);
+      }
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = this.couleurs.texte;
+    ctx.lineWidth = 2.5;
+    for (const p of places) {
+      if (!p.carte.centrale) continue;
+      ctx.beginPath();
+      ctx.arc(vue.x + p.x * e, vue.y + p.y * e, Math.max(REPERE, p.carte.l * e * 0.7), 0, 2 * Math.PI);
+      ctx.stroke();
+    }
+  }
+}

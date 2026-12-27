@@ -1,0 +1,44 @@
+"""Outils communs des routes : connexions par requête, erreurs, présentation d'une personne."""
+
+from typing import Literal
+
+from fastapi import HTTPException
+
+import configuration
+from importation.moteur import Occupe
+from stockage import arbre, choix, consultation
+
+Perimetre = Literal["directe", "famille", "tous"]
+CHAMPS_PERSONNE = ("ref", "nom", "prenoms", "sexe", "branche", "naissance", "signe_naissance", "lieu_naissance", "deces", "signe_deces", "deces_connu", "vivant")
+
+
+def base():
+    if not configuration.BASE.exists():
+        raise HTTPException(404, "Aucune donnée importée : ouvrir Gestion des données et rafraîchir")
+    connexion = arbre.ouvrir(configuration.BASE)
+    try:
+        yield connexion
+    finally:
+        connexion.close()
+
+
+def choisis():
+    connexion = choix.ouvrir(configuration.CHOIX)
+    try:
+        yield connexion
+    finally:
+        connexion.close()
+
+
+def erreur_requete(erreur: Exception) -> HTTPException:
+    return HTTPException(404 if isinstance(erreur, LookupError) else 409 if isinstance(erreur, Occupe) else 400, str(erreur))
+
+
+def racine(connexion, choix_) -> int:
+    """Personne centrale par défaut, autour de laquelle se définit un périmètre."""
+    return consultation.trouver(connexion, consultation.centrale(connexion, choix.designation_centrale(choix_)))
+
+
+def ligne_personne(d: dict) -> list:
+    """Liste compacte, dans l'ordre de CHAMPS_PERSONNE."""
+    return [d[c] for c in CHAMPS_PERSONNE]

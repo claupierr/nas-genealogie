@@ -1,0 +1,71 @@
+// Constellation (donnees/ciel.js), filtres (donnees/filtres.js) et phrase du lien (donnees/parente.js).
+import assert from 'node:assert/strict';
+import { Attraction } from '../../web/js/donnees/attraction.js';
+import { bulleSous, famille, fil, lienSuivi, lireCiel } from '../../web/js/donnees/ciel.js';
+import { sansCollision } from '../../web/js/donnees/etiquettes.js';
+import { lireFiltres, retenue } from '../../web/js/donnees/filtres.js';
+import { de, phraseDuLien } from '../../web/js/donnees/parente.js';
+
+const personne = (ref, plus = {}) => ({ ref, branche: 1, ...plus });
+
+// Ascendance dont deux lignes se rejoignent : f et m ont le même père, g.
+const g = personne('g'), f = personne('f', { parents: [g, null] }), m = personne('m', { parents: [g, personne('h')] }), moi = personne('moi', { parents: [f, m] });
+
+Deno.test('ascendants : une bulle par personne, même ancêtre par deux chemins ; fil jusqu’au centre', () => {
+  const ciel = lireCiel(moi, 'ascendants'), k = (ref) => ciel.rang.get(ref);
+  assert.deepEqual(ciel.personnes.map((p) => [p.ref, p.generation]), [['moi', 0], ['f', 1], ['m', 1], ['g', 2], ['h', 2]]);
+  assert.equal(ciel.generations, 2);
+  assert.deepEqual(ciel.couples, [{ parents: [1, 2], enfants: [0] }, { parents: [3], enfants: [1] }, { parents: [3, 4], enfants: [2] }]);
+  assert.deepEqual(fil(ciel, k('h')).map((j) => ciel.personnes[j].ref), ['h', 'm', 'moi']);
+  assert.deepEqual(lienSuivi(ciel, fil(ciel, k('h'))), [[k('h'), [3, 4], k('m')], [k('m'), [1, 2], k('moi')]]);  // par le milieu de chaque couple
+  assert.deepEqual(lienSuivi(ciel, [1, 2, 4, 1]), [[1, [1, 2], 2], [2, [3, 4], 4]]);  // conjoints : direct ; sans lien : ignorés
+  assert.deepEqual([...famille(ciel, k('m'))].sort(), [0, 1, 2, 3, 4]);
+  assert.deepEqual(lireCiel(moi, 'descendants').personnes.length, 1);
+});
+
+Deno.test('descendants : conjoints compris, enfants de chaque union, cousins mariés une seule fois', () => {
+  const x = personne('x'), a = personne('a'), b = personne('b'), petit = personne('petit');
+  a.couples = [{ conjoint: b, enfants: [petit] }];
+  b.couples = [{ conjoint: a, enfants: [petit] }];
+  const ciel = lireCiel(personne('c', { couples: [{ conjoint: x, enfants: [a] }, { conjoint: null, enfants: [b] }] }), 'descendants');
+  assert.deepEqual(ciel.personnes.map((p) => [p.ref, p.generation, p.conjoint]), [['c', 0, false], ['x', 0, true], ['a', 1, false], ['b', 1, false], ['petit', 2, false]]);
+  assert.deepEqual(ciel.couples.map((c) => [c.parents, c.enfants]), [[[0, 1], [2]], [[0], [3]], [[2, 3], [4]]]);
+});
+
+// Huit générations complètes : 511 personnes.
+const lignee = (ref, n) => personne(ref, n ? { parents: [lignee(`${ref}0`, n - 1), lignee(`${ref}1`, n - 1)] } : {});
+
+Deno.test('forces : aucune bulle superposée, centre immobile, même dessin quel que soit le découpage du calcul', () => {
+  const former = (ms) => { const ciel = lireCiel(lignee('r', 8), 'ascendants'), forces = new Attraction(ciel); while (forces.avancer(ms)); return ciel; };
+  const ciel = former(Infinity), { personnes: ps } = ciel, places = (c) => c.personnes.map((p) => [p.x, p.y]);
+  assert.equal(ps.length, 511);
+  assert.deepEqual([ps[0].x, ps[0].y], [0, 0]);
+  for (const a of ps) for (const b of ps) if (a.k < b.k) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > a.r + b.r - 1, `${a.ref} et ${b.ref}`);
+  assert.deepEqual(places(former(0)), places(ciel));
+  assert.equal(bulleSous(ciel, ps[5].x + ps[5].r - 1, ps[5].y, 0), 5);
+  assert.equal(bulleSous(ciel, 1e6, 0, 10), null);
+});
+
+Deno.test('prénoms : aucun chevauchement, une autre place est essayée', () => {
+  const e = (x, y, rang) => ({ places: [[x, y], [x, y - 40]], l: 40, rang });
+  const gardees = sansCollision([e(0, 0, 0), e(10, 5, 1), e(12, 3, 2)], [], 14);
+  assert.deepEqual(gardees.map((g) => [g.rang, g.y]), [[0, 0], [1, -35]]);
+  assert.deepEqual(sansCollision([e(0, 0, 0)], [{ x: 0, y: 0, r: 5 }], 14).map((g) => g.y), [-40]);
+});
+
+Deno.test('filtres : branche et période de vie', () => {
+  const f = (texte) => lireFiltres(new URLSearchParams(texte)), p = { branche: 0, naissance: 1800, deces: 1850 };
+  assert.deepEqual(f('de=abc&branche='), { branche: null, de: null, a: null });
+  assert.ok(retenue(p, f('branche=0')) && !retenue(p, f('branche=1')));
+  assert.ok(retenue(p, f('de=1850')) && !retenue(p, f('de=1851')) && retenue(p, f('a=1800')) && !retenue(p, f('a=1799')));
+  assert.ok(!retenue({ branche: 1, naissance: null }, f('de=1700')) && retenue({ branche: 1, naissance: null }, f('branche=1')));
+});
+
+Deno.test('lien en toutes lettres', () => {
+  const nom = (prenoms, n) => ({ prenoms, nom: n }), rose = { sexe: 'F' };
+  assert.deepEqual([de('Henri'), de('Émile'), de('Paul')], ['d’Henri', 'd’Émile', 'de Paul']);
+  assert.equal(phraseDuLien(rose, { etapes: [{ lien: 'conjointe', personne: nom('Paul', 'BLANC') }, { lien: "sœur d'un ancêtre", personne: nom('Rose', 'BLANC') }], sang: null }),
+    'Conjointe de Paul Blanc, sœur d’un ancêtre de Rose Blanc.');
+  assert.match(phraseDuLien(rose, { etapes: [{ lien: 'conjointe', personne: nom('Paul', 'BLANC') }], sang: 'cousine germaine' }), /Aussi parente par le sang : cousine germaine\.$/);
+  assert.equal(phraseDuLien(rose, { etapes: [], sang: null }), 'Aucun lien connu dans les fichiers.');
+});

@@ -1,0 +1,146 @@
+# Généalogie
+
+**Votre arbre généalogique, vivant et chez vous.** Généalogie lit les exports GEDCOM de votre logiciel et les affiche dans le navigateur :
+arbre complet, constellation des ancêtres, carte des migrations, statistiques. Deux branches saisies dans deux fichiers n'en font plus
+qu'une.
+
+![Arbre d'une famille fictive : deux branches réunies](docs/arbre.png)
+
+- Vos données restent chez vous : ni compte, ni service tiers, ni publicité. **Aucun appel extérieur**, fond de carte compris.
+- Vos fichiers ne sont que lus : vous continuez à saisir dans votre logiciel, puis vous cliquez sur Rafraîchir.
+- Interface en français, sur ordinateur et téléphone, en thème clair ou sombre.
+
+> ⚠️ **Généalogie n'a pas de mot de passe** : quiconque atteint l'adresse voit tout, y compris les personnes vivantes. Gardez-la sur votre
+> ordinateur, sur un réseau local de confiance ou derrière un VPN (Tailscale, WireGuard…). **Ne l'exposez jamais sur Internet.**
+
+## Démarrer en cinq minutes
+
+Il faut [Docker](https://docs.docker.com/get-docker/) et Git.
+
+```bash
+git clone https://github.com/claupierr/nas-genealogie.git genealogie
+cd genealogie
+docker compose up -d
+```
+
+1. Dans votre logiciel ou site de généalogie, exportez chaque arbre au format **GEDCOM** (`.ged`), de préférence en UTF-8.
+2. Copiez ces fichiers dans le dossier **`gedcom`**, un par branche de la famille.
+3. Ouvrez **http://localhost:8103** (ou `http://adresse-du-serveur:8103` depuis un autre appareil), puis « Ouvrir la gestion des données ».
+4. Cliquez sur **Rafraîchir**. Comptez quelques secondes pour un petit arbre, quelques minutes pour 100 000 personnes.
+5. Si vous avez plusieurs fichiers, les **personnes communes** probables sont proposées : confirmez-les, puis « Appliquer les choix ».
+
+**Pas de fichier sous la main ?** Essayez avec une famille inventée : `cp exemples/*.ged gedcom/`, puis Rafraîchir. Pour passer ensuite à
+vos fichiers, retirez les exemples du dossier et repartez de zéro avec `docker compose down -v && docker compose up -d`
+(⚠️ `-v` efface la base et vos choix).
+
+## Ce que l'on peut faire
+
+| Écran | Contenu |
+|---|---|
+| **Arbre** | tous les ancêtres et tous les descendants d'une personne ; lien entre deux personnes, dessiné jusqu'aux ancêtres communs ; fiche complète avec sources et notes |
+| **Constellation** | graphe libre des ascendants ou des descendants |
+| **Carte** | déplacements attestés d'une commune à l'autre, naissances et décès ; lieux douteux à vérifier |
+| **Statistiques** | prénoms, noms, métiers, lieux, durée de vie, âge au mariage… ; chaque nombre ouvre la liste des personnes comptées ; comparaison des branches |
+| **Gestion des données** | fichiers et branches, personnes communes, incohérences à corriger dans votre logiciel, réglages |
+
+![Carte des migrations](docs/carte.png)
+
+![Statistiques](docs/statistiques.png)
+
+La carte utilise les coordonnées présentes dans le fichier GEDCOM. Une commune sans position n'est pas dessinée : vous la placez dans
+« Vérifier les lieux », une fois pour toutes.
+
+## Mettre à jour son arbre
+
+Exportez de nouveau **sous le même nom de fichier**, remplacez le fichier dans `gedcom`, puis cliquez sur Rafraîchir. Vos choix
+(personnes réunies, lieux corrigés, écritures regroupées) sont gardés, même si votre logiciel a renuméroté les personnes.
+
+## Réglages
+
+Il n'y a rien à configurer. Au besoin, dans `docker-compose.yml` : le **port**, et le **dossier des `.ged`** (il est monté en lecture
+seule). Sans Docker, `.env.example` montre comment déplacer les dossiers.
+
+| Problème | Solution |
+|---|---|
+| « Dossier source illisible » ou lecture refusée | le conteneur tourne avec l'utilisateur 1000 : `chmod a+rx gedcom && chmod a+r gedcom/*.ged` |
+| « Aucun fichier .ged dans ce dossier » | l'extension doit être `.ged`, et le fichier directement dans `gedcom`, pas dans un sous-dossier |
+| Une branche est annoncée disparue | un fichier a été renommé : l'application demande s'il remplace l'ancien, répondez oui pour garder vos choix |
+
+## Mettre à jour l'application, sauvegarder
+
+```bash
+git pull && docker compose up -d --build                          # mettre à jour
+docker compose exec genealogie python serveur/sauvegarde.py       # copie vérifiée de vos choix, 5 dernières gardées
+docker compose cp genealogie:/app/data ./copie-genealogie         # emporter toutes les données
+```
+
+L'arbre se reconstruit depuis vos `.ged` ; seuls vos choix (`choix.sqlite`) ne se recalculent pas. Les données sont dans le volume Docker
+`donnees`. ⚠️ `docker compose down -v` l'efface ; `docker compose down` le garde.
+
+## Installer sans Docker
+
+Python 3.12 ou plus récent (essayé sous Linux, avec Python 3.12 et 3.14). Sous Ubuntu et Debian, installez d'abord
+`sudo apt install python3-venv`.
+
+```bash
+git clone https://github.com/claupierr/nas-genealogie.git genealogie && cd genealogie
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m uvicorn principal:app --app-dir serveur --host 127.0.0.1 --port 8103
+```
+
+`--host 127.0.0.1` réserve le site à cet ordinateur ; `--host 0.0.0.0` l'ouvre à tout le réseau.
+
+<details>
+<summary>Lancer Généalogie au démarrage de Linux, avec systemd</summary>
+
+Le dossier `systemd/` contient le service, durci (système en lecture seule sauf les données, aucune connexion vers Internet), et une
+sauvegarde des choix chaque jeudi. Les chemins y sont ceux du serveur de l'auteur ; ces commandes les adaptent et autorisent le réseau
+local. Le projet doit être hors de `/home`, que le service ne voit pas : par exemple `/opt/genealogie`.
+
+```bash
+cd /opt/genealogie && mkdir -p data
+for u in genealogie-web.service genealogie-sauvegarde.service genealogie-sauvegarde.timer; do
+  sed -e "s#/srv/data/server/genealogie#$PWD#g" -e "s#/opt/miniconda3/bin/python#$PWD/.venv/bin/python#" -e '/^RequiresMountsFor=/d' \
+      -e "s#^User=.*#User=$(id -un)#" -e "s#^Group=.*#Group=$(id -gn)#" \
+      -e 's#^IPAddressAllow=.*#& 192.168.0.0/16 10.0.0.0/8#' systemd/$u | sudo tee /etc/systemd/system/$u > /dev/null
+done
+sudo systemctl daemon-reload && sudo systemctl enable --now genealogie-web genealogie-sauvegarde.timer
+curl -s http://localhost:8103/sante        # ok
+```
+</details>
+
+## Vie privée
+
+- **Ni le serveur ni les pages n'appellent l'extérieur** : police, icônes, fond de carte et liste des communes sont livrés avec
+  l'application, et une politique de sécurité stricte (`Content-Security-Policy`) interdit au navigateur d'en charger d'autres.
+- **Vos fichiers ne partent pas avec le code** : git ignore `gedcom/`, `data/` et tout fichier `.ged`. Si vous proposez une modification,
+  n'y mettez ni nom réel, ni capture de votre arbre.
+
+## Contribuer
+
+Serveur en Python (FastAPI, SQLite), pages en JavaScript natif : ni framework, ni étape de construction. Le code, les commentaires et la
+documentation sont en français.
+
+```
+serveur/     principal.py (point d'entrée) · api/ (routes) · gedcom/ (lecture) · importation/ · rapprochement/ · calculs/ · stockage/ (SQLite)
+web/         pages, css/app.css, js/ : noyau/ · donnees/ (calculs purs) · rendu/ · gestes/ · pages/ ; carte/ ; vendor/
+tests/       unittest (Python) et Deno (js/), sur des familles fictives
+systemd/     service et sauvegarde hebdomadaire
+```
+
+```bash
+.venv/bin/pip install httpx websockets
+cd tests
+GENEALOGIE_TESTS_RAPIDES=1 ../.venv/bin/python -m unittest      # sans navigateur ; Deno facultatif (calculs des pages)
+../.venv/bin/python -m unittest                                 # tout, avec Firefox
+```
+
+Chaque fonction va dans le module de son rôle, avec des dépendances à sens unique : `pages → rendu → donnees → noyau` pour les pages,
+`api → importation → calculs → stockage → rapprochement → gedcom` pour le serveur.
+
+## Licence
+
+[MIT](LICENSE). Fournis avec l'application, sous leurs propres licences : fond de carte [Natural Earth](https://www.naturalearthdata.com/)
+(domaine public) et villes [GeoNames](https://www.geonames.org/) (CC BY 4.0) ; polices Roboto et Noto Sans ; MapLibre GL JS, PMTiles et D3
+(`web/vendor/`). Détail : [web/carte/ORIGINE.md](web/carte/ORIGINE.md).

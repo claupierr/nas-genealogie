@@ -1,0 +1,15 @@
+# Données familiales : jamais dans git
+data/
+gedcom/*
+!gedcom/LISEZ-MOI.md
+*.ged
+*.GED
+*.sqlite*
+# Familles fictives, livrées pour essayer
+!exemples/MOREL_exemple.ged
+!exemples/VASSEUR_exemple.ged
+.env
+__pycache__/
+.venv/
+notes.txt
+*.bak-*
