@@ -274,7 +274,9 @@ class Onglet:
             if message.get("method") == "log.entryAdded":
                 entree = message["params"]
                 if entree.get("level") == "error" and (entree.get("source") or {}).get("context") == self.contexte:
-                    sorties.append(f"{entree.get('text')} ({(entree.get('source') or {}).get('type', '')})")
+                    objets = [x for x in entree.get("args", []) if x.get("type") not in ("string", "number")]  # sinon écrits « [object Object] »
+                    pile = [f"{c['url'].rsplit('/', 1)[-1]}:{c['lineNumber']}" for c in (entree.get("stackTrace") or {}).get("callFrames", [])[:4]]
+                    sorties.append(f"{entree.get('text')} {json.dumps(objets, ensure_ascii=False)[:600] if objets else ''} {pile}")
         return sorties
 
     def fermer(self):

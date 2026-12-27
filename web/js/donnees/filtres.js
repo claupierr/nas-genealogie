@@ -1,4 +1,8 @@
-// Filtres communs aux écrans : branche et période.
+// Filtres communs aux écrans : sens de la lignée, branche et période.
+
+// Lignée d'une personne : ses ascendants, sauf demande contraire.
+export const SENS = ['ascendants', 'descendants'];
+export const lireSens = (adresse) => (adresse.get('sens') === SENS[1] ? SENS[1] : SENS[0]);
 
 const entier = (texte) => (/^\d{1,4}$/.test(texte ?? '') ? Number(texte) : null);
 

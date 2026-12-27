@@ -9,7 +9,8 @@ from calculs import profil
 from importation.moteur import Occupe
 from stockage import arbre, choix, consultation
 
-Perimetre = Literal["directe", "famille", "tous"]
+Sens = Literal["ascendants", "descendants"]
+Perimetre = Literal["directe", "famille", "tous", "ascendants", "descendants"]
 CHAMPS_PERSONNE = ("ref", "nom", "prenoms", "sexe", "branche", "naissance", "signe_naissance", "lieu_naissance", "deces", "signe_deces", "deces_connu", "vivant",
                    "fin")  # fin de vie, connue ou estimée (calculs/vies.py)
 CHAMPS_LIGNEE = (*CHAMPS_PERSONNE, *profil.CHAMPS)  # l'arbre et la constellation colorent selon ces derniers

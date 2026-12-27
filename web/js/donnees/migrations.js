@@ -46,12 +46,12 @@ export function grouper(sites, monde, ecart) {
 
 // Ce que retiennent les filtres : effectifs de chaque groupe et trajets identiques réunis (même départ, même arrivée, même branche).
 export function rassembler({ comptes, trajets }, { groupes, groupeDe }, filtres) {
-  const effectifs = groupes.map(() => ({ total: 0, naissance: 0, deces: 0, trajets: 0, branches: new Map() }));
+  const effectifs = groupes.map(() => ({ total: 0, naissance: 0, deces: 0, trajets: 0 }));
   for (const c of comptes) {
     if (!faitRetenu(c.branche, c.annee, filtres)) continue;
     const e = effectifs[groupeDe[c.site].n];
     e.total += c.n;
-    if (c.type) { e[c.type] += c.n; e.branches.set(c.branche, (e.branches.get(c.branche) ?? 0) + c.n); }
+    if (c.type) e[c.type] += c.n;
   }
   const reunis = new Map(), passes = [];
   for (const t of trajets) {
@@ -65,6 +65,13 @@ export function rassembler({ comptes, trajets }, { groupes, groupeDe }, filtres)
     if (connu) { connu.n++; connu.annee = t.annee; /* rangés par année */ } else reunis.set(cle, { de, a, branche: t.personne.branche, n: 1, annee: t.annee });
   }
   return { effectifs, reunis: [...reunis.values()].sort((a, b) => a.annee - b.annee), passes };
+}
+
+// Événements de chaque lieu que retiennent les filtres : rang du lieu → nombre. montres : faits à compter, ou null pour tous.
+export function parLieu({ comptes }, filtres, montres = null) {
+  const totaux = new Map();
+  for (const c of comptes) if (faitRetenu(c.branche, c.annee, filtres) && (!montres || montres.includes(c.type))) totaux.set(c.site, (totaux.get(c.site) ?? 0) + c.n);
+  return totaux;
 }
 
 // Courbe d'un trajet entre deux points de l'écran, arrêtée au bord des cercles ; l'aller et le retour ne se confondent pas.

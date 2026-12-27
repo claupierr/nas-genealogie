@@ -8,9 +8,9 @@ import { changerAdresse, lireAdresse, reprendreSession, suivreRetour } from '../
 import { nomComplet, pluriel, prenom, vie } from '../noyau/format.js';
 import { retenir, session } from '../noyau/session.js';
 import { Attraction } from '../donnees/attraction.js';
-import { SENS, bulleSous, famille, fil, lireCiel } from '../donnees/ciel.js';
+import { bulleSous, famille, fil, lireCiel } from '../donnees/ciel.js';
 import { colorer } from '../donnees/coloration.js';
-import { lireFiltres, retenue } from '../donnees/filtres.js';
+import { SENS, lireFiltres, lireSens, retenue } from '../donnees/filtres.js';
 import { restreindre } from '../donnees/restriction.js';
 import { charger } from '../donnees/sablier.js';
 import { dimensionner } from '../donnees/tailles.js';
@@ -40,7 +40,6 @@ let pose = null;            // vue posée par la page : tant qu'elle n'a pas bou
 const vue = new Vue(cadre, () => { dessin.demander(); orienter(); }, { min: 0.02, max: 4 }, { selecteur: '#dessin', visible: (v) => dessin.visible(v) }, true);
 const dessin = new DessinCiel($('#dessin'), vue);
 
-const lireSens = () => (SENS.includes(lireAdresse().get('sens')) ? lireAdresse().get('sens') : SENS[0]);
 const choisie = () => (fiche ? ciel.rang.get(fiche.ref) ?? null : null);
 
 // --- Affichage ---
@@ -154,7 +153,7 @@ function choisir(ref, relire = false) {
 
 // Relit l'adresse : dessin (seulement s'il change, ou si `relire`), personne, filtres.
 async function suivreAdresse(relire = false) {
-  const numero = ++demande, adresse = lireAdresse(), ref = adresse.get('personne') ?? etat.centrale, sens = lireSens();
+  const numero = ++demande, adresse = lireAdresse(), ref = adresse.get('personne') ?? etat.centrale, sens = lireSens(adresse);
   const autour = adresse.get('autour') ?? ref, connu = !relire && ciel?.racine === autour && ciel.sens === sens && ciel.rang.has(ref);
   cadre.classList.toggle('calcul', !connu);
   try {

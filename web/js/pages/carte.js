@@ -1,37 +1,42 @@
 // Écran Carte : déplacements attestés pendant la période choisie. Une personne choisie montre son parcours ; un lieu, les personnes concernées.
-import { $, $$ } from '../noyau/dom.js';
+import { $, $$, creer } from '../noyau/dom.js';
 import { envoyer, lire } from '../noyau/api.js';
 import { signaler } from '../noyau/message.js';
 import { activerOndulations, calme } from '../noyau/mouvement.js';
 import { poserPictos } from '../noyau/pictos.js';
 import { TELEPHONE, changerAdresse, lireAdresse, lirePerimetre, reprendreSession, suivreRetour } from '../noyau/adresse.js';
 import { nombre } from '../noyau/format.js';
-import { faitRetenu, lireFiltres } from '../donnees/filtres.js';
-import { cercleSous, essentiel, lireMigrations, lirePersonnes } from '../donnees/migrations.js';
+import { basculerFait, faitsMontres } from '../donnees/anneaux.js';
+import { SENS, faitRetenu, lireFiltres } from '../donnees/filtres.js';
+import { cercleSous, essentiel, lireMigrations, lirePersonnes, parLieu } from '../donnees/migrations.js';
 import { activerBalayage } from '../gestes/balayage.js';
 import { activerReplis, refermer } from '../rendu/animation.js';
 import { definirBranches, legende } from '../rendu/branches.js';
 import { montrerEtat, preparerFiltres, preparerRecherche } from '../rendu/entete.js';
 import { creerFond } from '../rendu/fond.js';
 import { montrerGroupe, montrerLieu, montrerParcours, montrerTrajets } from '../rendu/liste.js';
-import { DessinMigrations } from '../rendu/migrations.js';
+import { COULEURS, DessinMigrations } from '../rendu/migrations.js';
 import { Panneau } from '../rendu/panneau.js';
+import { etendue, poserReglettes } from '../rendu/reglettes.js';
 
 const INTERVALLE_LISTE = 250;    // ms : pendant un geste sur la frise, la liste ne suit pas chaque image
 const DOIGT = 14;
+const CERCLES = { nom: 'Cercles des naissances et décès', cles: ['cercle_min', 'cercle_max'], bornes: [[3, 20], [10, 120]], pas: 1, defaut: [6, 38] };
+const REGROUPEMENT = { nom: 'Réunir les lieux à moins de, en pixels', cles: ['regroupement'], bornes: [[5, 120]], pas: 1, defaut: [40] };  // bornes : comme stockage/session.py
 let etat, carte, dessin, panneau, donnees, demande = 0;
 let listeDue = 0;
 let personne = null, etapes = null, lieu = null, groupe = null;
 
 const filtres = () => lireFiltres(lireAdresse());
 const enPoints = () => lireAdresse().get('mode') === 'points';
+const montres = () => faitsMontres(lireAdresse().get('faits'));
 
 // --- Affichage ---
 
 // `vite` : le geste continue, la liste peut attendre.
 function montrer(vite = false) {
   if (!donnees) return;
-  dessin.montrer({ donnees, filtres: filtres(), points: enPoints(), parcours: etapes, branche: personne?.branche });
+  dessin.montrer({ donnees, filtres: filtres(), ecart: etendue(REGROUPEMENT)[0], points: enPoints() ? { montres: montres(), rayons: etendue(CERCLES) } : null, parcours: etapes, branche: personne?.branche });
   if (vite && performance.now() < listeDue) return;
   listeDue = performance.now() + INTERVALLE_LISTE;
   montrerListe();
@@ -40,8 +45,8 @@ function montrer(vite = false) {
 function montrerListe() {
   const f = filtres();
   if (etapes) montrerParcours(personne, etapes, () => { changerAdresse({ fiche: 1 }); suivreAdresse(); });
-  else if (lieu) montrerLieu(lieu.nom, lieu.faits.filter((x) => x.annee === null || faitRetenu(x.personne.branche, x.annee, f)), choisir);
-  else if (groupe) montrerGroupe(groupe, ouvrirLieu);
+  else if (lieu) montrerLieu(lieu.nom, lieu.faits.filter((x) => (!enPoints() || montres().includes(x.type)) && (x.annee === null || faitRetenu(x.personne.branche, x.annee, f))), choisir);
+  else if (groupe) montrerGroupe(groupe, parLieu(donnees, f, enPoints() ? montres() : null), ouvrirLieu);
   else montrerTrajets(donnees.trajets.filter((t) => faitRetenu(t.personne.branche, t.annee, f)), donnees.sites, choisir);
 }
 
@@ -49,10 +54,17 @@ function montrerCommandes() {
   for (const b of $$('[data-mode]')) b.setAttribute('aria-pressed', (b.dataset.mode === 'points') === enPoints());
   $(`[name="perimetre"][value="${lirePerimetre()}"]`).checked = true;
   $('#distance').value = etat.reglages.distance_min;
-  $('#cles-points').hidden = !enPoints();
+  montrerLegende();
   const { sans_lieu, a_verifier, sans_date } = donnees.absents;
   $('#non-localises').textContent = `${nombre(sans_lieu + a_verifier)} événements non localisés`;
   $('#detail-absents').textContent = `${nombre(sans_lieu)} sans lieu dans les fichiers, ${nombre(a_verifier)} dont le lieu est à vérifier. ${nombre(sans_date)} autres ont un lieu mais pas de date.`;
+}
+
+// Déplacements : une couleur par fichier. Naissances et décès : la légende choisit ce que l'on voit.
+function montrerLegende() {
+  $('.place-legende').replaceChildren(enPoints() ? creer('div', { className: 'faits', role: 'group', ariaLabel: 'Événements montrés' }, [['naissance', 'Naissances'], ['deces', 'Décès']].map(([fait, nom]) =>
+    creer('button', { type: 'button', ariaPressed: montres().includes(fait), dataset: { fait }, onclick: () => { changerAdresse({ faits: basculerFait(montres(), fait) }); montrerLegende(); montrer(); } },
+      creer('span', { className: 'puce', style: `background: var(--${COULEURS[fait]})` }), nom))) : legende(etat.jonction, true));
 }
 
 // --- Cadrage ---
@@ -79,13 +91,16 @@ function ouvrirLieu(cle) {
 // Relit l'adresse ; `relire` : les données du serveur ont changé.
 async function suivreAdresse(relire = false) {
   const numero = ++demande, adresse = lireAdresse(), perimetre = lirePerimetre(), ref = adresse.get('parcours') === 'non' ? null : adresse.get('personne');
-  const cle = adresse.get('lieu'), connu = !relire && donnees?.perimetre === perimetre;
+  // une lignée garde sa personne de départ : en choisir une autre sur la carte ne la change pas
+  const autour = SENS.includes(perimetre) ? adresse.get('autour') ?? adresse.get('personne') ?? etat.centrale : null, choix = `perimetre=${perimetre}${autour ? `&autour=${encodeURIComponent(autour)}` : ''}`;
+  if (autour !== adresse.get('autour')) changerAdresse({ autour }, true);
+  const cle = adresse.get('lieu'), connu = !relire && donnees?.choix === choix;
   try {
-    const [recu, lue, suite, faits] = await Promise.all([connu ? donnees : lire(`/api/carte?perimetre=${perimetre}`), ref && lire(`/api/personnes/${encodeURIComponent(ref)}`),
-      ref && lire(`/api/parcours/${encodeURIComponent(ref)}`), cle && !ref && lire(`/api/carte/lieu?perimetre=${perimetre}&cle=${encodeURIComponent(cle)}`)]);
+    const [recu, lue, suite, faits] = await Promise.all([connu ? donnees : lire(`/api/carte?${choix}`), ref && lire(`/api/personnes/${encodeURIComponent(ref)}`),
+      ref && lire(`/api/parcours/${encodeURIComponent(ref)}`), cle && !ref && lire(`/api/carte/lieu?${choix}&cle=${encodeURIComponent(cle)}`)]);
     if (numero !== demande) return;  // un autre choix a été fait entre-temps
     const premier = !donnees, change = ref !== (personne?.ref ?? null);
-    if (!connu) donnees = { ...lireMigrations(recu), perimetre };
+    if (!connu) donnees = { ...lireMigrations(recu), choix };
     [personne, etapes, groupe] = [lue || null, suite || null, null];
     lieu = null;
     if (faits) {
@@ -105,7 +120,7 @@ async function suivreAdresse(relire = false) {
 // --- Commandes ---
 
 for (const b of $$('[data-mode]')) b.onclick = () => { changerAdresse({ mode: b.dataset.mode === 'points' ? 'points' : null }); montrerCommandes(); montrer(); };
-for (const r of $$('[name="perimetre"]')) r.onchange = () => { changerAdresse({ perimetre: r.value }); suivreAdresse(); };
+for (const r of $$('[name="perimetre"]')) r.onchange = () => { changerAdresse({ perimetre: r.value, autour: null }); suivreAdresse(); };
 $('#distance').onchange = async (e) => {
   try {
     etat.reglages = await envoyer('PATCH', '/api/reglages', { distance_min: Number(e.target.value) });
@@ -128,7 +143,7 @@ try {
   montrerEtat(etat);
   if (etat.base) {
     definirBranches(etat.branches);
-    $('.place-legende').replaceChildren(legende(etat.jonction, true));
+    poserReglettes($('#tailles'), [CERCLES, REGROUPEMENT], () => { groupe = null; montrer(true); });
     $('#ecran').hidden = false;
     carte = creerFond($('#fond'));
     dessin = new DessinMigrations($('#migrations'), carte);

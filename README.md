@@ -51,14 +51,19 @@ vos fichiers, retirez les exemples du dossier et repartez de zéro avec `docker 
 | Écran | Contenu |
 |---|---|
 | **Arbre** | tous les ancêtres et tous les descendants d'une personne ; lien entre deux personnes, dessiné jusqu'aux ancêtres communs ; fiche complète avec sources et notes |
-| **Constellation** | graphe libre des ascendants ou des descendants |
-| **Carte** | déplacements attestés d'une commune à l'autre, naissances et décès ; lieux douteux à vérifier |
-| **Statistiques** | prénoms, noms, métiers, lieux, durée de vie, âge au mariage… ; chaque nombre ouvre la liste des personnes comptées ; comparaison des branches |
+| **Constellation** | graphe libre des ascendants ou des descendants, bulles selon la taille de chaque lignée ; se déplace, se zoome et se tourne |
+| **Carte** | déplacements attestés d'une commune à l'autre ; naissances et décès de chaque lieu ; lieux douteux à vérifier |
+| **Statistiques** | ascendants ou descendants d'une personne : prénoms, noms, métiers, lieux ; évolution de l'âge au décès, de l'âge au mariage, du nombre d'enfants et de la mortalité infantile ; chaque nombre ouvre la liste des personnes comptées |
 | **Gestion des données** | fichiers et branches, personnes communes, incohérences à corriger dans votre logiciel, réglages |
 
-![Carte des migrations](docs/carte.png)
+Une **période**, réglée par une barre toujours visible, décide de ce que montrent les quatre écrans. Arbre et constellation se colorent au choix :
+branche familiale, génération, domaine d'activité, durée de vie, âge au mariage ou nombre d'enfants. Vos réglages vous suivent d'un appareil à l'autre.
 
-![Statistiques](docs/statistiques.png)
+![Constellation des ascendants, une couleur par grand-parent](docs/constellation.png)
+
+![Carte : naissances et décès par lieu](docs/carte.png)
+
+![Statistiques : évolutions par 25 ans](docs/statistiques.png)
 
 La carte utilise les coordonnées présentes dans le fichier GEDCOM. Une commune sans position n'est pas dessinée : vous la placez dans
 « Vérifier les lieux », une fois pour toutes.

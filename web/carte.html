@@ -38,7 +38,7 @@
 
 <section id="filtres" class="boite" popover aria-label="Filtres">
   <h2>Filtres</h2>
-  <label>Branche <select id="filtre-branche" name="branche"><option value="">Toutes</option></select></label>
+  <label>Branche du fichier <select id="filtre-branche" name="branche"><option value="">Toutes</option></select></label>
   <p class="discret">La période porte sur l’année des événements.</p>
   <button type="button" class="contour" id="sans-filtre">Tout afficher</button>
 </section>
@@ -58,12 +58,12 @@
       <canvas id="migrations" role="img" aria-label="Déplacements de la période choisie. La liste donne les mêmes informations."></canvas>
       <div class="surimpression">
         <div><button type="button" id="non-localises" class="lien" popovertarget="absents"></button></div>
-        <div><div class="place-legende"></div><p id="cles-points" class="discret" hidden>disque : naissances<br>anneau : décès</p></div>
+        <div><div class="place-legende"></div></div>
       </div>
       <div class="commandes">
         <button type="button" class="rond" id="tout-voir" title="Tout voir" aria-label="Tout voir"><i data-picto="recadrer"></i></button>
         <button type="button" class="rond" id="filtrer" popovertarget="filtres" title="Filtrer" aria-label="Filtrer"><i data-picto="filtre"></i></button>
-        <button type="button" class="rond" popovertarget="affichage" title="Personnes et distance" aria-label="Personnes et distance"><i data-picto="reglages"></i></button>
+        <button type="button" class="rond" popovertarget="affichage" title="Personnes, cercles et distances" aria-label="Personnes, cercles et distances"><i data-picto="reglages"></i></button>
       </div>
     </section>
     <section class="carte reglages" aria-label="Réglages de la carte">
@@ -72,13 +72,16 @@
       </div>
       <div id="frise" role="group" aria-label="Période"></div>
     </section>
-    <div id="affichage" class="boite" popover>
+    <div id="affichage" class="boite de-cote" popover>
       <fieldset><legend>Personnes</legend>
         <label><input type="radio" name="perimetre" value="directe"> Lignée directe</label>
         <label><input type="radio" name="perimetre" value="famille"> Toute la famille</label>
+        <label><input type="radio" name="perimetre" value="ascendants"> Ascendants de la personne choisie</label>
+        <label><input type="radio" name="perimetre" value="descendants"> Descendants de la personne choisie</label>
         <label><input type="radio" name="perimetre" value="tous"> Tout le monde</label>
       </fieldset>
       <label>Déplacements d’au moins <input type="number" id="distance" min="1" max="500"> km</label>
+      <div id="tailles"></div>
     </div>
     <div id="absents" class="boite" popover><h2>Événements non localisés</h2><p id="detail-absents"></p><p><a href="lieux.html">Vérifier les lieux</a></p></div>
   </div>

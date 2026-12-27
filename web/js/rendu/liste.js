@@ -25,11 +25,11 @@ export function montrerTrajets(passes, sites, surPersonne) {
     passes.slice(-LIGNES_MAX).reverse().map((t) => ligne(t.personne.branche, nomCourt(t.personne), enTete(t, sites), () => surPersonne(t.personne.ref))), false);
 }
 
-// Plusieurs lieux réunis à ce zoom : on choisit d'abord lequel.
-export function montrerGroupe(groupe, surLieu) {
-  const sites = [...groupe.sites].sort((a, b) => b.total - a.total);
+// Plusieurs lieux réunis à ce zoom : on choisit d'abord lequel. totaux : événements retenus de chaque lieu (donnees/migrations.js, parLieu).
+export function montrerGroupe(groupe, totaux, surLieu) {
+  const total = (s) => totaux.get(s.k) ?? 0, sites = groupe.sites.filter(total).sort((a, b) => total(b) - total(a));
   montrer(`${groupe.nom} et alentours`, pluriel(sites.length, 'lieu').replace('lieus', 'lieux'), sites.map((s) => creer('li', {}, creer('button', { type: 'button', className: 'proche', onclick: () => surLieu(s.cle) },
-    creer('span', {}, creer('b', { textContent: s.commune }), creer('small', { textContent: [s.departement, pluriel(s.total, 'événement')].filter(Boolean).join(', ') }))))), true);
+    creer('span', {}, creer('b', { textContent: s.commune }), creer('small', { textContent: [s.departement, pluriel(total(s), 'événement')].filter(Boolean).join(', ') }))))), true);
 }
 
 // faits : [{ personne, type, annee, signe }], déjà filtrés.

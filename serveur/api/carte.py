@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends
 
 from calculs import deplacements
 from calculs.deplacements import DECES, ENFANT, NAISSANCE
+from calculs.statistiques import ASCENDANTS, DESCENDANTS
 from stockage import choix, consultation
 
 from .commun import CHAMPS_PERSONNE, Perimetre, base, choisis, erreur_requete, ligne_personne, racine
@@ -15,12 +16,22 @@ from .memoire import memoire, points_de
 routeur = APIRouter()
 
 
-def _perimetre(connexion, choix_, graphe, faits: dict, perimetre: str):
+def _autour(autour: str | None = None, connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.Connection = Depends(choisis)) -> int:
+    """Personne dont on montre les ascendants ou les descendants ; à défaut, la personne centrale."""
+    try:
+        return consultation.trouver(connexion, autour) if autour else racine(connexion, choix_)
+    except LookupError as erreur:
+        raise erreur_requete(erreur) from None
+
+
+def _perimetre(connexion, choix_, graphe, faits: dict, perimetre: str, autour: int):
+    if perimetre in (ASCENDANTS, DESCENDANTS):
+        return graphe.seuls(autour, perimetre == ASCENDANTS)
     return faits if perimetre == "tous" else graphe.lignee(racine(connexion, choix_), perimetre == "famille")
 
 
 @routeur.get("/api/carte")
-def lire_carte(perimetre: Perimetre = "directe", connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.Connection = Depends(choisis)):
+def lire_carte(perimetre: Perimetre = "directe", autour: int = Depends(_autour), connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.Connection = Depends(choisis)):
     """Déplacements et faits par commune et par année. Listes compactes : `champs…` donne le sens de chaque position."""
     graphe, sites, faits = memoire.faits(connexion)
     personnes = memoire.personnes(connexion, choix.lire_reglage(choix_, "seuil_vivant"))
@@ -31,7 +42,7 @@ def lire_carte(perimetre: Perimetre = "directe", connexion: sqlite3.Connection =
     def numero(rangs: dict, cle: int) -> int:
         return rangs.setdefault(cle, len(rangs))
 
-    for p in sorted(_perimetre(connexion, choix_, graphe, faits, perimetre)):
+    for p in sorted(_perimetre(connexion, choix_, graphe, faits, perimetre, autour)):
         siens, branche = faits.get(p, ()), personnes[p]["branche"]
         for f in siens:
             if f.type == ENFANT:
@@ -55,14 +66,14 @@ def lire_carte(perimetre: Perimetre = "directe", connexion: sqlite3.Connection =
 
 
 @routeur.get("/api/carte/lieu")
-def lire_lieu(cle: str, perimetre: Perimetre = "directe", connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.Connection = Depends(choisis)):
+def lire_lieu(cle: str, perimetre: Perimetre = "directe", autour: int = Depends(_autour), connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.Connection = Depends(choisis)):
     """Personnes concernées par une commune, un fait par ligne : [rang dans `personnes`, type, année, signe]."""
     graphe, sites, faits = memoire.faits(connexion)
     site = next((k for k, s in enumerate(sites) if s.cle == cle), None)
     if site is None:
         raise erreur_requete(LookupError("Lieu inconnu dans la base actuelle"))
     personnes, rang, lignes = memoire.personnes(connexion, choix.lire_reglage(choix_, "seuil_vivant")), {}, []
-    for p in _perimetre(connexion, choix_, graphe, faits, perimetre):
+    for p in _perimetre(connexion, choix_, graphe, faits, perimetre, autour):
         lignes += [(rang.setdefault(p, len(rang)), f.type, f.annee, f.signe) for f in faits.get(p, ()) if f.site == site and f.type != ENFANT]
     return {"commune": sites[site].commune, "champs_personne": CHAMPS_PERSONNE, "personnes": [ligne_personne(personnes[p]) for p in rang], "faits": lignes}
 

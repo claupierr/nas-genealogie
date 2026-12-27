@@ -1,7 +1,7 @@
 // Coloration des personnes d'une lignée selon une variable, sans page. Une couleur est un nom : une teinte de css/app.css, `jet` suivi d'un rang pour un
 // nombre (donnees/jet.js), ou null si la valeur est inconnue.
 import { prenom } from '../noyau/format.js';
-import { SENS } from './ciel.js';
+import { SENS } from './filtres.js';
 
 export const VARIABLES = [['branche', 'Branche familiale'], ['generation', 'Écart de génération'], ['domaine', 'Domaine d’activité'], ['duree', 'Durée de vie'],
   ['mariage', 'Âge au premier mariage'], ['enfants', 'Enfants par couple']];
@@ -9,7 +9,8 @@ export const RANGS = 100;     // couleurs distinctes d'un gradient : l'œil n'en
 const EXTREMES = 0.02;        // part des valeurs les plus basses, et les plus hautes, réunies au bout du gradient : une seule valeur folle l'écraserait
 const NEUTRE = 'gris';
 
-const GRANDS_PARENTS = ['Père du père', 'Mère du père', 'Père de la mère', 'Mère de la mère'];
+// Par nombre de générations depuis le centre. Côté du père : bleus et vert ; côté de la mère : magenta, rose et orange.
+const LIGNEES = [['pere', 'Père'], ['mere', 'Mère'], ['branche-1', 'Grand-père paternel'], ['branche-2', 'Grand-mère paternelle'], ['branche-3', 'Grand-père maternel'], ['branche-4', 'Grand-mère maternelle']];
 // Domaines de referentiels/domaines.json, réunis en sept : au-delà, les couleurs ne se distinguent plus.
 const DOMAINES = [['Terre et élevage', ['Terre et élevage']], ['Artisanat, industrie', ['Artisanat', 'Industrie et technique']],
   ['Commerce, transport', ['Commerce et auberge', 'Transport']], ['Mer et pêche', ['Mer, sel et pêche']], ['Service', ['Domestiques et service']],
@@ -47,10 +48,10 @@ function parDomaine() {
 }
 
 function parGrandParent(haut) {
-  const rang = (p) => { const voie = haut.get(p.ref)?.voie; return voie?.length === 2 ? 2 * voie[0] + voie[1] : null; };
+  const rang = (p) => { const voie = haut.get(p.ref)?.voie; return !voie?.length ? null : voie.length === 1 ? voie[0] : 2 + 2 * voie[0] + voie[1]; };
   const presents = new Set([...haut.values()].map(({ p }) => rang(p)));
-  return classes((p) => (rang(p) === null ? NEUTRE : `branche-${rang(p) + 1}`),
-    [...GRANDS_PARENTS.map((nom, k) => [`branche-${k + 1}`, nom]).filter((_, k) => presents.has(k)), [NEUTRE, 'Parents et proches']]);
+  return classes((p) => (rang(p) === null ? NEUTRE : LIGNEES[rang(p)][0]),
+    [...LIGNEES.filter((_, k) => presents.has(k)), [NEUTRE, 'Proches']]);
 }
 
 function parEnfant(centre, bas) {
@@ -60,8 +61,8 @@ function parEnfant(centre, bas) {
 }
 
 function parCote([un, deux]) {
-  const de = (p) => (un.has(p.ref) === deux.has(p.ref) ? NEUTRE : un.has(p.ref) ? 'branche-1' : 'branche-4');
-  return classes(de, [['branche-1', 'Côté de la personne 1'], ['branche-4', 'Côté de la personne 2'], [NEUTRE, 'Ancêtres communs, conjoints']]);
+  const de = (p) => (un.has(p.ref) === deux.has(p.ref) ? NEUTRE : un.has(p.ref) ? 'pere' : 'mere');
+  return classes(de, [['pere', 'Côté de la personne 1'], ['mere', 'Côté de la personne 2'], [NEUTRE, 'Ancêtres communs, conjoints']]);
 }
 
 // --- Nombres ---

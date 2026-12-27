@@ -3,6 +3,10 @@ import { AttributionControl, Map as Carte, addProtocol } from '../../vendor/mapl
 import { Protocol } from '../../vendor/pmtiles.js';
 import { couleur, suivreTheme } from './toile.js';
 
+let quittee = false;
+addEventListener('beforeunload', () => { quittee = true; });
+addEventListener('pageshow', () => { quittee = false; });
+
 addProtocol('pmtiles', new Protocol().tile);
 const SOURCES = 'Natural Earth · <a href="https://www.geonames.org" target="_blank" rel="noopener noreferrer">GeoNames</a> (CC BY 4.0) · MapLibre';
 
@@ -41,5 +45,6 @@ export function creerFond(conteneur, { villes = false } = {}) {
   carte.addControl(new AttributionControl({ compact: true }), 'bottom-left');
   carte.once('load', () => conteneur.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
   suivreTheme(() => carte.setStyle(style(villes)));
+  carte.on('error', ({ error }) => { if (!quittee) console.error(error); });  // quitter l'écran interrompt les tuiles en route : ce n'est pas une panne
   return carte;
 }

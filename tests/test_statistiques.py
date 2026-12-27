@@ -10,26 +10,27 @@ import socle
 SOURCE, DONNEES = socle.preparer()
 import configuration  # noqa: E402
 import fictif  # noqa: E402
-from api.commun import racine  # noqa: E402
 from api.memoire import memoire  # noqa: E402
-from calculs import libelles, variantes  # noqa: E402
+from calculs import evolutions, libelles, variantes  # noqa: E402
 from calculs.deplacements import rassembler  # noqa: E402
 from calculs.statistiques import Critere, Filtre  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from importation.moteur import moteur  # noqa: E402
 from principal import app  # noqa: E402
 from rapprochement.texte import neutraliser  # noqa: E402
-from stockage import arbre, choix, referentiels  # noqa: E402
+from stockage import arbre, choix, consultation, referentiels  # noqa: E402
 
-# Un père, une mère et trois enfants : prénom et métier transmis, écritures voisines, plusieurs métiers, décès au loin
+# Un père, une mère, trois enfants et un petit-fils : prénom et métier transmis, écritures voisines, plusieurs métiers, décès au loin
 FAMILLE = [("jb", "Jean Baptiste", "LEFEBVRE", "M", "1 JAN 1800", fictif.LYON, "2 FEB 1860", "1 OCCU Cultivateur, vigneron\n1 OCCU laboureur"),
            ("marthe", "Marthe", "LEFEBVRE", "F", "5 MAR 1802", fictif.LYON, "1 MAR 1880", "1 OCCU Cultivatrice"),
            ("jbf", "Jean-Baptiste", "LEFÈVRE", "M", "6 JUN 1826", fictif.LYON, "7 JUN 1890", "1 OCCU vigneron"),
            ("marthe2", "Marthe Anne", "LEFEBVRE", "F", "ABT 1828", fictif.LYON, "", ""),
-           ("anonyme", "Enfant Anonyme", "?", "M", "1 FEB 1830", fictif.LYON, "1 FEB 1830", "")]
-UNION = ("jb", "marthe", ["jbf", "marthe2", "anonyme"], "4 MAY 1825")
+           ("anonyme", "Enfant Anonyme", "?", "M", "1 FEB 1830", fictif.LYON, "1 FEB 1830", ""),
+           ("petit", "Victor", "LEFÈVRE", "M", "3 MAR 1855", fictif.LYON, "", "")]
+UNIONS = [("jb", "marthe", ["jbf", "marthe2", "anonyme"], "4 MAY 1825"), ("jbf", "", ["petit"], "")]
+PERSONNES = fictif.MOREL + fictif.DISPERSES + FAMILLE
 MESURES = ("prenoms", "prenoms_tous", "transmis", "transmis_tous", "transmis_de", "transmis_de_tous", "noms", "metiers", "metiers_repris", "domaines", "communes_naissance",
-           "departements_naissance", "communes_deces", "departements_deces", "distances", "durees", "mariages", "enfants", "mois")
+           "departements_naissance", "communes_deces", "departements_deces", "distances", "vies", "durees", "mortalite", "mariages", "enfants", "mois")
 
 
 class Libelles(unittest.TestCase):
@@ -91,6 +92,21 @@ class Faits(unittest.TestCase):
         self.assertEqual([(f.type, f.annee, f.signe, f.mois) for f in faits], [("naissance", 1768, "v", None), ("autre", 1767, "", None), ("deces", 1800, "av", None)])
 
 
+class Evolutions(unittest.TestCase):
+    def test_etendue(self):
+        points = evolutions.decrire({1825: [60, 20, 50, 30, 40], 1800: [7, 9, 8, 30], 1850: list(range(1, 11))})
+        self.assertEqual([tuple(p.values()) for p in points], [(1800, 4, 9, None, None), (1825, 5, 40, 20, 60), (1850, 10, 6, 2, 9)])
+
+    def test_taux(self):
+        self.assertEqual([(p["tranche"], p["n"], p["valeur"]) for p in evolutions.taux({1800: ["mort", "survie", "survie"], 1825: ["survie"]})], [(1800, 3, 33.3), (1825, 1, 0)])
+
+    def test_sort(self):
+        """Âge au décès, naissance, décès, preuve de survie : un sort inconnu ne compte ni d'un côté ni de l'autre."""
+        cas = {(4, 1800, 1804, False): "mort", (5, 1800, 1805, False): "survie", (0, 1800, 1800, True): "mort", (None, 1800, None, True): "survie",
+               (None, 1800, 1860, False): "survie", (None, 1800, 1806, False): None, (None, None, 1860, False): None, (None, None, None, False): None}
+        self.assertEqual({c: evolutions.sort(*c) for c in cas}, cas)
+
+
 class Nombres(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -99,7 +115,8 @@ class Nombres(unittest.TestCase):
         cls.importer(cls)
 
     def importer(self, decalage=0):
-        fictif.ecrire(SOURCE, morel=fictif.gedcom(fictif.MOREL + fictif.DISPERSES + FAMILLE, [*fictif.UNIONS_MOREL, UNION], decalage))
+        fictif.ecrire(SOURCE, morel=fictif.gedcom(PERSONNES, [*fictif.UNIONS_MOREL, *UNIONS], decalage))
+        self.decalage = decalage
         self.client.post("/api/donnees/rafraichir").raise_for_status()
         limite = time.monotonic() + 30
         while moteur.etat()["phase"] == "construction":
@@ -110,6 +127,10 @@ class Nombres(unittest.TestCase):
         for domaine in variantes.DOMAINES:
             decidees = [{"variante": li["variante"]["cle"]} for li in self.lire("/api/regroupements", domaine=domaine) if li["decision"]]
             self.decider(domaine, *decidees)
+
+    def de(self, cle, sens="ascendants", **plus):
+        """Filtres d'une route : la lignée de cette personne."""
+        return {"focus": f"1-I{[p[0] for p in PERSONNES].index(cle) + 1 + self.decalage}", "sens": sens, **plus}
 
     def lire(self, chemin, code=200, **parametres):
         reponse = self.client.get(f"{chemin}?{urlencode(parametres, doseq=True)}")
@@ -131,102 +152,131 @@ class Nombres(unittest.TestCase):
 
     def lignes(self, mesure, sexe=None, **filtres):
         sections = self.lire("/api/statistiques", mesure=mesure, **filtres)["mesures"][mesure]["sections"]
-        return {li["cle"]: sum(li["n"]) for s in sections if s["sexe"] == sexe for li in s["lignes"] if sum(li["n"])}
+        return {li["cle"]: li["n"] for s in sections if s["sexe"] == sexe for li in s["lignes"] if li["n"]}
 
     def test_chaque_nombre_est_la_longueur_de_sa_liste(self):
         """Toutes les mesures, tous leurs nombres, sous plusieurs filtres : le calcul qui sert les deux routes."""
         with closing(arbre.ouvrir(configuration.BASE)) as connexion, closing(choix.ouvrir(configuration.CHOIX)) as choix_:
-            statistiques, centrale = memoire.statistiques(connexion, choix_), racine(connexion, choix_)
+            statistiques = memoire.statistiques(connexion, choix_)
+            p = {cle: consultation.trouver(connexion, self.de(cle)["focus"]) for cle in ("sophie", "petit", "jb", "pierre")}
         self.assertEqual(set(statistiques.mesures), set(MESURES))
-        for filtre in (Filtre(), Filtre(branche=1), Filtre(sexe="F"), Filtre(de=1820, a=1900), Filtre(racine=centrale, fratries=True), Filtre(racine=centrale, branche=2, sexe="M")):
+        for filtre in (Filtre(p["sophie"]), Filtre(p["petit"]), Filtre(p["jb"], "descendants"), Filtre(p["pierre"], "descendants"), Filtre(p["sophie"], sexe="F"),
+                       Filtre(p["sophie"], de=1820, a=1900), Filtre(p["jb"], "descendants", de=1826), Filtre(p["petit"], a=1870, sexe="M")):
             for mesure in MESURES:
                 with self.subTest(mesure, filtre=filtre):
                     self.verifier(statistiques, mesure, filtre)
 
     def verifier(self, statistiques, mesure, filtre):
-        def longueurs(critere, f=filtre):
-            """Total, puis nombre dans chaque branche ; un élément n'est jamais listé deux fois."""
+        def longueur(critere, f=filtre):
+            """Un élément n'est jamais listé deux fois."""
             trouves = statistiques.lister(mesure, f, critere)
             self.assertEqual(len(set(trouves)), len(trouves))
-            return [len(statistiques.lister(mesure, f._replace(branche=b), critere)) for b in statistiques.branches] if f.branche is None and mesure != "enfants" else len(trouves)
-
-        def nombres(n):
-            return n if filtre.branche is None and mesure != "enfants" else sum(n)
+            return len(trouves)
 
         m = statistiques.chiffres(mesure, filtre)
-        self.assertEqual(nombres(m["connus"]), longueurs(Critere()))
-        self.assertEqual(nombres(m["base"]), longueurs(Critere(base=True)))
-        self.assertTrue(all(c <= b for c, b in zip(m["connus"], m["base"])))
+        self.assertEqual(m["connus"], longueur(Critere()))
+        self.assertEqual(m["base"], longueur(Critere(base=True)))
+        self.assertLessEqual(m["connus"], m["base"])
         if not statistiques.mesures[mesure].fixe:
             self.assertEqual(m["differents"], len(statistiques.valeurs(mesure, filtre)))
         for section in m["sections"]:
             f = filtre._replace(sexe=section["sexe"] or filtre.sexe)
             for li in [*section["lignes"], *section.get("periodes", []), *section.get("anciennete", [])]:
-                self.assertEqual(nombres(li["n"]), longueurs(Critere(li["cle"], li.get("tranche")), f), li)
+                self.assertEqual(li["n"], longueur(Critere(li["cle"], li.get("tranche")), f), li)
+        for point in m.get("evolution", []):
+            self.assertEqual(point["n"], longueur(Critere(tranche=point["tranche"])), point)
 
     def test_listes_par_les_routes(self):
         """Ce que la page reçoit : un nombre de chaque sorte et sa liste, page par page."""
-        filtres = {"de": 1700, "perimetre": "tous"}
+        filtres = self.de("sophie", de=1700)
         for mesure, m in self.lire("/api/statistiques", mesure=MESURES, **filtres)["mesures"].items():
-            self.assertEqual(sum(m["base"]), len(self.liste(mesure=mesure, ensemble=True, **filtres)), mesure)
+            self.assertEqual(m["base"], len(self.liste(mesure=mesure, ensemble=True, **filtres)), mesure)
+            for point in m.get("evolution", []):
+                self.assertEqual(point["n"], len(self.liste(mesure=mesure, tranche=point["tranche"], **filtres)), (mesure, point))
             for section in m["sections"]:
                 siens = filtres | ({"sexe": section["sexe"]} if section["sexe"] else {})
                 for li in [*section["lignes"][:1], *section.get("periodes", [])[:1]]:
                     plus = {"tranche": li["tranche"]} if "tranche" in li else {}
-                    self.assertEqual(sum(li["n"]), len(self.liste(mesure=mesure, cle=li["cle"], **plus, **siens)), (mesure, li))
+                    self.assertEqual(li["n"], len(self.liste(mesure=mesure, cle=li["cle"], **plus, **siens)), (mesure, li))
 
-    def test_evolution_et_communes(self):
+    def test_periodes_et_communes(self):
         """Les nombres du panneau ouvrent eux aussi une liste de cette longueur."""
-        reponse = self.lire("/api/statistiques/liste", mesure="noms", cle="morel")
+        filtres = self.de("sophie") | {"mesure": "noms", "cle": "morel"}
+        reponse = self.lire("/api/statistiques/liste", **filtres)
         self.assertGreater(len(reponse["evolution"]), 3)
         for tranche, n in reponse["evolution"]:
-            self.assertEqual(sum(n), len(self.liste(mesure="noms", cle="morel", tranche=tranche)))
+            self.assertEqual(n, len(self.liste(tranche=tranche, **filtres)))
         for c in reponse["communes"]:
-            self.assertEqual(sum(c["n"]), len(self.liste(mesure="noms", cle="morel", commune=c["cle"])))
+            self.assertEqual(c["n"], len(self.liste(commune=c["cle"], **filtres)))
 
     def test_contenu(self):
-        self.assertEqual(self.lignes("prenoms", "M")["jean"], 1)       # « Jean Baptiste » : deux prénoms tant qu'ils ne sont pas réunis
-        self.assertEqual(self.lignes("prenoms", "M")["jean-baptiste"], 1)
-        self.assertEqual(self.lignes("prenoms_tous", "M")["baptiste"], 1)
-        self.assertNotIn("anonyme", self.lignes("prenoms_tous", "M"))
-        self.assertEqual({m: self.lignes("metiers")[m] for m in ("cultivateur", "vigneron", "laboureur")}, {"cultivateur": 2, "vigneron": 2, "laboureur": 1})
-        self.assertEqual(self.lignes("metiers_repris"), {"vigneron": 1})
-        self.assertIn("mere", self.lignes("transmis_de"))              # Marthe, comme sa mère
-        self.assertEqual(self.lignes("domaines")["Terre et élevage"], 4)  # une fois par personne, même avec trois métiers de la terre
-        self.assertEqual(self.lignes("mois")["1"], 9)
-        # Jean Baptiste 60 ans, Marthe 77 (à quatre jours de ses 78), Jean-Baptiste 64 ; Auguste 72, Henri 75, Jeanne 87 ; Lucien et l'enfant anonyme, un jour
-        self.assertEqual(self.lignes("durees", branche=1), {"0": 2, "60": 2, "70": 3, "80": 1})
-        self.assertEqual(self.lignes("mariages")["25"], 7)  # Jean Baptiste ; Henri, Paul et Sophie, dans les deux fichiers
-        self.assertEqual(self.lignes("enfants")["3"], 1)
+        siens, suite = self.de("petit"), self.de("jb", "descendants")  # Jean-Baptiste, Jean Baptiste et Marthe ; Jean-Baptiste, Marthe Anne, l'enfant anonyme et Victor
+        self.assertEqual(self.lignes("prenoms", "M", **siens), {"jean": 1, "jean-baptiste": 1})  # « Jean Baptiste » : deux prénoms tant qu'ils ne sont pas réunis
+        self.assertEqual(self.lignes("prenoms_tous", "M", **siens), {"jean": 1, "baptiste": 1, "jean-baptiste": 1})
+        self.assertNotIn("anonyme", self.lignes("prenoms_tous", "M", **suite))
+        self.assertEqual(self.lignes("metiers", **siens), {"cultivateur": 1, "cultivatrice": 1, "vigneron": 2, "laboureur": 1})
+        self.assertEqual(self.lignes("metiers_repris", **siens), {"vigneron": 1})
+        self.assertEqual(self.lignes("transmis_de", **suite), {"mere": 1})  # Marthe, comme sa mère
+        self.assertEqual(self.lignes("domaines", **siens), {"Terre et élevage": 3})  # une fois par personne, même avec trois métiers de la terre
+        self.assertEqual(self.lignes("mois", **siens), {"1": 1, "3": 1, "6": 1})
+        self.assertEqual(self.lignes("mariages", **siens), {"20": 1, "25": 1})
+        self.assertEqual(self.lignes("enfants", **siens), {"1": 1, "3": 1})
 
-    def test_une_personne_commune_compte_une_fois(self):
-        propositions = self.lire("/api/donnees")["personnes"]
-        self.assertEqual(self.lire("/api/statistiques", mesure="noms")["personnes"], propositions)
+    def test_ages_et_mortalite(self):
+        """Calculé à la main. L'enfant anonyme, mort le jour de sa naissance, ne compte que dans la mortalité ; Marthe Anne, au sort inconnu, nulle part."""
+        def points(mesure, **filtres):
+            m = self.lire("/api/statistiques", mesure=mesure, **filtres)["mesures"][mesure]
+            return (m["connus"], m["base"]), [(p["tranche"], p["n"], p["valeur"]) for p in m["evolution"]]
+
+        siens, suite = self.de("petit"), self.de("jb", "descendants")
+        self.assertEqual(self.lignes("durees", **siens), {"60": 2, "70": 1})   # 60, 64 et 77 ans (à quatre jours de ses 78)
+        self.assertEqual(points("durees", **siens), ((3, 3), [(1850, 1, 60), (1875, 2, 77)]))  # par année du décès
+        self.assertEqual(points("durees", **suite), ((1, 3), [(1875, 1, 64)]))
+        self.assertEqual(points("mariages", **siens), ((2, 3), [(1825, 2, 25)]))
+        self.assertEqual(points("enfants", **siens), ((2, 2), [(1825, 1, 3), (1850, 1, 1)]))  # à défaut d'union datée, le premier enfant
+        self.assertEqual(points("mortalite", **siens), ((1, 2), [(1825, 1, 100)]))  # frères et sœurs des ancêtres, jamais les ancêtres
+        self.assertEqual(points("mortalite", **suite), ((2, 4), [(1825, 2, 50)]))
+        self.assertEqual(points("durees", **siens, de=1870)[1], [(1875, 2, 77)])  # la période porte sur l'année du décès
+
+    def test_lignee(self):
+        """Chacun une fois, même par deux chemins ; la personne elle-même n'est pas comptée. Les fiches des deux fichiers ne sont pas réunies ici."""
+        reponse = self.lire("/api/statistiques", mesure="noms", **self.de("sophie"))
+        self.assertEqual((reponse["personnes"], reponse["focus"]["prenoms"]), (11, "Sophie"))
+        self.assertEqual(self.lire("/api/statistiques", mesure="noms", **self.de("pierre", "descendants"))["personnes"], 6)
+        centrale = self.lire("/api/etat")["centrale"]
+        self.assertEqual(self.lire("/api/statistiques", mesure="noms"), self.lire("/api/statistiques", mesure="noms", focus=centrale, sens="ascendants"))
+
+    def test_carte_de_la_meme_lignee(self):
+        siens = self.de("petit")
+        carte = self.lire("/api/carte", perimetre="ascendants", autour=siens["focus"])
+        self.assertEqual(sum(c[4] for c in carte["comptes"] if c[3] == "naissance"), 3)
+        self.lire("/api/carte", 404, perimetre="ascendants", autour="1-absent")
 
     def test_distance(self):
-        self.assertEqual(sum(self.lignes("distances").values()), len(self.liste(mesure="distances")))
+        siens = self.de("sophie")
+        self.assertEqual(sum(self.lignes("distances", **siens).values()), len(self.liste(mesure="distances", **siens)))
 
     def test_regroupement(self):
         propositions = {(li["variante"]["cle"], li["vers"]["cle"]) for li in self.lire("/api/regroupements", domaine="noms")}
         self.assertEqual(propositions, {("lefevre", "lefebvre")})
-        self.assertEqual(self.lignes("noms")["lefebvre"], 3)               # rien n'est réuni d'office
+        self.assertEqual(self.lignes("noms", **self.de("petit"))["lefebvre"], 2)               # rien n'est réuni d'office
         self.decider("noms", {"variante": "lefevre", "vers": "lefebvre"})
-        self.assertEqual(self.lignes("noms")["lefebvre"], 4)
-        self.assertNotIn("lefevre", self.lignes("noms"))
-        self.assertEqual(self.lire("/api/statistiques/liste", mesure="noms", cle="lefebvre")["variantes"], ["LEFÈVRE"])
-        self.assertIn("LEFÈVRE", [p[1] for li in self.liste(mesure="noms", cle="lefebvre") for p in li])  # l'écriture d'origine reste
+        self.assertEqual(self.lignes("noms", **self.de("petit"))["lefebvre"], 3)
+        self.assertNotIn("lefevre", self.lignes("noms", **self.de("petit")))
+        self.assertEqual(self.lire("/api/statistiques/liste", mesure="noms", cle="lefebvre", **self.de("petit"))["variantes"], ["LEFÈVRE"])
+        self.assertIn("LEFÈVRE", [p[1] for li in self.liste(mesure="noms", cle="lefebvre", **self.de("petit")) for p in li])  # l'écriture d'origine reste
         self.importer(decalage=100)
-        self.assertEqual(self.lignes("noms")["lefebvre"], 4)               # le choix survit à un rafraîchissement
+        self.assertEqual(self.lignes("noms", **self.de("petit"))["lefebvre"], 3)               # le choix survit à un rafraîchissement
         self.importer()
         self.decider("noms", {"variante": "lefevre", "vers": None})
-        self.assertEqual(self.lignes("noms")["lefebvre"], 3)
+        self.assertEqual(self.lignes("noms", **self.de("petit"))["lefebvre"], 2)
         self.assertEqual([li["decision"] for li in self.lire("/api/regroupements", domaine="noms")], ["separee"])
 
     def test_regroupement_de_prenom_compose(self):
         self.assertIn(("jean baptiste", "jean-baptiste"), {(li["variante"]["cle"], li["vers"]["cle"]) for li in self.lire("/api/regroupements", domaine="prenoms")})
         self.decider("prenoms", {"variante": "jean baptiste", "vers": "jean-baptiste"})
-        self.assertEqual(self.lignes("prenoms", "M")["jean-baptiste"], 2)
-        self.assertEqual(self.lignes("transmis_de")["pere"], 1)            # Jean-Baptiste, comme son père
+        self.assertEqual(self.lignes("prenoms", "M", **self.de("petit"))["jean-baptiste"], 2)
+        self.assertEqual(self.lignes("transmis_de", **self.de("petit"))["pere"], 1)            # Jean-Baptiste, comme son père
 
     def test_refus(self):
         self.decider("noms", {"variante": "inconnu", "vers": "lefebvre"}, code=404)
@@ -237,11 +287,13 @@ class Nombres(unittest.TestCase):
         self.assertEqual([li["decision"] for li in self.lire("/api/regroupements", domaine="noms")], [None])
         self.lire("/api/statistiques", 404, mesure="autre")
         self.lire("/api/statistiques", 422, mesure="noms", sexe="X")
+        self.lire("/api/statistiques", 422, mesure="noms", sens="autre")
+        self.lire("/api/statistiques", 404, mesure="noms", focus="1-absent")
         self.assertEqual(self.liste(mesure="noms", cle="absent"), [])
 
     def test_valeurs(self):
-        self.assertEqual({li["cle"] for li in self.lire("/api/statistiques/valeurs", mesure="noms", q="lefe")["lignes"]}, {"lefebvre", "lefevre"})
-        depuis = [li["depuis"][0] for li in self.lire("/api/statistiques/valeurs", mesure="noms", tri="anciennete")["lignes"] if li["depuis"]]
+        self.assertEqual({li["cle"] for li in self.lire("/api/statistiques/valeurs", mesure="noms", q="lefe", **self.de("petit"))["lignes"]}, {"lefebvre", "lefevre"})
+        depuis = [li["depuis"][0] for li in self.lire("/api/statistiques/valeurs", mesure="noms", tri="anciennete", **self.de("sophie"))["lignes"] if li["depuis"]]
         self.assertEqual(depuis, sorted(depuis))
 
 

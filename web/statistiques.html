@@ -38,7 +38,6 @@
 <section id="filtres" class="boite" popover aria-label="Filtres">
   <h2>Filtres</h2>
   <label>Sexe <select name="sexe"><option value="">Femmes et hommes</option><option value="F">Femmes</option><option value="M">Hommes</option></select></label>
-  <label>Personnes <select name="perimetre"><option value="">Tout le monde</option><option value="famille">Toute la famille</option><option value="directe">Lignée directe</option></select></label>
   <p class="discret">Personnes ayant vécu pendant cette période.</p>
   <button type="button" class="contour" id="sans-filtre">Tout afficher</button>
 </section>
@@ -54,11 +53,11 @@
 <main id="ecran" hidden>
   <div id="colonne">
     <section id="selection" class="carte" aria-label="Personnes comptées">
-      <div class="segments" id="branches" role="group" aria-label="Branche"></div>
-      <button type="button" class="contour" id="comparer" title="Comparer les deux branches, chacune en part de ses personnes"><i data-picto="comparer"></i>Comparer</button>
+      <div><h2 id="qui"></h2><p class="discret" id="resume" role="status"></p></div>
+      <div class="segments" role="group" aria-label="Lignée">
+        <button type="button" data-sens="ascendants">Ascendants</button><button type="button" data-sens="descendants">Descendants</button>
+      </div>
       <button type="button" class="rond" id="filtrer" popovertarget="filtres" title="Filtrer" aria-label="Filtrer"><i data-picto="filtre"></i></button>
-      <div class="place-legende"></div>
-      <p class="discret" id="resume" role="status"></p>
     </section>
     <div id="cartes"></div>
     <section id="frise" class="carte" aria-label="Période vécue"></section>
@@ -77,6 +76,7 @@
     <div id="parente"></div>
     <div class="actions">
       <button type="button" class="plein" id="voir-fiche"><i data-picto="fiche"></i>Voir la fiche</button>
+      <button type="button" class="contour" id="centrer" hidden></button>
       <a class="contour autre-ecran" data-page="./" href="./"><i data-picto="arbre"></i>Voir dans l’arbre</a>
       <button type="button" class="contour" id="centrale" hidden>Personne centrale par défaut</button>
     </div>

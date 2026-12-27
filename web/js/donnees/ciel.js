@@ -1,7 +1,7 @@
 // Graphe de la constellation, sans dessin : les ascendants ou les descendants d'une personne, leur place de départ, la bulle sous le doigt.
-const PAS = 62;  // entre deux générations montrées, au départ
+import { SENS } from './filtres.js';
 
-export const SENS = ['ascendants', 'descendants'];
+const PAS = 62;  // entre deux générations montrées, au départ
 
 // centre : personne lue par donnees/sablier.js, ou réduite par donnees/restriction.js. Rend { personnes, couples: [{ parents, enfants, sautees }], rang
 // (référence → k), generations (nombre de celles montrées) } ; sautees : pour chaque enfant, générations écartées entre lui et ce couple, 0 pour un lien

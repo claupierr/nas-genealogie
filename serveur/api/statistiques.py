@@ -1,16 +1,17 @@
 """Routes des statistiques : nombres par mesure, toutes les valeurs d'une mesure, personnes que compte un nombre."""
 
 import sqlite3
+from collections import Counter
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 
 from calculs import variantes
-from calculs.statistiques import COUPLES, Critere, Filtre, par_anciennete
+from calculs.statistiques import ASCENDANTS, COUPLES, Critere, Filtre, par_anciennete
 from rapprochement.texte import neutraliser
-from stockage import choix
+from stockage import choix, consultation
 
-from .commun import CHAMPS_PERSONNE, Perimetre, base, choisis, erreur_requete, ligne_personne, racine
+from .commun import CHAMPS_PERSONNE, Sens, base, choisis, erreur_requete, ligne_personne, racine
 from .memoire import memoire
 
 routeur = APIRouter()
@@ -24,11 +25,13 @@ def _statistiques(connexion: sqlite3.Connection = Depends(base), choix_: sqlite3
     return memoire.statistiques(connexion, choix_)
 
 
-def _filtre(branche: int | None = None, de: int | None = None, a: int | None = None, sexe: Literal["F", "M"] | None = None, perimetre: Perimetre = "tous",
+def _filtre(focus: str | None = None, sens: Sens = ASCENDANTS, de: int | None = None, a: int | None = None, sexe: Literal["F", "M"] | None = None,
             connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.Connection = Depends(choisis)) -> Filtre:
-    if perimetre == "tous":
-        return Filtre(branche, de, a, sexe)
-    return Filtre(branche, de, a, sexe, racine(connexion, choix_), perimetre == "famille")
+    """focus : personne dont on compte les ascendants ou les descendants ; à défaut, la personne centrale."""
+    try:
+        return Filtre(consultation.trouver(connexion, focus) if focus else racine(connexion, choix_), sens, de, a, sexe)
+    except LookupError as erreur:
+        raise erreur_requete(erreur) from None
 
 
 def _connue(statistiques, mesure: str) -> str:
@@ -39,8 +42,8 @@ def _connue(statistiques, mesure: str) -> str:
 
 @routeur.get("/api/statistiques")
 def lire(mesure: list[str] = Query(...), statistiques=Depends(_statistiques), filtre: Filtre = Depends(_filtre)):
-    """Nombres de chaque mesure demandée. Un nombre est une liste, une valeur par branche dans l'ordre de `branches`."""
-    return {"branches": statistiques.branches, "personnes": len(statistiques.rangs(filtre)),
+    """Nombres de chaque mesure demandée, `personnes` retenues en tout, et la personne dont c'est la lignée."""
+    return {"focus": {c: statistiques.personnes[filtre.focus][c] for c in CHAMPS_PERSONNE}, "personnes": len(statistiques.retenues(filtre)),
             "mesures": {nom: statistiques.chiffres(_connue(statistiques, nom), filtre) for nom in mesure}}
 
 
@@ -67,9 +70,9 @@ def lister(mesure: str, cle: str | None = None, tranche: int | None = None, comm
     reponse = {"total": len(trouves), "champs_personne": CHAMPS_PERSONNE, "lignes": [[ligne_personne(personnes[p]) for p in ligne] for ligne in page]}
     if debut:
         return reponse
-    rangs, periodes = statistiques.rangs(filtre), statistiques.tranches(mesure)
+    periodes = statistiques.tranches(mesure)
     tous = trouves if tranche is None else statistiques.lister(mesure, filtre, Critere(cle, None, commune, ensemble))
-    reponse |= {"branches": statistiques.branches, "evolution": sorted(statistiques.ventiler((periodes[p], rangs[p]) for _, p in tous if p in periodes).items())}
+    reponse["evolution"] = sorted(Counter(periodes[e] for e, _ in tous if e in periodes).items())
     if cle is not None:
         reponse |= statistiques.libelle(mesure, cle)
         if mesure in _DOMAINE_DE:
@@ -79,6 +82,6 @@ def lister(mesure: str, cle: str | None = None, tranche: int | None = None, comm
         reponse["commune"] = statistiques.libelle("communes_naissance", commune)["libelle"]
     if mesure == variantes.NOMS and cle is not None:
         lieux = statistiques.mesures["communes_naissance"].valeurs
-        communes = statistiques.ventiler((lieux[p][0], rangs[p]) for _, p in trouves if p in lieux)
-        reponse["communes"] = [{**statistiques.libelle("communes_naissance", c), "n": n} for c, n in sorted(communes.items(), key=lambda e: (-sum(e[1]), e[0]))[:COMMUNES]]
+        communes = Counter(lieux[p][0] for _, p in trouves if p in lieux)
+        reponse["communes"] = [{**statistiques.libelle("communes_naissance", c), "n": n} for c, n in sorted(communes.items(), key=lambda e: (-e[1], e[0]))[:COMMUNES]]
     return reponse

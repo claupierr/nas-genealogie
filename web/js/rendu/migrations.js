@@ -1,12 +1,15 @@
 // Dessin des migrations par-dessus le fond de carte, sur un Canvas : milliers de lieux et de trajets, redessinés à chaque image d'un geste.
+import { partager } from '../donnees/anneaux.js';
 import { sansCollision } from '../donnees/etiquettes.js';
 import { courbe, grouper, mercator, rassembler } from '../donnees/migrations.js';
+import { nombre } from '../noyau/format.js';
 import { teinte } from './branches.js';
 import { Toile, couleur } from './toile.js';
 
-const ECART = 26;          // pixels entre deux lieux distincts
 const ANNEES_VIVES = 80;   // avant la fin de la période ; un trajet plus ancien a fini de s'estomper
 const PALE = 0.28;
+const ANNEAU = { trou: 0.58, mini: 10, chiffres: 15 };  // part du rayon vide au centre ; en deçà de ces rayons, en pixels : disque plein, et aucun nombre
+export const COULEURS = { naissance: 'domaine-1', deces: 'domaine-2' };
 const rayon = (n) => (n ? Math.min(15, 2 + 1.1 * Math.log2(1 + n)) : 0);
 
 export class DessinMigrations extends Toile {
@@ -17,7 +20,7 @@ export class DessinMigrations extends Toile {
     carte.on('render', () => this.dessiner());  // dans la même image que le fond : les deux ne se décalent jamais
   }
 
-  // etat : { donnees, filtres, points (naissances et décès, sans flèches), parcours (étapes d'une personne) ou null, branche }
+  // etat : { donnees, filtres, ecart (pixels entre deux lieux distincts), points (null, ou naissances et décès sans flèches : { montres, rayons }), parcours (étapes d'une personne) ou null, branche }
   montrer(etat) {
     this.etat = etat;
     this.demander();
@@ -25,9 +28,9 @@ export class DessinMigrations extends Toile {
 
   // Résultat gardé : pendant un déplacement de la carte, seule la projection change.
   #calculer(zoom) {
-    const { donnees, filtres } = this.etat, palier = Math.floor(zoom * 2) / 2;
-    if (this.donnees !== donnees || this.palier !== palier) {
-      Object.assign(this, { donnees, palier, groupes: grouper(donnees.sites, 512 * 2 ** palier, ECART), resultat: null });
+    const { donnees, filtres, ecart } = this.etat, palier = Math.floor(zoom * 2) / 2;
+    if (this.donnees !== donnees || this.palier !== palier || this.ecart !== ecart) {
+      Object.assign(this, { donnees, palier, ecart, groupes: grouper(donnees.sites, 512 * 2 ** palier, ecart), resultat: null });
     }
     const cle = JSON.stringify(filtres);
     if (!this.resultat || this.cle !== cle) Object.assign(this, { cle, resultat: rassembler(donnees, this.groupes, filtres) });
@@ -41,15 +44,16 @@ export class DessinMigrations extends Toile {
 
   dessiner() {
     if (!this.etat || !this.canvas.width) return;
-    this.couleurs ??= { texte: couleur('texte'), fond: couleur('terre'), teintes: new Map() };
+    this.couleurs ??= { texte: couleur('texte'), fond: couleur('terre'), teintes: new Map(), faits: Object.fromEntries(Object.entries(COULEURS).map(([f, nom]) => [f, couleur(nom)])) };
     const { ctx, etat: { points, parcours, filtres } } = this, zoom = this.carte.getZoom(), monde = 512 * 2 ** zoom;
     const { lng, lat } = this.carte.getCenter(), centre = mercator(lat, lng);
     this.projeter = (p) => ({ x: (p.x - centre.x) * monde + this.l / 2, y: (p.y - centre.y) * monde + this.h / 2 });
     const { effectifs, reunis } = this.#calculer(zoom);
     this.effacer();
-    const cercles = this.groupes.groupes.map((g, k) => ({ ...this.projeter(g), groupe: g, effectif: effectifs[k],
-      r: points ? Math.max(rayon(effectifs[k].naissance), rayon(effectifs[k].deces)) : rayon(effectifs[k].total) || (effectifs[k].trajets && 2.5) }));  // 2,5 : lieu connu par la seule naissance d'un enfant
-    this.cercles = cercles.filter((c) => c.r && c.x > -20 && c.x < this.l + 20 && c.y > -20 && c.y < this.h + 20);
+    const anneaux = points && partager(effectifs, points.montres, points.rayons);
+    const cercles = this.groupes.groupes.map((g, k) => ({ ...this.projeter(g), groupe: g, ...(anneaux ? anneaux[k]
+      : { n: effectifs[k].total, r: rayon(effectifs[k].total) || (effectifs[k].trajets && 2.5) }) }));  // 2,5 : lieu connu par la seule naissance d'un enfant
+    this.cercles = cercles.filter((c) => c.r && c.x > -c.r && c.x < this.l + c.r && c.y > -c.r && c.y < this.h + c.r).sort((a, b) => b.n - a.n);  // les petits par-dessus
     const attenue = parcours ? 0.15 : 1;
     if (points) this.#naissancesEtDeces(attenue);
     else {
@@ -69,7 +73,7 @@ export class DessinMigrations extends Toile {
       ctx.globalAlpha = 1;
     }
     if (parcours) this.#parcours(parcours);
-    else this.#noms(this.cercles.map((c) => ({ ...c, texte: c.groupe.nom, rang: -c.effectif.total })));
+    else this.#noms(this.cercles.map((c) => ({ ...c, texte: c.groupe.nom, rang: -c.n })));
   }
 
   #fleche(a, b, teinteTrait, largeur, opacite) {
@@ -90,25 +94,39 @@ export class DessinMigrations extends Toile {
     ctx.globalAlpha = 1;
   }
 
-  // Disque plein : naissances ; anneau : décès. À la couleur de la branche la plus présente.
+  // Un anneau par lieu, partagé entre naissances et décès, le total au centre.
   #naissancesEtDeces(attenue) {
-    const { ctx } = this;
-    for (const c of this.cercles) {
-      const [branche] = [...c.effectif.branches].reduce((a, b) => (b[1] > a[1] ? b : a));
-      ctx.fillStyle = ctx.strokeStyle = this.#teinte(branche);
-      const [plein, anneau] = [rayon(c.effectif.naissance), rayon(c.effectif.deces)];
-      ctx.globalAlpha = 0.5 * attenue;
+    const { ctx, couleurs: { fond, texte, faits } } = this;
+    ctx.globalAlpha = attenue;
+    for (const { x, y, r, n, parts } of this.cercles) {
+      for (const [fait, debut, fin] of parts) {
+        ctx.fillStyle = faits[fait];
+        ctx.beginPath();
+        if (parts.length > 1) ctx.moveTo(x, y);
+        ctx.arc(x, y, r, debut, fin);
+        ctx.closePath();
+        ctx.fill();
+        if (parts.length > 1) this.#cerner(fond);
+      }
+      if (r > ANNEAU.mini) {
+        ctx.fillStyle = fond;
+        ctx.beginPath();
+        ctx.arc(x, y, r * ANNEAU.trou, 0, 2 * Math.PI);
+        ctx.fill();
+        const total = nombre(n);
+        if (r > ANNEAU.chiffres && this.mesurer(total) < 2 * r * ANNEAU.trou - 2) this.ecrire(total, x, y + 1, texte, fond);
+      }
       ctx.beginPath();
-      ctx.arc(c.x, c.y, plein, 0, 2 * Math.PI);
-      ctx.fill();
-      if (!anneau) continue;
-      ctx.globalAlpha = attenue;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, anneau, 0, 2 * Math.PI);
-      ctx.stroke();
+      ctx.arc(x, y, r + 1, 0, 2 * Math.PI);
+      this.#cerner(fond);
     }
     ctx.globalAlpha = 1;
+  }
+
+  #cerner(encre) {
+    this.ctx.lineWidth = 2;
+    this.ctx.strokeStyle = encre;
+    this.ctx.stroke();
   }
 
   // Étapes d'une personne, dans l'ordre, même hors du périmètre affiché.

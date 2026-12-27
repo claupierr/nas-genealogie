@@ -99,7 +99,7 @@ class Memoire:
                 sites, faits = self._rassembler(connexion)
                 mesures = statistiques.mesurer(self._personnes, self._graphe, self._lire_textes(connexion),
                                                {d: variantes.Regroupements(c) for d, c in decisions.items()}, libelles.Domaines(referentiels.domaines()),
-                                               faits, sites, points_de(sites, choix_))
+                                               faits, sites, points_de(sites, choix_), self._situation[1])
                 self._statistiques = statistiques.Statistiques(self._personnes, self._graphe, self._vies, mesures)
                 self._choix_mesures = decisions, corrections
             return self._statistiques
@@ -114,13 +114,11 @@ class Memoire:
         return self.statistiques(connexion, choix_)
 
     def preparer(self) -> None:
-        """Faits de la carte et statistiques, calculés d'avance : la première ouverture n'attend pas."""
+        """Faits de la carte et mesures des statistiques, calculés d'avance : la première ouverture n'attend pas."""
         if not configuration.BASE.exists():
             return
         with closing(arbre.ouvrir(configuration.BASE)) as connexion, closing(choix.ouvrir(configuration.CHOIX)) as choix_:
-            mesures = self.statistiques(connexion, choix_)
-            for nom in mesures.mesures:
-                mesures.chiffres(nom, statistiques.Filtre())
+            self.statistiques(connexion, choix_)
 
 
 memoire = Memoire()

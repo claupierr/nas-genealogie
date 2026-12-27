@@ -4,7 +4,7 @@ import { $$ } from './dom.js';
 import { ouvrirSession, retenir, session } from './session.js';
 
 const COMMUNS = ['personne', 'lien', 'branche', 'de', 'a'];  // les autres paramètres ne concernent qu'un écran
-const RETENUS = ['personne', 'sens', 'branche', 'de', 'a', 'sexe', 'perimetre', 'mode', 'prenoms'];  // comme stockage/session.py
+const RETENUS = ['personne', 'sens', 'branche', 'de', 'a', 'sexe', 'perimetre', 'mode', 'faits', 'prenoms'];  // comme stockage/session.py
 
 // Réglage encore sous le doigt (la frise) : lu comme s'il était dans l'adresse, sans y entrer. Un geste ne compte ainsi que pour un seul Précédent.
 let apercu = {};

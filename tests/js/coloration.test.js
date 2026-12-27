@@ -11,12 +11,12 @@ const personne = (ref, plus = {}) => ({ ref, prenoms: ref, ...plus });
 const lignee = (ref, n) => personne(ref, n ? { parents: [lignee(`${ref}p`, n - 1), lignee(`${ref}m`, n - 1)] } : {});
 const proche = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ${b}`);
 
-Deno.test('branche familiale : un grand-parent et toute son ascendance ; parents et centre à part', () => {
+Deno.test('branche familiale : un grand-parent et toute son ascendance ; père et mère chacun sa couleur, centre à part', () => {
   const { de, legende } = colorer('branche', { centre: lignee('', 4) }, 'ascendants');
-  assert.deepEqual(['', 'p', 'm', 'pp', 'pm', 'mp', 'mm', 'mpmm'].map((ref) => de({ ref })), ['gris', 'gris', 'gris', 'branche-1', 'branche-2', 'branche-3', 'branche-4', 'branche-3']);
-  assert.deepEqual(legende.classes.map(([c]) => c), ['branche-1', 'branche-2', 'branche-3', 'branche-4', 'gris']);
+  assert.deepEqual(['', 'p', 'm', 'pp', 'pm', 'mp', 'mm', 'mpmm'].map((ref) => de({ ref })), ['gris', 'pere', 'mere', 'branche-1', 'branche-2', 'branche-3', 'branche-4', 'branche-3']);
+  assert.deepEqual(legende.classes.map(([c]) => c), ['pere', 'mere', 'branche-1', 'branche-2', 'branche-3', 'branche-4', 'gris']);
   const sansMere = { centre: personne('', { parents: [lignee('p', 2), null] }) };
-  assert.deepEqual(colorer('branche', sansMere).legende.classes.map(([c]) => c), ['branche-1', 'branche-2', 'gris']);
+  assert.deepEqual(colorer('branche', sansMere).legende.classes.map(([c]) => c), ['pere', 'branche-1', 'branche-2', 'gris']);
 });
 
 Deno.test('branche familiale : ancêtre par deux chemins, le plus court ; boucle dans les données', () => {
@@ -35,7 +35,7 @@ Deno.test('descendants : une couleur par enfant ; conjoints avec leur famille ; 
     assert.deepEqual(legende.classes.map(([, nom]) => nom), ['a', 'b', 'Proches']);
   }
   const commun = personne('commun'), un = personne('un', { parents: [commun, null] }), deux = personne('deux', { parents: [null, personne('x', { parents: [commun, null] })] });
-  assert.deepEqual([un, deux, { ref: 'x' }, commun].map(colorer('branche', { bouts: [un, deux] }).de), ['branche-1', 'branche-4', 'branche-4', 'gris']);
+  assert.deepEqual([un, deux, { ref: 'x' }, commun].map(colorer('branche', { bouts: [un, deux] }).de), ['pere', 'mere', 'mere', 'gris']);
 });
 
 Deno.test('nombres : gradient continu sur toute la lignée, valeur folle ramenée au bout, inconnu à part', () => {

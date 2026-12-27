@@ -72,7 +72,17 @@ class Pages(unittest.TestCase):
     def setUp(self):
         """Session vide, et sans limite de période : les familles de l'essai vont de 1582 à nos jours."""
         self.session(personne=None, sens=None, branche=None, sexe=None, perimetre=None, mode=None, prenoms=None, coloration=None, rotation=None,
-                     bulle_min=None, bulle_max=None, trait_min=None, trait_max=None, de="tout", a="tout", barre_de="tout", barre_a="tout")
+                     bulle_min=None, bulle_max=None, trait_min=None, trait_max=None, faits=None, cercle_min=None, cercle_max=None, regroupement=None, de="tout", a="tout", barre_de="tout", barre_a="tout")
+
+    def onglet(self, largeur, hauteur):
+        """Onglet de l'essai. À la fin, les derniers choix de la page partent et arrivent avant qu'il se ferme : sinon ils peuvent tomber dans la session
+        de l'essai suivant, juste après sa remise à zéro."""
+        n = self.enterContext(self.firefox.onglet(largeur, hauteur))
+        self.addCleanup(n.evaluer, """(() => { const envois = [], envoyer = window.fetch;
+            window.fetch = (...a) => { const envoi = envoyer(...a); envois.push(envoi); return envoi; };
+            dispatchEvent(new Event('pagehide'));
+            return Promise.allSettled(envois).then(() => true); })()""")
+        return n
 
     def session(self, **changements) -> dict:
         """Écrit la session du serveur et la rend, comme le ferait un autre appareil."""
@@ -81,7 +91,7 @@ class Pages(unittest.TestCase):
             return json.load(reponse)
 
     def ouvrir(self, chemin="?personne=1-I3", largeur=1280, hauteur=860):
-        n = self.enterContext(self.firefox.onglet(largeur, hauteur))
+        n = self.onglet(largeur, hauteur)
         n.aller(self.adresse + chemin, attendre=f"{CARTES} > 3 && {IMMOBILE}")
         self.addCleanup(lambda: self.assertEqual(n.erreurs(), []))
         return n
@@ -341,7 +351,7 @@ class Pages(unittest.TestCase):
 
     # --- constellation ---
     def ouvrir_ciel(self, parametres="?personne=1-I3&autour=1-I3", largeur=1280, hauteur=860):
-        n = self.enterContext(self.firefox.onglet(largeur, hauteur))
+        n = self.onglet(largeur, hauteur)
         n.aller(self.adresse + "constellation.html" + parametres, attendre=f"{CIEL_PRET} && document.fonts.status === 'loaded'")
         self.addCleanup(lambda: self.assertEqual(n.erreurs(), []))
         return n
@@ -496,7 +506,7 @@ class Pages(unittest.TestCase):
 
     # --- carte et lieux ---
     def ouvrir_carte(self, parametres="?perimetre=tous&parcours=non", largeur=1280, hauteur=860):
-        n = self.enterContext(self.firefox.onglet(largeur, hauteur))
+        n = self.onglet(largeur, hauteur)
         n.aller(self.adresse + "carte.html" + parametres, attendre="document.querySelector('#carte').dataset.pret && document.querySelector('.maplibregl-canvas')")
         self.addCleanup(lambda: self.assertEqual(n.erreurs(), []))
         return n
@@ -652,7 +662,7 @@ class Pages(unittest.TestCase):
         n = self.ouvrir()
         teintes = "Object.fromEntries([...document.querySelectorAll('.personne[data-ref]')].map((e) => [e.dataset.ref, e.style.getPropertyValue('--teinte')]))"
         legende = "[...document.querySelectorAll('.legende li')].map((e) => e.textContent)"
-        self.assertEqual(n.evaluer(legende), ["Père du père", "Mère du père", "Père de la mère", "Mère de la mère", "Parents et proches"])
+        self.assertEqual(n.evaluer(legende), ["Père", "Mère", "Grand-père paternel", "Grand-mère paternelle", "Grand-père maternel", "Grand-mère maternelle", "Proches"])
         branches = n.evaluer(teintes)
         self.assertNotEqual(branches["1-I6"], branches["1-I1"])
         self.choisir_couleur(n, "duree")
@@ -725,11 +735,31 @@ class Pages(unittest.TestCase):
         n = self.ouvrir_carte("?parcours=non", 390, 844)
         self.assertEqual(n.evaluer("[document.documentElement.scrollWidth, document.documentElement.scrollHeight]"), [390, 844])
         n.toucher(*n.centre("[data-mode=points]"))
-        n.attendre("location.search.includes('mode=points') && !document.querySelector('#cles-points').hidden")
+        n.attendre("location.search.includes('mode=points') && document.querySelectorAll('.faits button').length === 2")
         self.assertEqual(n.evaluer("document.querySelector('#liste').offsetWidth"), 0)
 
+    def test_carte_naissances_et_deces(self):
+        """La légende choisit ce que l'on voit, dessin et liste ; tailles et regroupement suivent les réglettes ; le tout est retenu."""
+        n = self.ouvrir_carte("?perimetre=tous&parcours=non&mode=points")
+        n.evaluer("new Promise((r) => setTimeout(r, 700))")  # fin du cadrage animé de la carte
+        encre = """(() => { const c = document.querySelector('#migrations'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; return ['--domaine-1', '--domaine-2'].map((nom) => {
+            const v = [1, 3, 5].map((k) => parseInt(getComputedStyle(document.documentElement).getPropertyValue(nom).trim().slice(k, k + 2), 16)); let n = 0;
+            for (let i = 0; i < d.length; i += 4) if (v.every((x, k) => d[i + k] === x)) n += 1; return n; }); })()"""
+        actifs = "[...document.querySelectorAll('.faits button')].map((b) => b.ariaPressed)"
+        naissances, deces = n.evaluer(encre)
+        self.assertTrue(naissances > 50 and deces > 20, (naissances, deces))
+        n.cliquer("[data-fait=deces]")
+        n.attendre(f"{actifs}.join() === 'true,false' && {encre}[1] === 0")
+        self.assertGreater(n.evaluer(encre)[0], 50)
+        self.retenu("faits", "naissance")
+        n.cliquer("[data-fait=naissance]")  # le dernier montré : les deux reviennent
+        n.attendre(f"{actifs}.join() === 'true,true' && {encre}[1] === {deces}")
+        n.evaluer("(() => { const c = document.querySelectorAll('#tailles input')[1]; c.value = 100; c.dispatchEvent(new Event('input')); })()")
+        n.attendre(f"{encre}[0] > {2 * naissances}")
+        self.retenu("cercle_max", 100)
+
     def test_lieux(self):
-        n = self.enterContext(self.firefox.onglet(1280, 860))
+        n = self.onglet(1280, 860)
         self.addCleanup(lambda: self.assertEqual(n.erreurs(), []))
         resume = "document.querySelector('#resume').textContent"
         choisir = "[...document.querySelectorAll('.lieu')].find((b) => b.textContent.startsWith('{}')).click()"
@@ -757,54 +787,83 @@ class Pages(unittest.TestCase):
 
 
     # --- statistiques ---
-    def ouvrir_statistiques(self, parametres="", largeur=1280, hauteur=860):
-        n = self.enterContext(self.firefox.onglet(largeur, hauteur))
+    def ouvrir_statistiques(self, parametres="?personne=1-I4", largeur=1280, hauteur=860):
+        n = self.onglet(largeur, hauteur)
         n.aller(self.adresse + "statistiques.html" + parametres, attendre=CARTES_PRETES)
         self.addCleanup(lambda: self.assertEqual(n.erreurs(), []))
         return n
 
     def test_statistiques(self):
+        """Chaque nombre écrit dans une carte ouvre une liste de cette longueur : une ligne de chaque répartition, et les nombres de la phrase."""
         n = self.ouvrir_statistiques()
-        # chaque nombre écrit dans les cartes ouvre une liste de cette longueur : un par carte, puis les trois de sa phrase
+        n.evaluer("for (const b of document.querySelectorAll('.vues button')) if (b.textContent === 'Répartition') b.click()")
         for carte in range(n.evaluer("document.querySelectorAll('.carte-n').length")):
             for cible in ("ul .ligne-n", ".tete .nombre:last-of-type"):
                 with self.subTest(carte=carte, cible=cible):
                     ici = f"document.querySelectorAll('.carte-n')[{carte}].querySelector('{cible}')"
+                    if not n.evaluer(f"Boolean({ici})"):  # aucun décès localisé dans cette lignée
+                        self.assertIn("Aucune donnée", n.evaluer(f"document.querySelectorAll('.carte-n')[{carte}].textContent"))
+                        continue
                     n.evaluer(f"document.querySelector('#fermer-liste').click(); window.compte = Number(({ici}.querySelector('.total') ?? {ici}).textContent); {ici}.click()")
                     n.attendre("!document.querySelector('#liste').hidden && document.querySelectorAll('.comptees > li').length === window.compte")
                     self.assertTrue(n.evaluer("document.querySelector('#sous-titre').textContent.startsWith(String(window.compte))"))
 
+    def test_statistiques_evolution(self):
+        """Quatre graphes ; toucher une période ouvre la liste de ce qu'elle compte."""
+        n = self.ouvrir_statistiques("?personne=1-I6&sens=descendants")  # Auguste : un enfant mort à un jour
+        self.assertEqual(n.evaluer("[...document.querySelectorAll('.carte-n:has(.evolution) h2')].map((h) => h.textContent)"),
+                         ["Âge au décès", "Mortalité avant 5 ans", "Âge au premier mariage", "Enfants par couple"])
+        for graphe in range(4):
+            with self.subTest(graphe=graphe):
+                ici = f"document.querySelectorAll('.evolution')[{graphe}].querySelector('button')"
+                n.evaluer(f"document.querySelector('#fermer-liste').click(); window.compte = Number({ici}.ariaLabel.match(/(\\d+) \\p{{L}}+$/u)[1]); {ici}.click()")
+                n.attendre("!document.querySelector('#liste').hidden && document.querySelector('.restrictions') && document.querySelectorAll('.comptees > li').length === window.compte")
+
+    def test_statistiques_lignee(self):
+        """Une personne et le sens de sa lignée ; ouvrir une fiche ne change pas les nombres, un bouton le fait ; la carte montre la même lignée."""
+        n = self.ouvrir_statistiques()
+        nom, resume = "document.querySelector('#qui').textContent", "document.querySelector('#resume').textContent"
+        self.assertEqual(n.evaluer(f"[{nom}, {resume}.split('.')[0]]"), ["Sophie Morel", "13 ascendants"])
+        n.cliquer("[data-sens=descendants]")
+        n.attendre(f"{resume}.startsWith('0 descendant') && {CARTES_PRETES}")
+        n.cliquer("[data-sens=ascendants]")
+        n.attendre(f"{resume}.startsWith('13 ascendants') && {CARTES_PRETES}")
+        carte = n.evaluer("[...document.querySelectorAll('.suite a')].find((a) => a.textContent === 'Voir sur la carte').getAttribute('href')")
+        n.cliquer(".carte-n .nombre")
+        n.attendre("document.querySelector('.comptees li')")
+        n.evaluer("[...document.querySelectorAll('.comptees button')].find((b) => b.textContent.includes('Henri')).click()")
+        n.attendre("document.querySelector('#centrer').offsetWidth && document.querySelector('#centrer').textContent === 'Statistiques de Henri'")
+        self.assertEqual(n.evaluer(nom), "Sophie Morel")
+        n.cliquer("#centrer")
+        n.attendre(f"{nom} === 'Henri Louis Morel' && {CARTES_PRETES} && !{resume}.startsWith('13 ')")
+        n = self.ouvrir_carte(carte.removeprefix("carte.html"))
+        self.assertTrue(n.evaluer("document.querySelector('[name=perimetre][value=ascendants]').checked"))
+        self.assertEqual(n.evaluer("new URLSearchParams(location.search).get('autour')"), "1-I4")
+
     def test_statistiques_liste_et_fiche(self):
-        n = self.ouvrir_statistiques("?liste=mesure%3Dnoms%26cle%3Dmorel")
+        n = self.ouvrir_statistiques("?personne=1-I4&liste=mesure%3Dnoms%26cle%3Dmorel")
         n.attendre("document.querySelector('#liste h2').textContent === 'Morel' && document.querySelector('.colonnes button')")
         total = n.evaluer("document.querySelectorAll('.comptees > li').length")
         n.evaluer("document.querySelector('.colonnes button').click()")
         n.attendre(f"document.querySelector('.restrictions') && document.querySelectorAll('.comptees > li').length < {total}")
         n.cliquer(".restrictions button")
         n.attendre(f"!document.querySelector('.restrictions') && document.querySelectorAll('.comptees > li').length === {total}")
-        n.evaluer("[...document.querySelectorAll('.comptees button')].find((b) => b.textContent.includes('Lucien')).click()")
-        n.attendre("document.querySelector('.fiche') && document.querySelector('#identite h2').textContent === 'Lucien Morel' && !document.querySelector('#liste').offsetWidth")
+        n.evaluer("[...document.querySelectorAll('.comptees button')].find((b) => b.textContent.includes('Jules')).click()")
+        n.attendre("document.querySelector('.fiche') && document.querySelector('#identite h2').textContent === 'Jules Morel' && !document.querySelector('#liste').offsetWidth")
         n.evaluer("history.back()")
         n.attendre(f"document.querySelector('#liste').offsetWidth > 200 && document.querySelectorAll('.comptees > li').length === {total}")
 
-    def test_statistiques_filtres_et_comparaison(self):
+    def test_statistiques_filtres(self):
         n = self.ouvrir_statistiques()
         effectif = "Number(document.querySelector('.carte-n .nombre:last-of-type').textContent)"
         tous = n.evaluer(effectif)
-        n.evaluer("document.querySelector('#branches [data-branche=\"1\"]').click()")
-        n.attendre(f"location.search.includes('branche=1') && {CARTES_PRETES} && {effectif} < {tous}")
-        n.evaluer("document.querySelector('#branches button').click()")
         n.evaluer("(() => { const s = document.querySelector('#filtres [name=sexe]'); s.value = 'F'; s.dispatchEvent(new Event('change')); })()")
         n.attendre(f"location.search.includes('sexe=F') && {CARTES_PRETES} && {effectif} < {tous} && ![...document.querySelectorAll('.blocs h3')].some((h) => h.textContent === 'Hommes')")
-        n.cliquer("#comparer")
-        n.attendre("document.querySelectorAll('.comparee').length > 5")
-        n.evaluer("window.compte = Number(document.querySelector('.comparee .total').firstChild.textContent); document.querySelector('.comparee .ligne-n').click()")
-        n.attendre("document.querySelectorAll('.comptees > li').length === window.compte")
         externes = n.evaluer("performance.getEntriesByType('resource').map((r) => r.name).filter((u) => !u.startsWith(location.origin))")
         self.assertEqual(externes, [])
 
     def test_statistiques_telephone(self):
-        n = self.ouvrir_statistiques("", 390, 844)
+        n = self.ouvrir_statistiques("?personne=1-I4", 390, 844)
         self.assertEqual(n.evaluer("[document.documentElement.scrollWidth, document.documentElement.scrollHeight]"), [390, 844])
         self.assertTrue(n.evaluer("(() => { const c = document.querySelector('#colonne'); return c.scrollWidth <= c.clientWidth && c.scrollHeight > 2 * c.clientHeight; })()"))
         n.toucher(*n.centre(".carte-n .ligne-n"))
@@ -816,7 +875,7 @@ class Pages(unittest.TestCase):
 
     def test_regroupements(self):
         """Une proposition regroupée, retirée, puis gardée séparée."""
-        n = self.enterContext(self.firefox.onglet(1280, 860))
+        n = self.onglet(1280, 860)
         self.addCleanup(lambda: self.assertEqual(n.erreurs(), []))
         etat, bouton = "document.querySelector('#etat').textContent", "[...document.querySelectorAll('.ecriture button')].find((b) => b.textContent === '{}').click()"
         n.aller(self.adresse + "regroupements.html?domaine=metiers", attendre=f"{etat} === '1 à décider'")
@@ -904,7 +963,7 @@ class Pages(unittest.TestCase):
 
     def test_mouvement_reduit(self):
         """Mêmes états finaux, aussitôt, sans onde ni élément partant."""
-        n = self.enterContext(self.firefox.onglet(390, 844))
+        n = self.onglet(390, 844)
         n._appeler("script.addPreloadScript", {"contexts": [n.contexte], "functionDeclaration": """() => { const vraie = window.matchMedia.bind(window);
             window.matchMedia = (q) => (q.includes('reduced-motion') ? { matches: true, addEventListener() {} } : vraie(q)); }"""})
         n.aller(self.adresse + "?personne=1-I6&fiche=1", attendre="document.querySelector('.fiche details')")

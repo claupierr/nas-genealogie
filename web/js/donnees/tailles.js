@@ -1,6 +1,6 @@
 // Taille des bulles et des traits de la constellation : la surface d'une bulle suit le nombre d'ascendants (ou de descendants) dessinés au-delà d'elle, et
 // le trait qui y mène suit la même mesure.
-import { SENS } from './ciel.js';
+import { SENS } from './filtres.js';
 
 // tailles : { bulle: [min, max] (rayon, à l'échelle 1), trait: [min, max] (pixels de l'écran) }. Donne à chaque personne `n`, `r` et `trait`.
 export function dimensionner(ciel, { bulle, trait }) {

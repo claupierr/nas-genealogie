@@ -8,6 +8,7 @@ class Couple(NamedTuple):
     pere: int | None
     mere: int | None
     enfants: list[int]  # du plus âgé au plus jeune
+    annee: int | None = None  # de l'union
 
 
 def enfants_une_fois(unions: list[tuple[int | None, list[int]]]) -> list[list[int]]:
@@ -22,7 +23,7 @@ def enfants_une_fois(unions: list[tuple[int | None, list[int]]]) -> list[list[in
 
 class Graphe:
     def __init__(self, connexion):
-        self.couples = {c: Couple(pere, mere, []) for c, pere, mere in connexion.execute("SELECT id, pere, mere FROM couples ORDER BY annee IS NULL, annee, id")}
+        self.couples = {c: Couple(pere, mere, [], annee) for c, pere, mere, annee in connexion.execute("SELECT id, pere, mere, annee FROM couples ORDER BY annee IS NULL, annee, id")}
         self.origine: dict[int, int] = {}  # personne → couple de ses parents (le premier, si les fichiers en donnent plusieurs)
         for couple, enfant in connexion.execute("SELECT couple, enfant FROM filiations ORDER BY couple, rang"):
             self.couples[couple].enfants.append(enfant)
@@ -58,11 +59,18 @@ class Graphe:
             file.extend(nouveaux)
         return vus
 
+    def freres_et_soeurs(self, personnes) -> set[int]:
+        """De plusieurs personnes, elles-mêmes exclues."""
+        return {e for p in personnes if p in self.origine for e in self.couples[self.origine[p]].enfants} - set(personnes)
+
+    def seuls(self, p: int, ascendants: bool) -> set[int]:
+        """Ses ascendants, ou ses descendants, sans elle."""
+        return {*(self.ascendants if ascendants else self.descendants)(p)} - {p}
+
     def lignee(self, p: int, fratries: bool) -> set[int]:
         """Ascendants et descendants ; avec les frères et sœurs des ascendants si `fratries`."""
         ascendants = self.ascendants(p)
-        suivis = {e for a in ascendants if a in self.origine for e in self.couples[self.origine[a]].enfants} if fratries else set()
-        return {*ascendants, *suivis, *self.descendants(p)}
+        return {*ascendants, *(self.freres_et_soeurs(ascendants) if fratries else ()), *self.descendants(p)}
 
     def fratrie_entiere(self, a: int, b: int) -> bool:
         return self.origine.get(a) is not None and self.origine.get(a) == self.origine.get(b)
