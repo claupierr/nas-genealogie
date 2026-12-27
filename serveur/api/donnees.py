@@ -7,7 +7,7 @@ from fastapi import APIRouter, Body, Depends
 
 import configuration
 from importation.moteur import Occupe, moteur
-from stockage import arbre, choix, consultation
+from stockage import arbre, choix, consultation, session
 
 from .commun import base, choisis, erreur_requete
 from .memoire import memoire
@@ -15,10 +15,21 @@ from .memoire import memoire
 routeur = APIRouter()
 
 
+def _encore_connue(connexion, ref: str | None) -> str | None:
+    """La personne de la session, sauf si la base en service ne la connaît plus."""
+    if ref is None:
+        return None
+    try:
+        consultation.trouver(connexion, ref)
+    except LookupError:
+        return None
+    return ref
+
+
 @routeur.get("/api/etat")
 def lire_etat(choix_: sqlite3.Connection = Depends(choisis)):
     """Ce dont chaque page a besoin à l'ouverture."""
-    etat = {"base": configuration.BASE.exists(), "tache": moteur.etat(), "reglages": choix.reglages(choix_), "a_appliquer": False,
+    etat = {"base": configuration.BASE.exists(), "tache": moteur.etat(), "reglages": choix.reglages(choix_), "session": session.lire(choix_), "a_appliquer": False,
             "branches": [{"id": f["id"], "nom": f["branche"], "teinte": f["teinte"]} for f in choix.fichiers(choix_) if not f["ignore"]]}
     try:
         etat["source_modifiee"] = moteur.comparer_dossier(choix_)["change"]
@@ -29,6 +40,7 @@ def lire_etat(choix_: sqlite3.Connection = Depends(choisis)):
         try:
             etat["date"] = arbre.lire_meta(connexion, "date")
             etat["centrale"] = consultation.centrale(connexion, choix.designation_centrale(choix_))
+            etat["session"]["personne"] = _encore_connue(connexion, etat["session"].get("personne"))
             etat["annees"] = memoire.annees(connexion)
             etat["jonction"] = arbre.lire_meta(connexion, "jonction", "null") != "null"
             etat["a_appliquer"] = int(arbre.lire_meta(connexion, "version_choix", "0")) != choix.version(choix_)
@@ -99,5 +111,13 @@ def revenir():
 def modifier_reglages(champs: dict = Body(...), choix_: sqlite3.Connection = Depends(choisis)):
     try:
         return choix.modifier_reglages(choix_, champs)
+    except ValueError as erreur:
+        raise erreur_requete(erreur) from None
+
+
+@routeur.patch("/api/session")
+def modifier_session(changements: dict = Body(...), choix_: sqlite3.Connection = Depends(choisis)):
+    try:
+        return session.modifier(choix_, changements)
     except ValueError as erreur:
         raise erreur_requete(erreur) from None

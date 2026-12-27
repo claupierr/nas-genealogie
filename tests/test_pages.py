@@ -3,6 +3,7 @@
 Un seul Firefox, un onglet par essai. Suite longue : ignorée avec GENEALOGIE_TESTS_RAPIDES=1.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -67,6 +68,16 @@ class Pages(unittest.TestCase):
             n.attendre("document.querySelector('.reussite')?.textContent === 'Choix appliqués.' && document.querySelector('#etat').textContent === 'À jour'")
             n.attendre("document.querySelector('#contenu-rapport').textContent.includes('se rejoignent par Henri Louis Morel et Jeanne Vasseur')")
             assert not n.erreurs(), n.erreurs()
+
+    def setUp(self):
+        """Session vide, et sans limite de période : les familles de l'essai vont de 1582 à nos jours."""
+        self.session(personne=None, sens=None, branche=None, sexe=None, perimetre=None, mode=None, prenoms=None, de="tout", a="tout", barre_de="tout", barre_a="tout")
+
+    def session(self, **changements) -> dict:
+        """Écrit la session du serveur et la rend, comme le ferait un autre appareil."""
+        requete = urllib.request.Request(self.adresse + "api/session", json.dumps(changements).encode(), {"Content-Type": "application/json"}, method="PATCH")
+        with urllib.request.urlopen(requete) as reponse:
+            return json.load(reponse)
 
     def ouvrir(self, chemin="?personne=1-I3", largeur=1280, hauteur=860):
         n = self.enterContext(self.firefox.onglet(largeur, hauteur))
@@ -215,11 +226,8 @@ class Pages(unittest.TestCase):
             return ['.commandes', '#lien-deux', '#consigne', '#vider-place', '#place-1', '#place-2', '#lier'].filter((s) => { const c = document.querySelector(s).getBoundingClientRect();
               return !c.width || c.top < a.top || c.left < a.left || c.right > a.right || c.bottom > a.bottom; }); })()"""), [])
         # la consigne laisse passer l'appui vers la carte qu'elle recouvre, sauf sur « cherchez »
-        self.assertLess(n.evaluer("document.querySelector('#consigne').offsetHeight"), 45)  # une seule ligne
+        self.assertLess(n.evaluer("document.querySelector('#consigne').offsetHeight"), 65)  # deux lignes au plus
         self.assertEqual(n.evaluer("['#consigne > span', '#chercher-place', '#vider-place'].map((s) => { const c = document.querySelector(s).getBoundingClientRect(); return document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2).closest('#consigne') !== null; })"), [False, True, True])
-        self.assertEqual(n.evaluer("document.querySelector('#frise').offsetWidth"), 0)  # elle couvrirait la première place
-        n.cliquer("#lier")
-        n.attendre("document.querySelector('#deplier-frise').offsetWidth > 0")
 
     def test_deplacer_et_zoomer(self):
         n = self.ouvrir()
@@ -362,7 +370,8 @@ class Pages(unittest.TestCase):
         depart = self.image(n)
         self.assertEqual(n.evaluer(COMPTE), "12 ascendants, 5 générations")
         self.assertEqual(self.image(self.ouvrir_ciel("?personne=1-I3")), depart)
-        self.assertNotEqual(self.image(self.ouvrir_ciel("?personne=1-I3&a=1900")), depart)  # hors période : estompées
+        self.assertNotEqual(self.image(self.ouvrir_ciel("?personne=1-I3&a=1900")), depart)
+        self.session(a="tout")  # hors période : retirées
         n = self.ouvrir_ciel("?personne=1-I3")
         n.cliquer("[data-sens=descendants]")
         n.attendre(f"{COMPTE} === '1 descendant, 1 génération' && location.search.includes('sens=descendants') && {CIEL_PRET}")
@@ -421,18 +430,21 @@ class Pages(unittest.TestCase):
         n.touches("\ue007")
         n.attendre("document.querySelector('#phrase')?.textContent === 'Conjoint de Jeanne Vasseur.'")
         self.assertIn("personne=1-I1", n.evaluer("location.search"))
-        sans = self.image(n)
+        # hors période : retirés, sauf les deux personnes du lien ; Auguste et Marie, nés avant 1900, restent
+        self.assertEqual(n.evaluer(COMPTE), "12 ascendants, 5 générations")
         n.evaluer("(() => { const a = document.querySelector('#filtre-a'); a.value = 1900; a.dispatchEvent(new Event('change')); })()")
-        n.attendre("location.search.includes('a=1900') && document.querySelector('#filtrer').classList.contains('actif')")
-        self.assertEqual(self.image(n), sans)  # le lien suivi reste entier, comme dans l'arbre
+        n.attendre(f"location.search.includes('a=1900') && {COMPTE} === '12 ascendants, 5 générations' && {CIEL_PRET}")
+        n.evaluer("[...document.querySelectorAll('.choix-lien button')].find((b) => b.textContent === 'Effacer').click()")
+        n.attendre(f"{COMPTE} === '11 ascendants, 5 générations' && {CIEL_PRET}")  # Jeanne, née en 1923 ; Henri est la personne choisie
+        n.evaluer("history.back()")
+        n.attendre(f"{COMPTE} === '12 ascendants, 5 générations' && document.querySelector('#phrase')?.textContent === 'Conjoint de Jeanne Vasseur.'")
         # l'autre écran garde personne, lien et filtres
         n.evaluer("document.querySelector('nav a').click()")
         n.attendre(f"document.querySelectorAll('.numero').length === 2 && {IMMOBILE} && document.querySelector('#phrase')")
         self.assertEqual(n.evaluer(PLACES), "Jeanne / Henri")
         n.cliquer("#lier")  # lien quitté : l'arbre d'Henri, avec les filtres
         n.attendre(f"document.querySelector('.centrale b')?.textContent === 'Henri' && !document.querySelector('.numero') && {IMMOBILE} && "
-                   "['1-I3', '1-I6'].every((r) => document.querySelector(`.personne[data-ref='${r}']`))")  # la vue peut encore se déplacer
-        self.assertEqual(n.evaluer("[document.querySelector('.personne[data-ref=\"1-I3\"]').classList.contains('ecartee'), document.querySelector('.personne[data-ref=\"1-I6\"]').classList.contains('ecartee')]"), [True, False])
+                   "document.querySelector('.personne[data-ref=\"1-I6\"]') && !document.querySelector('.personne[data-ref=\"1-I3\"]')")  # Émile, né après 1900, n'est plus là
 
     def test_constellation_gestes_du_doigt(self):
         """Comme dans l'arbre : élan, double appui sans choisir la bulle touchée, second appui maintenu ; un appui seul choisit toujours."""
@@ -493,9 +505,9 @@ class Pages(unittest.TestCase):
         # la liste suit le geste, puis la période choisie ; Précédent la rétablit
         x, y = self.piste(n, "a")
         n.glisser_doigt(x, y, 0, y)
-        n.attendre("!document.querySelector('#liste-contenu').textContent.includes('1919') && location.search.includes('a=')")
+        n.attendre("!document.querySelector('#liste-contenu').textContent.includes('1919') && !location.search.includes('a=tout')")
         n.evaluer("history.back()")
-        n.attendre("document.querySelector('#liste-contenu').textContent.includes('1919') && !location.search.includes('a=')")
+        n.attendre("document.querySelector('#liste-contenu').textContent.includes('1919') && location.search.includes('a=tout')")
         # parcours d'une personne, puis sa fiche, puis Précédent
         n.evaluer("[...document.querySelectorAll('#liste-contenu button')].find((b) => b.textContent.includes('Auguste')).click()")
         n.attendre(f"{titre}.startsWith('Auguste')")
@@ -509,51 +521,45 @@ class Pages(unittest.TestCase):
 
     # --- frise de la période ---
     PERIODE = "['de', 'a'].map((c) => new URLSearchParams(location.search).get(c))"
-    ECARTEES = "document.querySelectorAll('.personne.ecartee').length"
+    CHAMP = "(() => { const c = document.querySelector('%s'); c.value = '%s'; c.dispatchEvent(new Event('change')); })()"
 
     def piste(self, n, partie):
-        """Milieu d'une partie de la piste, à l'écran : poignée (.de, .a), plage, année."""
+        """Milieu d'une partie de la piste, à l'écran : poignée (.de, .a), plage."""
         return n.evaluer(f"(() => {{ const b = document.querySelector('.piste > .{partie}').getBoundingClientRect(); return [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2)]; }})()")
 
-    def test_frise(self):
+    def test_frise_en_colonne(self):
+        """Téléphone tenu droit : toute la hauteur à gauche, le plus ancien en haut ; les personnes hors période quittent la page."""
         n = self.ouvrir("?personne=1-I3", 390, 844)
         self.assertEqual(n.evaluer("[document.documentElement.scrollWidth, document.documentElement.scrollHeight]"), [390, 844])
-        hauteur = n.evaluer("document.querySelector('#arbre').offsetHeight")
-        self.assertEqual(n.evaluer("[document.querySelector('#deplier-frise').textContent, document.querySelector('.piste').offsetWidth]"), ["Toutes les années", 0])
-        n.toucher(*n.centre("#deplier-frise"))
-        n.attendre("document.querySelector('.piste').offsetWidth > 150")
-        self.assertLess(hauteur - n.evaluer("document.querySelector('#arbre').offsetHeight"), 70)
-        # la fin, tirée au doigt : les cartes s'estompent sous le doigt, un seul Précédent défait le geste
+        self.assertEqual(n.evaluer("""(() => { const [f, e, a] = ['#frise', '#ecran', '#arbre'].map((s) => document.querySelector(s).getBoundingClientRect());
+            return [f.left, f.width, f.height === e.height, a.left >= f.right, document.querySelector('#filtre-de').offsetWidth]; })()"""), [0, 48, True, True, 0])
+        n.cliquer("#tout-voir")
+        n.attendre(f"{NOMS}.includes('Antoine') && {NOMS}.includes('Sophie') && {IMMOBILE}")
+        # la fin, tirée vers le haut : Sophie (1976) puis Émile disparaissent sous le doigt ; un seul Précédent défait le geste
         entrees = n.evaluer("history.length")
-        n.evaluer("(() => { window.apercus = []; document.querySelector('.piste').addEventListener('pointermove', () => requestAnimationFrame(() => apercus.push([" + self.ECARTEES + ", location.search.includes('a=')]))); })()")
+        n.evaluer("(() => { window.apercus = []; document.querySelector('.piste').addEventListener('pointermove', () => requestAnimationFrame(() => apercus.push([getComputedStyle(document.querySelector('.personne[data-ref=\"1-I4\"]') ?? document.body).visibility, location.search]))); })()")
         x, y = self.piste(n, "a")
-        n.glisser_doigt(x, y, x - 60, y)
-        n.attendre(f"{self.PERIODE}[1] !== null")
+        n.glisser_doigt(x, y, x, y - 100)
+        n.attendre(f"{self.PERIODE}[1] !== 'tout' && {IMMOBILE} && !document.querySelector('.personne[data-ref=\"1-I4\"]')")
         self.assertEqual(n.evaluer("history.length") - entrees, 1)
-        self.assertTrue(n.evaluer("apercus.some(([n, ecrite]) => n > 0 && !ecrite)"))
+        self.assertIn(["hidden", "?personne=1-I3&de=tout&a=tout"], n.evaluer("apercus"))
         de, a = n.evaluer(self.PERIODE)
-        self.assertIsNone(de)
-        self.assertEqual(n.evaluer("[document.querySelector('#filtre-a').value, document.querySelector('nav a[href*=carte]').href.includes('a=')]"), [a, True])
-        ecartees = n.evaluer(self.ECARTEES)
-        self.assertGreater(ecartees, 0)
-        # le début, puis la plage entière : la durée est gardée
-        x, y = self.piste(n, "de")
-        n.glisser_doigt(x, y, x + 40, y)
-        n.attendre(f"{self.PERIODE}[0] !== null")
-        avant = [int(v) for v in n.evaluer(self.PERIODE)]
+        self.assertEqual([de, a], ["tout", n.evaluer("document.querySelector('.piste > .a').textContent")])
+        self.assertLess(int(a), 1976)
+        self.assertIn("Émile", n.evaluer(NOMS))  # la personne centrale reste
+        # la plage entière, vers le haut : la durée est gardée
+        n.evaluer(self.CHAMP % ("#filtre-de", 1800))
+        n.attendre(f"{self.PERIODE}[0] === '1800'")
         x, y = self.piste(n, "plage")
-        n.glisser_doigt(x, y, x + 20, y)
-        n.attendre(f"{self.PERIODE}[0] > {avant[0]}")
+        n.glisser_doigt(x, y, x, y - 30)
+        n.attendre(f"{self.PERIODE}[0] < 1800")
         apres = [int(v) for v in n.evaluer(self.PERIODE)]
-        self.assertEqual(apres[1] - apres[0], avant[1] - avant[0])
-        n.evaluer("history.go(-2)")
-        n.attendre(f"{self.PERIODE}[0] === null && {self.PERIODE}[1] === '{a}' && {self.ECARTEES} === {ecartees}")
-        # repliée, elle le reste d'un écran à l'autre
-        n.toucher(*n.centre("#replier-frise"))
-        n.attendre(f"document.querySelector('#deplier-frise').textContent === 'Jusqu’à {a}' && document.querySelector('#arbre').offsetHeight === {hauteur}")
-        n.evaluer("document.querySelector('nav a[href*=statistiques]').click()")
-        n.attendre(f"location.pathname.endsWith('statistiques.html') && document.querySelector('#deplier-frise')?.textContent === 'Jusqu’à {a}'")
-        n.evaluer("localStorage.removeItem('genealogie-frise')")
+        self.assertEqual(apres[1] - apres[0], int(a) - 1800)
+        # la même sur les autres écrans
+        for page, pret in (("constellation", CIEL_PRET), ("carte", "document.querySelector('#carte')?.dataset.pret"), ("statistiques", CARTES_PRETES)):
+            n.evaluer(f"document.querySelector('nav a[href*={page}]').click()")
+            n.attendre(f"location.pathname.endsWith('{page}.html') && {pret}")
+            self.assertEqual(n.evaluer(f"[...{self.PERIODE}.map(Number), document.querySelector('#frise').offsetWidth, document.querySelector('#frise').offsetHeight === document.querySelector('#ecran').offsetHeight, document.documentElement.scrollWidth]"), [*apres, 48, True, 390])
 
     def test_frise_clavier_et_champs(self):
         n = self.ouvrir("?personne=1-I3")
@@ -564,29 +570,67 @@ class Pages(unittest.TestCase):
         n.attendre(f"{self.PERIODE}[0] === '{debut + 11}'")
         self.assertEqual(n.evaluer("history.length") - entrees, 2)
         n.touches("\ue011")  # Début : plus de limite
-        n.attendre(f"{self.PERIODE}[0] === null")
-        ecrire = "(() => { const c = document.querySelector('#filtre-%s'); c.value = '%s'; c.dispatchEvent(new Event('change')); })()"
-        n.evaluer(ecrire % ("de", 1900))
-        n.evaluer(ecrire % ("a", 1850))  # bornes croisées : l'autre suit
-        n.attendre(f"{self.PERIODE}.join() === '1850,1850'")
+        n.attendre(f"{self.PERIODE}[0] === 'tout'")
+        n.evaluer(self.CHAMP % ("#filtre-de", 1900))
+        n.evaluer(self.CHAMP % ("#filtre-a", 1850))  # bornes croisées : l'autre suit
+        n.attendre(f"{self.PERIODE}.join() === '1850,1850' && {IMMOBILE} && {CARTES} < 6")
         n.cliquer("#filtrer")
         n.cliquer("#sans-filtre")
-        n.attendre(f"{self.PERIODE}.join('') === '' && {self.ECARTEES} === 0 && !document.querySelector('#filtrer').classList.contains('actif')")
+        n.attendre(f"{self.PERIODE}.join() === 'tout,tout' && {CARTES} > 6 && {IMMOBILE}")
+
+    def test_frise_etendue(self):
+        """Bouton de la barre : la période garde ce qui y tient ; au bout d'une barre réglée, elle limite ; l'étendue est retrouvée ailleurs."""
+        n = self.ouvrir("?personne=1-I3&de=1850&a=tout")
+        n.cliquer("#regler-frise")
+        n.attendre("document.querySelector('#bornes').matches(':popover-open')")
+        n.evaluer(self.CHAMP % ("[data-barre=a]", 1950))
+        n.attendre(f"{self.PERIODE}.join() === '1850,1950'")
+        n.evaluer(self.CHAMP % ("[data-barre=a]", 1850))
+        n.evaluer(self.CHAMP % ("[data-barre=de]", 1800))
+        n.attendre(f"{self.PERIODE}.join() === '1850,1850'")
+        n.evaluer(self.CHAMP % ("[data-barre=a]", ""))
+        n.evaluer(self.CHAMP % ("[data-barre=de]", 1900))  # rien de la période n'y tient : toute la barre
+        n.attendre(f"{self.PERIODE}.join() === '1900,tout'")
+        n.evaluer("document.querySelector('nav a[href*=statistiques]').click()")
+        n.attendre(f"location.pathname.endsWith('statistiques.html') && {CARTES_PRETES}")
+        self.assertEqual(n.evaluer("document.querySelector('.piste > .de').ariaValueMin"), "1900")
+        self.assertEqual(self.session()["barre_de"], "1900")
 
     def test_frise_carte(self):
-        """Comme sur les autres écrans : repliée au départ au téléphone, posée sur la carte ; la plage se déplace en gardant sa durée."""
         n = self.ouvrir_carte("?perimetre=tous&parcours=non&de=1850&a=1920", 390, 844)
-        self.assertEqual(n.evaluer("[document.documentElement.scrollWidth, document.documentElement.scrollHeight, document.querySelector('#deplier-frise').textContent]"), [390, 844, "1850 – 1920"])
-        self.assertTrue(n.evaluer("""(() => { const [c, p, i] = ['#carte', '#deplier-frise', '.maplibregl-ctrl-attrib'].map((s) => document.querySelector(s).getBoundingClientRect());
-            return p.bottom < c.bottom && p.left > c.left && i.bottom <= p.top; })()"""))
-        n.toucher(*n.centre("#deplier-frise"))
-        n.attendre("document.querySelector('.piste').offsetWidth > 150")
+        self.assertEqual(n.evaluer("[document.documentElement.scrollWidth, document.documentElement.scrollHeight]"), [390, 844])
         x, y = self.piste(n, "plage")
-        n.glisser_doigt(x, y, x + 20, y)
+        n.glisser_doigt(x, y, x, y + 20)
         n.attendre(f"{self.PERIODE}[0] > 1850")
         de, a = [int(v) for v in n.evaluer(self.PERIODE)]
         self.assertEqual(a - de, 70)
-        n.evaluer("localStorage.removeItem('genealogie-frise')")
+
+    def test_generations_ecartees(self):
+        """Auguste (mort en 1961) et Jeanne (née en 1923) hors période : leurs parents restent, reliés par-dessus."""
+        n = self.ouvrir("?personne=1-I4&de=1840&a=1860")  # Sophie ; Jules, né en 1850, et Noémie
+        n.cliquer("#tout-voir")
+        n.attendre(f"{NOMS}.includes('Jules') && {IMMOBILE}")
+        noms = n.evaluer(NOMS)
+        self.assertIn("Sophie", noms)
+        self.assertFalse({"Émile", "Henri", "Auguste", "Marie"} & set(noms))
+        n = self.ouvrir_ciel("?personne=1-I4&de=1840&a=1860")
+        self.assertIn("ascendants", n.evaluer(COMPTE))
+
+    def test_session(self):
+        """Une adresse nue retrouve, sur un autre appareil, la personne et les réglages ; sans choix fait, la période part de 1850."""
+        n = self.ouvrir_ciel("?personne=1-I6&sens=descendants&de=1900&a=tout")
+        n.attendre(f"{COMPTE} === '4 descendants, 3 générations'")
+        for _ in range(50):
+            if self.session()["sens"] == "descendants":
+                break
+            time.sleep(0.1)
+        n = self.ouvrir_ciel("")
+        self.assertEqual(n.evaluer(f"[{COMPTE}, ...{self.PERIODE}, new URLSearchParams(location.search).get('personne')]"), ["4 descendants, 3 générations", "1900", "tout", "1-I6"])
+        n.evaluer("document.querySelector('nav a').click()")  # aussitôt après un choix : l'écran suivant ne relit pas l'ancien
+        n.attendre(f"document.querySelector('.centrale b')?.textContent === 'Auguste' && {IMMOBILE}")
+        self.session(personne="9-I999")
+        n = self.ouvrir("")  # personne disparue de la base : la personne centrale
+        self.assertNotIn("personne", n.evaluer("location.search"))
 
     def test_carte_lieu(self):
         n = self.ouvrir_carte("?perimetre=tous&parcours=non&lieu=arras|62000|pas de calais|france")
@@ -770,7 +814,7 @@ class Pages(unittest.TestCase):
 
     def test_balayage(self):
         """Statistiques → Carte en gardant la branche ; sous le seuil ou à l'extrémité, retour en place ; l'arbre garde ses gestes."""
-        place = "[...document.querySelector('#ecran').children].map((e) => e.style.transform + e.getAnimations().length).join() === '0,0,0'"
+        place = "[...document.querySelector('#ecran').children].map((e) => e.style.transform + e.getAnimations().length).every((v) => v === '0')"
         n = self.ouvrir_statistiques("?branche=1", 390, 844)
         for x1, duree in ((250, 1500), (60, 250)):  # trop court et lent ; vers la gauche, rien après Statistiques
             n.glisser_doigt(200, 400, x1, 402, duree)

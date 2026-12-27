@@ -49,6 +49,8 @@ class Memoire:
         if situation != self._situation:
             self._personnes = consultation.toutes(connexion, seuil)
             self._vies = vies.situer(self._personnes, self._graphe, situation[1])
+            for p, d in self._personnes.items():
+                d["fin"] = self._vies[p].fin if p in self._vies else None
             self._textes = self._choix_mesures = None
             self._situation = situation
 

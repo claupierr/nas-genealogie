@@ -9,7 +9,8 @@ from importation.moteur import Occupe
 from stockage import arbre, choix, consultation
 
 Perimetre = Literal["directe", "famille", "tous"]
-CHAMPS_PERSONNE = ("ref", "nom", "prenoms", "sexe", "branche", "naissance", "signe_naissance", "lieu_naissance", "deces", "signe_deces", "deces_connu", "vivant")
+CHAMPS_PERSONNE = ("ref", "nom", "prenoms", "sexe", "branche", "naissance", "signe_naissance", "lieu_naissance", "deces", "signe_deces", "deces_connu", "vivant",
+                   "fin")  # fin de vie, connue ou estimée (calculs/vies.py)
 
 
 def base():

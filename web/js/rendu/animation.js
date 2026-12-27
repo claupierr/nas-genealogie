@@ -24,10 +24,11 @@ export function animer(placer, duree = 450) {
 
 // Éléments qui quittent un dessin : ils s'effacent sur place, sans plus répondre, puis sont retirés.
 export function effacer(elements, duree) {
-  if (calme.matches) { for (const e of elements) e.remove(); return; }
-  const opacites = elements.map((e) => getComputedStyle(e).opacity);  // toutes lues avant la première écriture : un seul calcul de style
-  for (const [k, e] of elements.entries()) {
-    e.classList.remove('ecartee');  // son opacité, imposée, bloquerait l'effacement
+  const visibles = [];
+  for (const e of elements) if (calme.matches || e.matches('.ecartee')) e.remove(); else visibles.push(e);
+  const opacites = visibles.map((e) => getComputedStyle(e).opacity);  // toutes lues avant la première écriture : un seul calcul de style
+  for (const [k, e] of visibles.entries()) {
+    e.classList.remove('en-retrait');  // son opacité, imposée, bloquerait l'effacement
     e.classList.add('partante');
     e.inert = true;
     delete e.dataset.ref;           // une nouvelle carte peut déjà porter cette personne

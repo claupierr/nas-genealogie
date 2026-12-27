@@ -8,7 +8,7 @@ const TRACES = {
   fiche: 'M6 3.500h9l4 4v13H6zM9 11h7M9 14.500h7M9 18h4',
   fermer: 'M6 6l12 12M18 6L6 18',
   poubelle: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
-  replier: 'M6 9l6 6 6-6',
+  bornes: 'M4 6v12M20 6v12M7.500 12h9M10 9l-3 3 3 3M14 9l3 3-3 3',
   plus: 'M12 5v14M5 12h14',
   moins: 'M5 12h14',
   recadrer: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',

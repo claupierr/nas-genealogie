@@ -4,11 +4,12 @@ import { lire } from '../noyau/api.js';
 import { signaler } from '../noyau/message.js';
 import { activerOndulations, calme } from '../noyau/mouvement.js';
 import { poserPictos } from '../noyau/pictos.js';
-import { changerAdresse, lireAdresse, suivreRetour } from '../noyau/adresse.js';
+import { changerAdresse, lireAdresse, reprendreSession, suivreRetour } from '../noyau/adresse.js';
 import { nomComplet, pluriel, prenom, vie } from '../noyau/format.js';
 import { Attraction } from '../donnees/attraction.js';
 import { SENS, bulleSous, famille, fil, lireCiel } from '../donnees/ciel.js';
 import { lireFiltres, retenue } from '../donnees/filtres.js';
+import { restreindre } from '../donnees/restriction.js';
 import { charger } from '../donnees/sablier.js';
 import { activerBalayage } from '../gestes/balayage.js';
 import { Vue } from '../gestes/vue.js';
@@ -23,8 +24,8 @@ const ECHELLE_MIN = 0.7;    // à l'ouverture : tout le dessin s'il se lit à ce
 const AVANCE = 250;         // ms de calcul avant de montrer le dessin ; la suite se fait sous les yeux
 const PART = 12;            // ms de calcul par image
 const cadre = $('#ciel');
-let etat, ciel, forces, fiche, panneau, demande = 0;
-let survolee = null, appuyee = false, chemin = null;  // chemin : lien demandé dans la fiche, des k dans l'ordre
+let etat, centre, ciel, forces, fiche, panneau, demande = 0;  // centre : personne au milieu, avec toute sa lignée ; ciel : ce qu'en gardent les filtres
+let survolee = null, appuyee = false, lien = null;  // lien : celui demandé dans la fiche, les personnes dans l'ordre
 let pose = null;            // vue posée par la page : tant qu'elle n'a pas bougé, elle suit le dessin qui se forme
 
 const vue = new Vue(cadre, () => dessin.demander(), { min: 0.02, max: 4 }, { selecteur: '#dessin', visible: (v) => dessin.visible(v) });
@@ -35,24 +36,42 @@ const choisie = () => (fiche ? ciel.rang.get(fiche.ref) ?? null : null);
 
 // --- Affichage ---
 
+// À montrer : la période et la branche choisies, et toujours le centre, la personne choisie et le lien demandé.
+function garder() {
+  const filtres = lireFiltres(lireAdresse()), toujours = new Set([centre.ref, fiche.ref, ...(lien ?? []).map((p) => p.ref)]);
+  return (p) => toujours.has(p.ref) || retenue(p, filtres);
+}
+
 function montrer() {
-  const filtres = lireFiltres(lireAdresse()), k = choisie(), suite = chemin ?? (appuyee && k ? fil(ciel, k) : []);
+  const k = choisie(), chemin = lien && lien.map((p) => ciel.rang.get(p.ref)).filter((j) => j !== undefined), suite = chemin ?? (appuyee && k ? fil(ciel, k) : []);
   const pres = survolee ?? (chemin || !suite.length ? null : k);  // celle dont on montre les proches ; le lien suivi reste visible pendant le survol
   const accent = pres === null ? chemin && new Set(chemin) : new Set([...famille(ciel, pres), ...suite]);
-  dessin.montrer({ ciel, choisie: k, accent, suite, retenue: (p) => retenue(p, filtres) });
+  dessin.montrer({ ciel, choisie: k, accent, suite, garde: garder() });
   const p = survolee !== null ? ciel.personnes[survolee] : fiche;
   $('#qui b').textContent = nomComplet(p);
   $('#qui span').textContent = vie(p);
 }
 
-const filtrer = () => { if (ciel) montrer(); };  // la frise est là avant le dessin
+// Refait le dessin si les filtres, ou le lien demandé, y changent quelqu'un. Un geste sur la frise ne fait que cacher : le dessin se refait au relâchement.
+function filtrer() {
+  if (!ciel) return;  // la frise est là avant le dessin
+  const nouveau = lireCiel(restreindre(centre, garder()), ciel.sens);
+  if (nouveau.personnes.length !== ciel.personnes.length || nouveau.personnes.some((p) => !ciel.rang.has(p.ref))) {
+    ciel = nouveau;
+    survolee = null;
+    former();
+  }
+  montrerCommandes();
+  montrer();
+}
 
 function montrerCommandes() {
-  const lignee = ciel.personnes.filter((p) => !p.conjoint).length - 1, centre = ciel.personnes[0], mot = ciel.sens.slice(0, -1);
+  const lignee = ciel.personnes.filter((p) => !p.conjoint).length - 1, mot = ciel.sens.slice(0, -1);
   for (const b of $$('[data-sens]')) b.setAttribute('aria-pressed', b.dataset.sens === ciel.sens);
   $('#compte').textContent = lignee ? `${pluriel(lignee, mot)}, ${pluriel(ciel.generations, 'génération')}` : '';
   $('#vide').hidden = !!lignee;
-  $('#vide').textContent = `Aucun ${mot} connu pour ${nomComplet(centre)}`;
+  const connus = ciel.sens === SENS[0] ? centre.parents?.some(Boolean) : centre.couples?.some((c) => c.enfants.length);
+  $('#vide').textContent = connus ? `Aucun ${mot} de ${nomComplet(centre)} dans cette période` : `Aucun ${mot} connu pour ${nomComplet(centre)}`;
   $('#autour').hidden = fiche.ref === ciel.racine;
   $('#autour > span').textContent = `Centrer sur ${prenom(fiche)}`;
 }
@@ -108,14 +127,15 @@ async function suivreAdresse(relire = false) {
   const autour = adresse.get('autour') ?? ref, connu = !relire && ciel?.racine === autour && ciel.sens === sens && ciel.rang.has(ref);
   cadre.classList.toggle('calcul', !connu);
   try {
-    const [lue, centre] = await Promise.all([lire(`/api/personnes/${encodeURIComponent(ref)}`), connu ? null : charger(autour)]);
-    let recu = connu ? ciel : lireCiel(centre, sens);
-    if (!recu.rang.has(ref)) recu = lireCiel(await charger(ref), sens);  // adresse écrite à la main, ou base qui a changé
+    let [lue, lignee] = await Promise.all([lire(`/api/personnes/${encodeURIComponent(ref)}`), connu ? null : charger(autour)]);
+    if (lignee && ref !== autour && !lireCiel(lignee, sens).rang.has(ref)) lignee = await charger(ref);  // adresse écrite à la main, ou base qui a changé
     if (numero !== demande) return;  // un autre choix a été fait entre-temps
     fiche = lue;
     if (!connu) {
-      ciel = recu;
-      survolee = chemin = null;
+      centre = lignee;
+      lien = null;
+      ciel = lireCiel(restreindre(centre, garder()), sens);
+      survolee = null;
       appuyee = fiche.ref !== ciel.racine;
       former();
       $('.reglages').inert = false;
@@ -129,10 +149,9 @@ async function suivreAdresse(relire = false) {
 }
 
 function montrerChemin(personnes) {
-  chemin = personnes && personnes.map((p) => ciel.rang.get(p.ref)).filter((k) => k !== undefined);
-  const dehors = personnes ? personnes.length - chemin.length : 0;
+  if (personnes || lien) { lien = personnes; filtrer(); } else montrer();
+  const dehors = (personnes ?? []).filter((p) => !ciel.rang.has(p.ref)).length;
   if (dehors) signaler(`${pluriel(dehors, 'personne')} du chemin ${dehors > 1 ? 'ne figurent' : 'ne figure'} pas dans ce dessin.`);
-  montrer();
 }
 
 // --- Gestes ---
@@ -185,13 +204,14 @@ activerBalayage();
 preparerRecherche(choisir);
 try {
   etat = await lire('/api/etat');
+  reprendreSession(etat.session, signaler);
   montrerEtat(etat);
   if (etat.base) {
     definirBranches(etat.branches);
     $('.entete-ciel > .place-legende').replaceChildren(legende(etat.jonction, true));
     panneau = new Panneau(etat, { surChoix: choisir, surChemin: montrerChemin, surCentrale: () => suivreAdresse() });
-    const montrerFiltres = preparerFiltres(etat, filtrer, { surApercu: filtrer });
-    suivreRetour(() => { montrerFiltres(); suivreAdresse(); });
+    const montrerFiltres = preparerFiltres(etat, filtrer, { surApercu: () => { if (ciel) montrer(); } });
+    suivreRetour(() => { montrerFiltres(); filtrer(); suivreAdresse(); });
     $('#ecran').hidden = false;
     let largeur = 0, hauteur = 0;
     new ResizeObserver(() => {

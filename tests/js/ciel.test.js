@@ -15,10 +15,10 @@ Deno.test('ascendants : une bulle par personne, même ancêtre par deux chemins 
   const ciel = lireCiel(moi, 'ascendants'), k = (ref) => ciel.rang.get(ref);
   assert.deepEqual(ciel.personnes.map((p) => [p.ref, p.generation]), [['moi', 0], ['f', 1], ['m', 1], ['g', 2], ['h', 2]]);
   assert.equal(ciel.generations, 2);
-  assert.deepEqual(ciel.couples, [{ parents: [1, 2], enfants: [0] }, { parents: [3], enfants: [1] }, { parents: [3, 4], enfants: [2] }]);
+  assert.deepEqual(ciel.couples, [{ parents: [1, 2], enfants: [0], sautees: [0] }, { parents: [3], enfants: [1], sautees: [0] }, { parents: [3, 4], enfants: [2], sautees: [0] }]);
   assert.deepEqual(fil(ciel, k('h')).map((j) => ciel.personnes[j].ref), ['h', 'm', 'moi']);
-  assert.deepEqual(lienSuivi(ciel, fil(ciel, k('h'))), [[k('h'), [3, 4], k('m')], [k('m'), [1, 2], k('moi')]]);  // par le milieu de chaque couple
-  assert.deepEqual(lienSuivi(ciel, [1, 2, 4, 1]), [[1, [1, 2], 2], [2, [3, 4], 4]]);  // conjoints : direct ; sans lien : ignorés
+  assert.deepEqual(lienSuivi(ciel, fil(ciel, k('h'))), [[k('h'), [3, 4], k('m'), 0], [k('m'), [1, 2], k('moi'), 0]]);  // par le milieu de chaque couple
+  assert.deepEqual(lienSuivi(ciel, [1, 2, 4, 1]), [[1, [1, 2], 2, 0], [2, [3, 4], 4, 0]]);  // conjoints : direct ; sans lien : ignorés
   assert.deepEqual([...famille(ciel, k('m'))].sort(), [0, 1, 2, 3, 4]);
   assert.deepEqual(lireCiel(moi, 'descendants').personnes.length, 1);
 });
@@ -54,8 +54,8 @@ Deno.test('prénoms : aucun chevauchement, une autre place est essayée', () => 
 });
 
 Deno.test('filtres : branche et période de vie', () => {
-  const f = (texte) => lireFiltres(new URLSearchParams(texte)), p = { branche: 0, naissance: 1800, deces: 1850 };
-  assert.deepEqual(f('de=abc&branche='), { branche: null, de: null, a: null });
+  const f = (texte) => lireFiltres(new URLSearchParams(texte)), p = { branche: 0, naissance: 1800, fin: 1850 };
+  assert.deepEqual(f('de=tout&branche='), { branche: null, de: null, a: null });
   assert.ok(retenue(p, f('branche=0')) && !retenue(p, f('branche=1')));
   assert.ok(retenue(p, f('de=1850')) && !retenue(p, f('de=1851')) && retenue(p, f('a=1800')) && !retenue(p, f('a=1799')));
   assert.ok(!retenue({ branche: 1, naissance: null }, f('de=1700')) && retenue({ branche: 1, naissance: null }, f('branche=1')));

@@ -24,8 +24,9 @@ export async function chercherPlace(ref, un, deux) {
 export const chargerLiaison = async (un, deux) => lireLiaison(await lire(`/api/liaison?de=${encodeURIComponent(un)}&a=${encodeURIComponent(deux)}`));
 
 // La première personne est à l'origine, à gauche ; la seconde à droite. Même résultat que `disposer`, avec `chemin` : { cartes, liens } à mettre en évidence.
-export function disposerLiaison({ chemin, pas, sang }, { carte, pas: hauteur }) {
-  const dessin = feuille(carte), blocs = decouper(chemin, pas), evidentes = [], suivis = [];
+// garde(p) : vrai pour une personne à montrer ; la ligne et les ancêtres communs le sont toujours.
+export function disposerLiaison({ chemin, pas, sang }, { carte, pas: hauteur, garde = () => true }) {
+  const dessin = feuille(carte), blocs = decouper(chemin, pas, garde), evidentes = [], suivis = [];
   situer(blocs, carte);
   for (const [j, b] of blocs.entries()) {
     const avant = blocs[j - 1];
@@ -60,11 +61,13 @@ export function disposerLiaison({ chemin, pas, sang }, { carte, pas: hauteur }) 
       enfants.unshift(...b.cartes.filter((c, k) => !b.cellules[k].chemin && retenir(c)));
       let bord = (sens < 0 ? dessus.x - carte.l / 2 : dessus.x + (dessus.cellules.length - 0.5) * carte.l) + sens * carte.ecart;
       enfants = enfants.filter((c) => c.personne?.parents?.some(Boolean)).flatMap((enfant) => {
-        const x = sens < 0 ? Math.min(enfant.x, bord - carte.l) : Math.max(enfant.x, bord + carte.l), [p, m] = enfant.personne.parents;
-        const couple = [[p, 'gauche', 'père', -1], [m, 'droite', 'mère', 1]].map(([q, cote, role, s]) =>
-          dessin.poser(q, dessus.rangee, x + s * carte.l / 2, dessus.rangee * hauteur, { cote, role, suite: enfant }));
-        dessin.relier(couple[0], carte.l / 2, enfant);
-        bord = x + sens * (carte.l + carte.ecart);
+        const [p, m] = enfant.personne.parents, montres = [[p, 'gauche', 'père', -1], [m, 'droite', 'mère', 1]].filter(([q]) => (q ? garde(q) : [p, m].some((x) => x && garde(x))));
+        if (!montres.length) return [];
+        const demi = montres.length * carte.l / 2, x = sens < 0 ? Math.min(enfant.x, bord - demi) : Math.max(enfant.x, bord + demi), deux = montres.length > 1;
+        const couple = montres.map(([q, cote, role, s]) =>
+          dessin.poser(q, dessus.rangee, deux ? x + s * carte.l / 2 : x, dessus.rangee * hauteur, { cote: deux ? cote : '', role, suite: enfant }));
+        dessin.relier(couple[0], deux ? carte.l / 2 : 0, enfant);
+        bord = x + sens * (demi + carte.ecart);
         return sens < 0 ? couple.reverse() : couple;
       });
     }
@@ -72,15 +75,16 @@ export function disposerLiaison({ chemin, pas, sang }, { carte, pas: hauteur }) 
 }
 
 // Un bloc par rangée du chemin : des conjoints qui se suivent, avec l'autre parent de l'enfant d'où l'on vient et de celui où l'on va.
-function decouper(chemin, pas) {
+function decouper(chemin, pas, garde) {
   const blocs = [{ sens: null, rangee: 0, personnes: [chemin[0]] }];
   for (const [k, sens] of pas.entries()) {
     if (sens === UNION) blocs.at(-1).personnes.push(chemin[k + 1]);
     else blocs.push({ sens, rangee: blocs.at(-1).rangee - sens, personnes: [chemin[k + 1]] });
   }
   for (const [j, b] of blocs.entries()) {
-    const vient = b.sens === MONTE ? autreParent(b.personnes[0], blocs[j - 1].personnes.at(-1)) : null;
-    const va = blocs[j + 1]?.sens === DESCEND ? autreParent(b.personnes.at(-1), blocs[j + 1].personnes[0]) : null;
+    let vient = b.sens === MONTE ? autreParent(b.personnes[0], blocs[j - 1].personnes.at(-1)) : null;
+    let va = blocs[j + 1]?.sens === DESCEND ? autreParent(b.personnes.at(-1), blocs[j + 1].personnes[0]) : null;
+    if (!(vient && va && vient.personne === va.personne)) [vient, va] = [vient, va].map((x) => (x?.personne && !garde(x.personne) ? null : x));  // sinon : ancêtre commun
     const milieu = b.personnes.map((personne) => ({ personne, chemin: true })), seul = vient ?? va;
     let gauche = null, droite = null;
     if (milieu.length === 1 && seul && (!vient || !va || vient.personne === va.personne)) {

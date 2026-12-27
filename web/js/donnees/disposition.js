@@ -1,8 +1,10 @@
 // Géométrie de l'arbre sablier, sans dessin : place chaque carte et chaque lien. La personne centrale est à l'origine (0, 0).
 // Un couple forme un bloc : cartes accolées, le père à gauche, la mère à droite. Chaque génération est une rangée où l'ordre de gauche à
 // droite est gardé, et où chaque bloc se tient au plus près de la personne à laquelle il se rattache : l'arbre reste serré près du centre.
+// Une génération dont personne n'est montré ne prend pas de hauteur.
 
-// Une personne : { ref, sexe, parents: [père, mère] | absent, couples: [{ conjoint, enfants }] | absent, fratrie | absent } ; voir donnees/sablier.js.
+// Une personne : { ref, sexe, parents: [père, mère] | absent, couples: [{ conjoint, enfants }] | absent, fratrie | absent } ; voir donnees/sablier.js
+// et donnees/restriction.js pour les relais.
 
 const PENTE = 0.06;         // hauteur entre deux rangées, par pixel du lien le plus étalé : les liens longs restent distincts
 const PAS_MAX = 600;
@@ -10,50 +12,76 @@ const PAS_MAX = 600;
 /* options : { conjoints, fratries, carte: { l, h, centrale (largeur), ecart }, pas (hauteur d'une génération), proches: [ascendantes, descendantes] }
    → { cartes, liens, cadre (tout l'arbre), proche (générations proches) }
    carte : { cle, personne (null : parent inconnu), generation (négative au-dessus), x, y (milieu), l, h, cote ('', gauche, milieu, droite), role, places,
-     suite (carte voisine en direction du centre), centrale (personne mise en avant), accolee (conjoint d'un descendant) }
-   lien : { cle, haut, dx, bas, de } : du bas de la carte `haut`, à `dx` de son milieu, au haut de la carte `bas`, à la couleur de la personne `de` */
+     suite (carte ou relais voisin en direction du centre), centrale (personne mise en avant), accolee (conjoint d'un descendant) }
+   lien : { cle, haut, dx, bas, de, sautees } : du bas de la carte `haut`, à `dx` de son milieu, au haut de la carte `bas`, à la couleur de la personne
+     `de` ; `sautees` : générations écartées entre les deux, 0 pour un lien direct */
 export function disposer(centre, options) {
-  const { carte, pas } = options, { cartes, poser, relier, finir } = feuille(carte);
-  const centrale = poser(centre, 0, 0, 0, { l: carte.centrale, centrale: true });
+  const { carte, pas } = options, { cartes, poser, relier, finir } = feuille(carte), largeurRelais = 2 * carte.ecart;
+  const centrale = poser(centre, 0, 0, 0, { l: carte.centrale, centrale: true, rangee: 0 });
   const bas = descendre(), haut = monter();
-  if (options.fratries && haut) placerFratrie(haut, bas);
+  if (options.fratries) placerFratrie(haut, bas);
   const [ascendantes, descendantes] = options.proches;
-  return { ...finir(), proche: cadre(cartes.filter((c) => c.generation >= -ascendantes && c.generation <= descendantes)) };
+  return { ...finir(), proche: cadre(cartes.filter((c) => c.rangee >= -ascendantes && c.rangee <= descendantes)) };
 
-  // --- ascendants : renvoie la carte du père de la personne centrale, d'où partent aussi les liens de la fratrie ---
+  // --- ascendants : renvoie d'où part le lien vers les enfants des parents de la personne centrale, { haut, dx }, ou null ---
   function monter() {
-    let rangee = [centrale], y = 0, pere = null;
-    for (let generation = -1; rangee.length; generation--) {
-      const blocs = rangee.filter((c) => c.personne?.parents?.some(Boolean) && !dejaVue(c))
-        .map((enfant) => ({ enfant, cible: enfant.x, largeur: 2 * carte.l + carte.ecart }));
-      y -= ranger(blocs, pas);
-      rangee = blocs.flatMap(({ enfant, x }) => {
-        const [p, m] = enfant.personne.parents;
-        const couple = [poser(p, generation, x - carte.l / 2, y, { cote: 'gauche', role: 'père', suite: enfant }),
-          poser(m, generation, x + carte.l / 2, y, { cote: 'droite', role: 'mère', suite: enfant })];
-        relier(couple[0], carte.l / 2, enfant);
-        return couple;
+    let suivantes = [centrale], y = 0, rangee = 0, parents = null;
+    for (let generation = -1; suivantes.length; generation--) {
+      const blocs = suivantes.filter((c) => c.personne?.parents?.some(Boolean) && !dejaVue(c)).map((enfant) => {
+        const [p, m] = enfant.personne.parents, montres = [p, m].some((q) => q && !q.relais);
+        const places = [{ q: p, role: 'père' }, { q: m, role: 'mère' }].filter(({ q }) => q || (q === null && montres));  // un inconnu ne se montre qu'à côté de quelqu'un
+        for (const s of places) s.l = s.q?.relais ? largeurRelais : carte.l;
+        return { enfant, places, montres, cible: enfant.x, largeur: places.reduce((s, { l }) => s + l, carte.ecart) };
       });
-      pere ??= rangee[0];
+      const hauteur = ranger(blocs, pas);
+      if (blocs.some((b) => b.montres)) { y -= hauteur; rangee--; }
+      suivantes = blocs.flatMap(({ enfant, places, x, largeur }) => {
+        const vers = affichee(enfant), couple = [];
+        let gauche = x - (largeur - carte.ecart) / 2;
+        const posees = places.map(({ q, role, l }) => {
+          const milieu = gauche + l / 2;
+          gauche += l;
+          if (q?.relais) return { personne: q, relais: true, cle: `${enfant.cle}>${role}`, x: milieu, y, suite: enfant };
+          const c = poser(q, generation, milieu, y, { role, suite: enfant, rangee });
+          couple.push(c);
+          return c;
+        });
+        if (couple.length > 1) [couple[0].cote, couple[1].cote] = ['gauche', 'droite'];
+        const depart = couple.length ? { haut: couple[0], dx: couple.length > 1 ? carte.l / 2 : 0 } : null;
+        if (depart) relier(depart.haut, depart.dx, vers.carte, vers.sautees);
+        if (enfant === centrale) parents = depart;
+        return posees;
+      });
     }
-    return pere;
+    return parents;
+  }
+
+  // Carte la plus proche en direction du centre, et nombre de générations écartées jusqu'à elle.
+  function affichee(c) {
+    let sautees = 0;
+    for (; c.relais; c = c.suite) sautees++;
+    return { carte: c, sautees };
   }
 
   // --- descendants : renvoie le bloc de la personne centrale ---
   function descendre() {
     const premier = poserConjoints(centrale, 0);
-    let rangee = [premier], y = 0;
-    for (let generation = 1; rangee.length; generation++) {
-      const groupes = rangee.flatMap((b) => b.attaches).map((a) => ({ ...a, cible: a.haut.x + a.dx,
-        largeur: a.enfants.reduce((s, e) => s + largeurBloc(e, carte.l) + carte.ecart, 2 * carte.ecart) }));
-      y += ranger(groupes, pas);
-      rangee = groupes.flatMap(({ haut: parent, dx, enfants, x, largeur }) => {
+    let blocs = [premier], y = 0, rangee = 0;
+    for (let generation = 1; blocs.length; generation++) {
+      const groupes = blocs.flatMap((b) => b.attaches).map((a) => ({ ...a, cible: a.haut.x + a.dx,
+        largeur: a.enfants.reduce((s, e) => s + largeurDe(e) + carte.ecart, 2 * carte.ecart) }));
+      const hauteur = ranger(groupes, pas);
+      if (groupes.some((g) => g.enfants.some((e) => !e.relais))) { y += hauteur; rangee++; }
+      blocs = groupes.flatMap(({ haut: parent, dx, enfants, x, largeur }) => {
+        const suite = parent.accolee ? parent.suite : parent;
         let gauche = x - largeur / 2 + 1.5 * carte.ecart;
         return enfants.map((e) => {
-          const avant = aGauche(e) ? conjointsDe(e).length * carte.l : 0;
-          const c = poser(e, generation, gauche + avant + carte.l / 2, y, { suite: parent.accolee ? parent.suite : parent });
-          relier(parent, dx, c);
-          gauche += largeurBloc(e, carte.l) + carte.ecart;
+          const debut = gauche;
+          gauche += largeurDe(e) + carte.ecart;
+          // un relais retient d'où partira le pointillé : la dernière carte montrée, au milieu de la bonne union
+          if (e.relais) return poserConjoints({ personne: e, relais: true, x: debut + largeurRelais / 2, y, l: 0, suite, depart: parent.depart ?? { haut: parent, dx }, sautees: (parent.sautees ?? 0) + 1 });
+          const c = poser(e, generation, debut + (aGauche(e) ? conjointsDe(e).length * carte.l : 0) + carte.l / 2, y, { suite, rangee });
+          if (parent.relais) relier(parent.depart.haut, parent.depart.dx, c, parent.sautees); else relier(parent, dx, c);
           return poserConjoints(c, generation);
         });
       });
@@ -62,13 +90,13 @@ export function disposer(centre, options) {
   }
 
   function conjointsDe(p) { return options.conjoints ? [...new Set((p.couples ?? []).map((c) => c.conjoint).filter(Boolean))] : []; }
-  function largeurBloc(p, sienne) { return sienne + conjointsDe(p).length * carte.l; }
+  function largeurDe(p) { return p.relais ? largeurRelais : (1 + conjointsDe(p).length) * carte.l; }
 
   // Conjoints accolés à la personne, le premier contre elle ; `attaches` : de gauche à droite, d'où partent les enfants de chaque union.
   function poserConjoints(sienne, generation) {
     const p = sienne.personne, sens = aGauche(p) ? -1 : 1, conjoints = new Map();
     for (const [k, conjoint] of conjointsDe(p).entries()) {
-      conjoints.set(conjoint, poser(conjoint, generation, sienne.x + sens * (sienne.l / 2 + (k + 0.5) * carte.l), sienne.y, { suite: sienne, accolee: true }));
+      conjoints.set(conjoint, poser(conjoint, generation, sienne.x + sens * (sienne.l / 2 + (k + 0.5) * carte.l), sienne.y, { suite: sienne, accolee: true, rangee: sienne.rangee }));
     }
     const bloc = [sienne, ...conjoints.values()];
     if (sens < 0) bloc.reverse();
@@ -83,10 +111,11 @@ export function disposer(centre, options) {
   }
 
   // --- fratrie de la personne centrale : aînés à gauche de son bloc, cadets à droite ---
-  function placerFratrie(pere, { cartes: bloc }) {
+  function placerFratrie(parents, { cartes: bloc }) {
     const naissance = (p) => p.naissance ?? 9999, bords = { '-1': bloc[0].x - bloc[0].l / 2, 1: bloc.at(-1).x + bloc.at(-1).l / 2 };
     const poserFrere = (p, sens) => {
-      relier(pere, carte.l / 2, poser(p, 0, bords[sens] + sens * (carte.ecart + carte.l / 2), 0, { suite: pere }));
+      const c = poser(p, 0, bords[sens] + sens * (carte.ecart + carte.l / 2), 0, { suite: parents?.haut ?? centrale, rangee: 0 });
+      if (parents) relier(parents.haut, parents.dx, c);
       bords[sens] += sens * (carte.l + carte.ecart);
     };
     const freres = centre.fratrie ?? [], aines = freres.filter((p) => naissance(p) <= naissance(centre));
@@ -107,8 +136,8 @@ export function feuille(carte) {
       cartes.push(c);
       return c;
     },
-    relier(haut, dx, bas) {
-      const lien = { cle: `${haut.cle}^${bas.cle}`, haut, dx, bas, de: bas.personne };
+    relier(haut, dx, bas, sautees = 0) {
+      const lien = { cle: `${haut.cle}^${bas.cle}`, haut, dx, bas, de: bas.personne, sautees };
       liens.push(lien);
       return lien;
     },

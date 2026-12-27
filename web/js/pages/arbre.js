@@ -4,11 +4,12 @@ import { envoyer, lire } from '../noyau/api.js';
 import { signaler } from '../noyau/message.js';
 import { activerOndulations } from '../noyau/mouvement.js';
 import { poserPictos } from '../noyau/pictos.js';
-import { TELEPHONE, changerAdresse, lireAdresse, suivreRetour } from '../noyau/adresse.js';
+import { TELEPHONE, changerAdresse, lireAdresse, reprendreSession, suivreRetour } from '../noyau/adresse.js';
 import { nomComplet, prenom } from '../noyau/format.js';
 import { lireFiltres, retenue } from '../donnees/filtres.js';
 import { disposer } from '../donnees/disposition.js';
 import { chargerLiaison, chercherPlace, disposerLiaison } from '../donnees/liaison.js';
+import { restreindre } from '../donnees/restriction.js';
 import { charger } from '../donnees/sablier.js';
 import { activerBalayage } from '../gestes/balayage.js';
 import { Vue } from '../gestes/vue.js';
@@ -24,7 +25,7 @@ const ECHELLE_LECTURE = 0.8;
 const MARGE = 8;
 const REGLAGES = ['conjoints', 'fratries'];
 let etat, fiche, panneau, disposition, demande = 0;
-let arbre;                // { cle, placer(options) → disposition, liaison (lien entre deux personnes) | absent, avis }
+let arbre;                // { cle, centre (référence, toujours montrée), placer(options) → disposition, liaison (lien entre deux personnes) | absent, avis }
 let attente = null;       // mode lien ouvert, une place encore vide : [personne 1, personne 2], null à la place vide
 let place = null;         // place touchée (1 ou 2) : la prochaine personne choisie la prend, au lieu de remplacer la plus proche
 let change = null;        // dernier remplacement, à annoncer une fois l'arbre dessiné : { place, ancien, touchee, proche }
@@ -41,7 +42,7 @@ function options() {
   const petit = TELEPHONE.matches, proches = petit ? [2, 2] : [3, 2];
   const carte = petit ? { l: 86, h: 58, centrale: 116, ecart: 8 } : { l: 104, h: 62, centrale: 134, ecart: 12 };
   const pas = (cadre.clientHeight - carte.h - 60) / (proches[0] + proches[1]);
-  return { conjoints: etat.reglages.conjoints, fratries: etat.reglages.fratries, carte, pas: Math.min(carte.h + 74, Math.max(carte.h + 36, pas)), proches };
+  return { garde: selonFiltres(), conjoints: etat.reglages.conjoints, fratries: etat.reglages.fratries, carte, pas: Math.min(carte.h + 74, Math.max(carte.h + 36, pas)), proches };
 }
 
 const echellePour = ({ x1, x2, y1, y2 }) => Math.min(1, (cadre.clientWidth - 2 * MARGE) / (x2 - x1), (cadre.clientHeight - 2 * MARGE) / (y2 - y1));
@@ -57,14 +58,14 @@ const presDuCentre = () => cadrage(disposition.proche, arbre.liaison ? LISIBLE :
 
 function selonFiltres() {
   const filtres = lireFiltres(lireAdresse());
-  return (p) => retenue(p, filtres);
+  return (p) => p.ref === arbre.centre || retenue(p, filtres);
 }
 
 function redessiner(recadrer) {
   if (!arbre) return;  // rien n'est encore chargé
   disposition = arbre.placer(options());
   vue.zoom.min = Math.min(0.15, echellePour(disposition.cadre));
-  dessin.montrer(disposition, { retenue: selonFiltres(), chemin: disposition.chemin ?? null }, recadrer ? vue.trajet(presDuCentre()) : () => {});
+  dessin.montrer(disposition, { garde: selonFiltres(), chemin: disposition.chemin ?? null }, recadrer || !dessin.verrait(disposition) ? vue.trajet(presDuCentre()) : () => {});
 }
 
 // --- Mode lien. Dans l'adresse : `personne`, celle dont on montre la fiche, et `lien`, l'autre ; `bout` = 1 si `personne` est la première ---
@@ -152,7 +153,7 @@ async function chargerArbre(ref, { actif, un, deux }) {
   const liaison = actif && await chargerLiaison(un, deux);
   if (liaison?.chemin.length) return { liaison, placer: (o) => disposerLiaison(liaison, o), avis: liaison.sang ? '' : 'Aucun ancêtre commun connu : lien par mariage.' };
   const centre = await charger(ref);
-  return { placer: (o) => disposer(centre, o), avis: actif ? 'Aucun lien connu entre ces deux personnes.' : '' };
+  return { centre: centre.ref, placer: (o) => disposer(restreindre(centre, o.garde), o), avis: actif ? 'Aucun lien connu entre ces deux personnes.' : '' };
 }
 
 async function suivreAdresse(relire = false) {
@@ -223,14 +224,14 @@ new ResizeObserver(() => {
 }).observe(cadre);
 try {
   etat = await lire('/api/etat');
+  reprendreSession(etat.session, signaler);
   montrerEtat(etat);
   if (etat.base) {
     definirBranches(etat.branches);
     $('#legende').replaceChildren(legende(etat.jonction));
     for (const cle of REGLAGES) $(`#${cle}`).checked = etat.reglages[cle];
     panneau = new Panneau(etat, { surChoix: choisir, surCentrale: montrerLien, surLien: suivreAdresse });
-    const filtrer = () => { if (arbre) dessin.filtrer(selonFiltres()); };
-    const montrerFiltres = preparerFiltres(etat, filtrer, { surApercu: filtrer });
+    const montrerFiltres = preparerFiltres(etat, () => redessiner(false), { surApercu: () => { if (arbre) dessin.filtrer(selonFiltres()); } });
     suivreRetour(() => { quitterLien(); montrerFiltres(); redessiner(false); suivreAdresse(); });
     $('#ecran').hidden = false;
     dessin.dimensionner();

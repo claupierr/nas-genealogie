@@ -1,15 +1,22 @@
-// Filtres communs aux écrans : branche et période. Une personne écartée reste à sa place, estompée.
+// Filtres communs aux écrans : branche et période.
+
+const entier = (texte) => (/^\d{1,4}$/.test(texte ?? '') ? Number(texte) : null);
+
+// Année dans l'adresse ou la session : « tout » s'il n'y a pas de limite.
+export const lireAnnee = entier;
+export const ecrireAnnee = (annee) => (annee === null ? 'tout' : String(annee));
+
 export function lireFiltres(adresse) {
-  const entier = (cle) => (/^\d{1,4}$/.test(adresse.get(cle) ?? '') ? Number(adresse.get(cle)) : null);
-  return { branche: entier('branche'), de: entier('de'), a: entier('a') };
+  return { branche: entier(adresse.get('branche')), de: lireAnnee(adresse.get('de')), a: lireAnnee(adresse.get('a')) };
 }
 
 // Fait daté d'une personne de cette branche : la période porte sur l'année du fait.
 export const faitRetenu = (branche, annee, f) => (f.branche === null || branche === f.branche) && (f.de === null || annee >= f.de) && (f.a === null || annee <= f.a);
 
-// Période : la personne a vécu au moins un an entre les deux bornes. `fin` : son décès, connu ou estimé ; à défaut, sa naissance.
+// Période : la personne a vécu au moins un an entre les deux bornes. `fin` : son décès, connu ou estimé, ou l'année en cours. Sans aucune date, elle
+// n'est retenue que si la période n'a pas de borne.
 export function retenue(p, f) {
   if (f.branche !== null && p.branche !== f.branche) return false;
   if (f.de === null && f.a === null) return true;
-  return p.naissance !== null && (f.a === null || p.naissance <= f.a) && (f.de === null || (p.fin ?? p.deces ?? p.naissance) >= f.de);
+  return p.naissance !== null && (f.a === null || p.naissance <= f.a) && (f.de === null || p.fin >= f.de);
 }

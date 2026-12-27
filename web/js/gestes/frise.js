@@ -1,11 +1,12 @@
 // Piste de la frise : glisser à la souris ou au doigt, et clavier. Ne connaît ni années ni période : la frise (rendu/frise.js) les en déduit.
 const PAS = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -10, PageUp: 10, Home: -Infinity, End: Infinity };
+const EN_COLONNE = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 };  // le plus ancien est en haut : la touche suit la poignée
 
-// viser(x) : partie saisie à cet endroit de la piste ; surPrise() ; surGlisse(partie, dx) : depuis la prise ;
+// enColonne() : la piste est verticale ; viser(x) : partie saisie à cet endroit de la piste ; surPrise() ; surGlisse(partie, dx) : depuis la prise ;
 // surTouche(partie, ecart) : années demandées au clavier ; surFin(abouti) : geste ou touche relâchés, faux s'il est interrompu.
-export function suivrePiste(piste, { viser, surPrise, surGlisse, surTouche, surFin }) {
+export function suivrePiste(piste, { enColonne, viser, surPrise, surGlisse, surTouche, surFin }) {
   let geste = null, touche = false;
-  const place = (e) => e.clientX - piste.getBoundingClientRect().left;
+  const place = (e) => { const b = piste.getBoundingClientRect(); return enColonne() ? e.clientY - b.top : e.clientX - b.left; };
 
   piste.addEventListener('pointerdown', (e) => {
     if (e.button || !e.isPrimary || geste) return;
@@ -30,7 +31,7 @@ export function suivrePiste(piste, { viser, surPrise, surGlisse, surTouche, surF
     if (geste || !partie || !(e.key in PAS) || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
     touche = true;
-    surTouche(partie, PAS[e.key]);
+    surTouche(partie, (enColonne() && EN_COLONNE[e.key]) || PAS[e.key]);
   });
   piste.addEventListener('keyup', relacher);
   piste.addEventListener('focusout', relacher);

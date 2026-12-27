@@ -3,7 +3,8 @@ import { $, $$, creer } from '../noyau/dom.js';
 import { lire } from '../noyau/api.js';
 import { nomComplet, vie } from '../noyau/format.js';
 import { apercevoir, changerAdresse, lireAdresse } from '../noyau/adresse.js';
-import { lireFiltres } from '../donnees/filtres.js';
+import { retenir, session } from '../noyau/session.js';
+import { ecrireAnnee, lireAnnee, lireFiltres } from '../donnees/filtres.js';
 import { nomBranche, teinte } from './branches.js';
 import { Frise } from './frise.js';
 
@@ -26,22 +27,25 @@ export function chercherPersonne(surChoix) {
   choixAttendu = surChoix;
 }
 
+const ecrire = ({ de, a }) => ({ de: ecrireAnnee(de), a: ecrireAnnee(a) });
+
 // Boîte « Filtres », dont chaque champ est gardé dans l'adresse sous son nom, et frise de la période. `surFiltre()` : le filtre vient de
-// changer ; `surApercu()` : la période change sous le doigt, lireAdresse la donne déjà.
+// changer ; `surApercu()` : la période change sous le doigt, lireAdresse la donne déjà. Rend de quoi relire l'adresse, à appeler avant de l'appliquer.
 export function preparerFiltres(etat, surFiltre, { surApercu = null } = {}) {
   const champs = $$('#filtres [name]'), ids = [...etat.branches.map((b) => b.id), ...(etat.jonction ? [0] : [])];
   $('#filtres [name="branche"]')?.append(...ids.map((id) => creer('option', { value: id, textContent: nomBranche(id) })));
   const montrer = () => {
     const adresse = lireAdresse();
     for (const c of champs) c.value = adresse.get(c.name) ?? '';
-    const { de, a } = lireFiltres(adresse);
-    frise.montrer({ de, a });
-    $('#filtrer').classList.toggle('actif', de !== null || a !== null || champs.some((c) => c.value !== ''));
+    changerAdresse(ecrire(frise.montrer(lireFiltres(adresse))), true);  // une période hors de la barre y est ramenée
+    $('#filtrer').classList.toggle('actif', champs.some((c) => c.value !== ''));
   };
   const changer = (valeurs) => { changerAdresse(valeurs); montrer(); surFiltre(); };
-  const frise = new Frise($('#frise'), { annees: etat.annees, surPeriode: changer, surApercu: (periode) => { apercevoir(periode); if (periode) surApercu?.(); else surFiltre(); } });
+  const frise = new Frise($('#frise'), { annees: etat.annees, barre: { de: lireAnnee(session.barre_de), a: lireAnnee(session.barre_a) },
+    surBarre: ({ de, a }) => retenir({ barre_de: ecrireAnnee(de), barre_a: ecrireAnnee(a) }), surPeriode: (periode) => changer(ecrire(periode)),
+    surApercu: (periode) => { apercevoir(periode && ecrire(periode)); if (periode) surApercu?.(); else surFiltre(); } });
   for (const c of champs) c.onchange = () => changer({ [c.name]: c.value });
-  $('#sans-filtre').onclick = () => changer({ de: null, a: null, ...Object.fromEntries(champs.map((c) => [c.name, null])) });
+  $('#sans-filtre').onclick = () => changer({ ...ecrire({ de: null, a: null }), ...Object.fromEntries(champs.map((c) => [c.name, null])) });
   montrer();
   return montrer;
 }

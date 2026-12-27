@@ -108,7 +108,7 @@ def redesigner(connexion, personne: int, fichier: int, xref: str, identite: dict
             if paire[0] != paire[1]:
                 connexion.execute("INSERT OR IGNORE INTO rapprochements VALUES (?, ?, ?)", (*paire, meme))
         if lire_reglage(connexion, "centrale") == autre[0]:
-            _ecrire_reglage(connexion, "centrale", personne)
+            ecrire_reglage(connexion, "centrale", personne)
         _oublier(connexion, autre[0])
     connexion.execute("UPDATE personnes SET fichier = ?, xref = ?, identite = ? WHERE id = ?",
                       (fichier, xref, json.dumps(identite, ensure_ascii=False), personne))
@@ -227,7 +227,7 @@ def lire_reglage(connexion, cle: str):
     return json.loads(ligne[0]) if ligne else REGLAGES_DEFAUT.get(cle)
 
 
-def _ecrire_reglage(connexion, cle: str, valeur) -> None:
+def ecrire_reglage(connexion, cle: str, valeur) -> None:
     connexion.execute("INSERT OR REPLACE INTO reglages VALUES (?, ?)", (cle, json.dumps(valeur)))
 
 
@@ -245,7 +245,7 @@ def modifier_reglages(connexion, champs: dict) -> dict:
             raise ValueError(f"Réglage inconnu ou invalide : {cle}")
     with connexion:
         for cle, valeur in champs.items():
-            _ecrire_reglage(connexion, cle, valeur)
+            ecrire_reglage(connexion, cle, valeur)
     return reglages(connexion)
 
 
@@ -256,4 +256,4 @@ def designation_centrale(connexion) -> tuple[int, str] | None:
 
 def definir_centrale(connexion, personne: int) -> None:
     with connexion:
-        _ecrire_reglage(connexion, "centrale", personne)
+        ecrire_reglage(connexion, "centrale", personne)

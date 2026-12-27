@@ -4,7 +4,7 @@ import { lire } from '../noyau/api.js';
 import { signaler } from '../noyau/message.js';
 import { activerOndulations } from '../noyau/mouvement.js';
 import { poserPictos } from '../noyau/pictos.js';
-import { changerAdresse, lireAdresse, suivreRetour } from '../noyau/adresse.js';
+import { changerAdresse, lireAdresse, reprendreSession, suivreRetour } from '../noyau/adresse.js';
 import { pluriel } from '../noyau/format.js';
 import { CARTES, ecrireListe, lireListe } from '../donnees/statistiques.js';
 import { activerBalayage } from '../gestes/balayage.js';
@@ -18,14 +18,14 @@ import { Panneau } from '../rendu/panneau.js';
 const FILTRES = ['branche', 'de', 'a', 'sexe', 'perimetre'];
 let cartes, panneau, branches = [], filtresLus = null, demande, listeLue = null, numero = 0;
 
-const filtres = () => { const adresse = lireAdresse(); return Object.fromEntries(FILTRES.filter((c) => adresse.has(c)).map((c) => [c, adresse.get(c)])); };
+const filtres = () => { const adresse = lireAdresse(); return Object.fromEntries(FILTRES.filter((c) => adresse.has(c) && adresse.get(c) !== 'tout').map((c) => [c, adresse.get(c)])); };
 const tousPrenoms = () => lireAdresse().get('prenoms') === 'tous';
 const comparer = () => lireAdresse().get('comparer') === '1';
 
 // --- Cartes ---
 
 function reglages() {
-  const communs = filtres(), carte = new URLSearchParams({ ...communs, mode: 'points', perimetre: communs.perimetre ?? 'tous' });
+  const communs = filtres(), { de, a } = Object.fromEntries(lireAdresse()), carte = new URLSearchParams({ ...communs, de, a, mode: 'points', perimetre: communs.perimetre ?? 'tous' });
   carte.delete('sexe');  // la carte n'a pas ce filtre
   return { comparer: comparer(), tousPrenoms: tousPrenoms(), adresseCarte: `carte.html?${carte}` };
 }
@@ -114,6 +114,7 @@ activerBalayage();
 preparerRecherche(surPersonne);
 try {
   const etat = await lire('/api/etat');
+  reprendreSession(etat.session, signaler);
   montrerEtat(etat);
   if (etat.base) {
     definirBranches(etat.branches);

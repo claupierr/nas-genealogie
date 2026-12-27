@@ -8,8 +8,8 @@ const PASSES = 80, SERREES = 15;  // les dernières écartent aussi les bulles q
 export class Attraction {
   constructor({ personnes, couples }) {
     const lien = (a, b, ecart) => ({ source: a, target: b, distance: personnes[a].r + personnes[b].r + ecart });
-    const liens = couples.flatMap(({ parents, enfants }) => [...(parents.length > 1 ? [lien(...parents, 4)] : []),
-      ...parents.flatMap((p) => enfants.map((e) => lien(p, e, 10)))]);
+    const liens = couples.flatMap(({ parents, enfants, sautees }) => [...(parents.length > 1 ? [lien(...parents, 4)] : []),
+      ...parents.flatMap((p) => enfants.map((e, i) => lien(p, e, 10 + Math.min(40, 10 * sautees[i]))))]);
     Object.assign(personnes[0], { fx: 0, fy: 0 });
     this.passes = 0;
     this.simulation = forceSimulation(personnes).stop().alphaDecay(1 - 0.002 ** (1 / PASSES)).velocityDecay(0.35)

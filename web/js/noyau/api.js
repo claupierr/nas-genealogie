@@ -8,6 +8,8 @@ async function appeler(chemin, options) {
 
 export const lire = (chemin, signal) => appeler(chemin, { signal });
 
-export const envoyer = (methode, chemin, corps) => appeler(chemin, {
+// options : celles de fetch, en plus (`keepalive`)
+export const envoyer = (methode, chemin, corps, options = {}) => appeler(chemin, {
+  ...options,
   method: methode, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps ?? null),
 });

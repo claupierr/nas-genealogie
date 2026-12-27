@@ -4,7 +4,7 @@ import { envoyer, lire } from '../noyau/api.js';
 import { signaler } from '../noyau/message.js';
 import { activerOndulations, calme } from '../noyau/mouvement.js';
 import { poserPictos } from '../noyau/pictos.js';
-import { TELEPHONE, changerAdresse, lireAdresse, lirePerimetre, suivreRetour } from '../noyau/adresse.js';
+import { TELEPHONE, changerAdresse, lireAdresse, lirePerimetre, reprendreSession, suivreRetour } from '../noyau/adresse.js';
 import { nombre } from '../noyau/format.js';
 import { faitRetenu, lireFiltres } from '../donnees/filtres.js';
 import { cercleSous, essentiel, lireMigrations, lirePersonnes } from '../donnees/migrations.js';
@@ -124,6 +124,7 @@ activerBalayage();
 preparerRecherche(choisir);
 try {
   etat = await lire('/api/etat');
+  reprendreSession(etat.session, signaler);
   montrerEtat(etat);
   if (etat.base) {
     definirBranches(etat.branches);
