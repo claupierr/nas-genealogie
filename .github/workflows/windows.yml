@@ -51,6 +51,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: Genealogie-Windows.zip
+          skip-decompress: true  # sinon l'action extrait le ZIP, et il n'y a plus rien à publier
       - run: gh release create "$GITHUB_REF_NAME" Genealogie-Windows.zip --repo "$GITHUB_REPOSITORY" --title "Généalogie $GITHUB_REF_NAME" --notes "$NOTES"
         env:
           GH_TOKEN: ${{ github.token }}
