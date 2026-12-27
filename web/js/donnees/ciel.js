@@ -1,21 +1,19 @@
 // Graphe de la constellation, sans dessin : les ascendants ou les descendants d'une personne, leur place de départ, la bulle sous le doigt.
-const RAYONS = { centre: 22, proche: 14, lointain: 7, conjoint: 6 };  // un ascendant ou descendant perd une unité par génération
-const PAS = 46;  // entre deux générations montrées, au départ
+const PAS = 62;  // entre deux générations montrées, au départ
 
 export const SENS = ['ascendants', 'descendants'];
 
 // centre : personne lue par donnees/sablier.js, ou réduite par donnees/restriction.js. Rend { personnes, couples: [{ parents, enfants, sautees }], rang
 // (référence → k), generations (nombre de celles montrées) } ; sautees : pour chaque enfant, générations écartées entre lui et ce couple, 0 pour un lien
-// direct. Une personne y est une fois, même ancêtre par plusieurs chemins ; elle porte k, generation, cran (générations montrées jusqu'à elle), r, `vers`
-// (celle qui la relie au centre, null pour lui), parents, enfants, conjoints (des k), et sa place de départ x, y.
+// direct. Une personne y est une fois, même ancêtre par plusieurs chemins ; elle porte k, generation, cran (générations montrées jusqu'à elle), `vers`
+// (celle qui la relie au centre, null pour lui), parents, enfants, conjoints (des k), et sa place de départ x, y ; donnees/tailles.js donne les tailles.
 export function lireCiel(centre, sens) {
   const personnes = [], rang = new Map(), couples = new Map(), suite = [], relayes = new Set();
   const placer = (p, generation, vers, conjoint = false) => {
     if (!rang.has(p.ref)) {
       const k = personnes.length, cran = vers === null ? 0 : personnes[vers].cran + 1;
-      const r = conjoint ? RAYONS.conjoint : vers === null ? RAYONS.centre : Math.max(RAYONS.lointain, RAYONS.proche + 1 - cran);
       rang.set(p.ref, k);
-      personnes.push({ ...p, k, generation, cran, vers, conjoint, r, parents: [], enfants: [], conjoints: [] });
+      personnes.push({ ...p, k, generation, cran, vers, conjoint, parents: [], enfants: [], conjoints: [] });
       if (!conjoint) suite.push({ source: p, k, generation, sautees: 0 });
     }
     return rang.get(p.ref);
@@ -84,15 +82,20 @@ export function fil(ciel, k) {
   return suite;
 }
 
-// Liens à suivre d'une personne à la suivante dans une suite de proches : [départ, parents par où passe le lien, arrivée, générations écartées]. Un lien entre parent et
-// enfant passe par le milieu du couple ; entre conjoints, il est direct. Deux personnes sans lien dans le dessin sont ignorées.
+// Par où passe le lien d'un enfant : chacun de ses parents a le sien quand on remonte ; quand on descend, il part du milieu du couple.
+export const departs = ({ sens }, { parents }) => (sens === SENS[0] ? parents.map((k) => [k]) : [parents]);
+
+// Liens à suivre d'une personne à la suivante dans une suite de proches : [départ, parents par où passe le lien, arrivée, générations écartées]. Entre
+// conjoints, il est direct. Deux personnes sans lien dans le dessin sont ignorées.
 export function lienSuivi(ciel, suite) {
   const liens = [];
   for (let i = 1; i < suite.length; i++) {
     const a = suite[i - 1], b = suite[i];
     const couple = ciel.couples.find(({ parents, enfants }) => (enfants.includes(a) && parents.includes(b)) || (enfants.includes(b) && parents.includes(a)));
-    if (couple) liens.push([a, couple.parents, b, couple.sautees[couple.enfants.indexOf(couple.enfants.includes(a) && couple.parents.includes(b) ? a : b)]]);
-    else if (ciel.personnes[a].conjoints.includes(b)) liens.push([a, [a, b], b, 0]);
+    if (couple) {
+      const [enfant, parent] = couple.enfants.includes(a) && couple.parents.includes(b) ? [a, b] : [b, a];
+      liens.push([a, departs(ciel, couple).find((d) => d.includes(parent)), b, couple.sautees[couple.enfants.indexOf(enfant)]]);
+    } else if (ciel.personnes[a].conjoints.includes(b)) liens.push([a, [a, b], b, 0]);
   }
   return liens;
 }

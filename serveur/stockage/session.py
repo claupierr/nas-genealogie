@@ -11,21 +11,29 @@ from .choix import ecrire_reglage, lire_reglage
 _ANNEE = r"tout|\d{1,4}"  # « tout » : aucune limite de ce côté
 _TEXTES = {cle: re.compile(motif) for cle, motif in {
     "personne": r"\d{1,9}-[^\s@]{1,40}", "sens": "ascendants|descendants", "de": _ANNEE, "a": _ANNEE, "barre_de": _ANNEE, "barre_a": _ANNEE,
-    "branche": r"\d{1,4}", "sexe": "F|M", "perimetre": "directe|famille|tous", "mode": "points", "prenoms": "tous"}.items()}
+    "branche": r"\d{1,4}", "sexe": "F|M", "perimetre": "directe|famille|tous", "mode": "points", "prenoms": "tous",
+    "coloration": "branche|generation|domaine|duree|mariage|enfants"}.items()}
+# Réglages des dessins, avec leurs bornes : bulles et traits de la constellation (taille à l'échelle 1, épaisseur en pixels), sa rotation en degrés
+_NOMBRES = {"bulle_min": (2, 60), "bulle_max": (8, 240), "trait_min": (0.5, 10), "trait_max": (1, 25), "rotation": (-180, 180)}
+_CLES = {*_TEXTES, *_NOMBRES}
 _DEFAUT = {"de": "1850"}
 
 
 def _valide(cle: str, valeur) -> bool:
-    return valeur is None or isinstance(valeur, str) and bool(_TEXTES[cle].fullmatch(valeur))
+    if valeur is None:
+        return True
+    if cle in _NOMBRES:
+        return type(valeur) in (int, float) and _NOMBRES[cle][0] <= valeur <= _NOMBRES[cle][1]
+    return isinstance(valeur, str) and bool(_TEXTES[cle].fullmatch(valeur))
 
 
 def lire(connexion) -> dict:
-    return {**_DEFAUT, **{c: v for c, v in (lire_reglage(connexion, "session") or {}).items() if c in _TEXTES and _valide(c, v)}}
+    return {**_DEFAUT, **{c: v for c, v in (lire_reglage(connexion, "session") or {}).items() if c in _CLES and _valide(c, v)}}
 
 
 def modifier(connexion, changements: dict) -> dict:
     """Une valeur invalide est laissée de côté sans refuser les autres : elle vient d'une adresse écrite à la main."""
-    if inconnues := set(changements) - set(_TEXTES):
+    if inconnues := set(changements) - _CLES:
         raise ValueError(f"Session, clé inconnue : {', '.join(sorted(inconnues))}")
     with connexion:
         connexion.execute("BEGIN IMMEDIATE")  # lire puis écrire : deux appareils peuvent changer deux clés en même temps

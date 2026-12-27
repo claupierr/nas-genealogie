@@ -5,12 +5,14 @@ from typing import Literal
 from fastapi import HTTPException
 
 import configuration
+from calculs import profil
 from importation.moteur import Occupe
 from stockage import arbre, choix, consultation
 
 Perimetre = Literal["directe", "famille", "tous"]
 CHAMPS_PERSONNE = ("ref", "nom", "prenoms", "sexe", "branche", "naissance", "signe_naissance", "lieu_naissance", "deces", "signe_deces", "deces_connu", "vivant",
                    "fin")  # fin de vie, connue ou estimée (calculs/vies.py)
+CHAMPS_LIGNEE = (*CHAMPS_PERSONNE, *profil.CHAMPS)  # l'arbre et la constellation colorent selon ces derniers
 
 
 def base():
@@ -43,3 +45,9 @@ def racine(connexion, choix_) -> int:
 def ligne_personne(d: dict) -> list:
     """Liste compacte, dans l'ordre de CHAMPS_PERSONNE."""
     return [d[c] for c in CHAMPS_PERSONNE]
+
+
+def lignee(personnes: list[int], statistiques) -> dict:
+    """`champs` et `personnes` d'un dessin, dans l'ordre reçu."""
+    s = statistiques
+    return {"champs": CHAMPS_LIGNEE, "personnes": [ligne_personne(s.personnes[p]) + profil.decrire(s.mesures, s.graphe.unions, p) for p in personnes]}

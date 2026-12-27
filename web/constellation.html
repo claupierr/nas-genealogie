@@ -37,9 +37,16 @@
 
 <section id="filtres" class="boite" popover aria-label="Filtres">
   <h2>Filtres</h2>
-  <label>Branche <select id="filtre-branche" name="branche"><option value="">Toutes</option></select></label>
+  <label>Branche du fichier <select id="filtre-branche" name="branche"><option value="">Toutes</option></select></label>
   <p class="discret">Seules restent les personnes de cette branche et de la période, et la personne centrale. Un pointillé passe par-dessus les générations écartées.</p>
   <button type="button" class="contour" id="sans-filtre">Tout afficher</button>
+</section>
+
+<section id="affichage" class="boite de-cote" popover aria-label="Tailles">
+  <h2>Tailles</h2>
+  <div id="tailles"></div>
+  <p class="discret">Plus une personne compte d’ascendants (ou de descendants) dessinés, plus sa bulle et son trait sont grands.</p>
+  <button type="button" class="contour" id="tailles-initiales">Tailles d’origine</button>
 </section>
 
 <main id="sans-donnees" hidden>
@@ -61,6 +68,7 @@
       <div id="ciel">
         <canvas id="dessin" role="img" aria-label="Une bulle par personne, reliée à ses proches. La recherche et la fiche donnent accès aux mêmes personnes."></canvas>
         <p class="attente discret" role="status">Calcul du dessin…</p>
+        <button type="button" class="rond" id="boussole" title="Redresser le dessin" aria-label="Redresser le dessin" hidden><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l4 9H8z" fill="currentColor"/><path d="M8 12l4 9 4-9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
       </div>
       <p id="vide" class="discret" role="status" hidden></p>
       <button type="button" class="plein" id="autour" hidden><i data-picto="recadrer"></i><span></span></button>
@@ -71,6 +79,7 @@
       </div>
       <div id="frise" role="group" aria-label="Période vécue"></div>
       <button type="button" class="rond" id="filtrer" popovertarget="filtres" title="Filtrer" aria-label="Filtrer"><i data-picto="filtre"></i></button>
+      <button type="button" class="rond" popovertarget="affichage" title="Tailles des bulles et des traits" aria-label="Tailles des bulles et des traits"><i data-picto="reglages"></i></button>
       <button type="button" class="rond" id="tout-voir" title="Tout voir" aria-label="Tout voir"><i data-picto="recadrer"></i></button>
       <button type="button" class="rond" id="accueil" title="Revenir à la personne centrale" aria-label="Revenir à la personne centrale"><i data-picto="accueil"></i></button>
     </section>
@@ -82,7 +91,6 @@
     </div>
     <div id="contenu"></div>
     <div id="parente"></div>
-    <div id="legende"></div>
     <div class="actions">
       <button type="button" class="plein" id="voir-fiche"><i data-picto="fiche"></i>Voir la fiche</button>
       <a class="contour autre-ecran" data-page="./" href="./"><i data-picto="arbre"></i>Voir dans l’arbre</a>

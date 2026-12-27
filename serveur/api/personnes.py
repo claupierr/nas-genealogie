@@ -12,7 +12,7 @@ from importation.moteur import Occupe, moteur
 from rapprochement.identite import Identites
 from stockage import arbre, choix, consultation
 
-from .commun import CHAMPS_PERSONNE, base, choisis, erreur_requete, ligne_personne
+from .commun import base, choisis, erreur_requete, lignee
 from .memoire import memoire
 
 routeur = APIRouter()
@@ -49,9 +49,9 @@ def lire_arbre(ref: str, connexion: sqlite3.Connection = Depends(base), choix_: 
         centre = consultation.trouver(connexion, ref)
     except LookupError as erreur:
         raise erreur_requete(erreur) from None
-    sablier, cartes = rassembler(memoire.graphe(connexion), centre), memoire.personnes(connexion, _seuil(choix_))
+    sablier = rassembler(memoire.graphe(connexion), centre)
     rang = {p: k for k, p in enumerate(sablier.personnes)}
-    return {"champs": CHAMPS_PERSONNE, "personnes": [ligne_personne(cartes[p]) for p in sablier.personnes],
+    return {**lignee(sablier.personnes, memoire.lignees(connexion, choix_)),
             "parents": [(rang[p], rang.get(pere), rang.get(mere)) for p, (pere, mere) in sablier.parents.items()],
             "couples": [(rang[p], rang.get(conjoint), [rang[e] for e in enfants]) for p, unions in sablier.couples.items() for conjoint, enfants in unions],
             "fratrie": [rang[p] for p in sablier.fratrie]}

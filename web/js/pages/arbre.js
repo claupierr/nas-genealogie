@@ -6,6 +6,7 @@ import { activerOndulations } from '../noyau/mouvement.js';
 import { poserPictos } from '../noyau/pictos.js';
 import { TELEPHONE, changerAdresse, lireAdresse, reprendreSession, suivreRetour } from '../noyau/adresse.js';
 import { nomComplet, prenom } from '../noyau/format.js';
+import { colorer } from '../donnees/coloration.js';
 import { lireFiltres, retenue } from '../donnees/filtres.js';
 import { disposer } from '../donnees/disposition.js';
 import { chargerLiaison, chercherPlace, disposerLiaison } from '../donnees/liaison.js';
@@ -15,7 +16,8 @@ import { activerBalayage } from '../gestes/balayage.js';
 import { Vue } from '../gestes/vue.js';
 import { activerReplis, animer } from '../rendu/animation.js';
 import { DessinArbre, LISIBLE } from '../rendu/arbre.js';
-import { definirBranches, legende } from '../rendu/branches.js';
+import { definirBranches } from '../rendu/branches.js';
+import { ChoixCouleur, variable } from '../rendu/couleurs.js';
 import { chercherPersonne, montrerEtat, preparerFiltres, preparerRecherche } from '../rendu/entete.js';
 import { PastilleLien } from '../rendu/lien.js';
 import { Panneau } from '../rendu/panneau.js';
@@ -24,8 +26,8 @@ const ECHELLE_MIN = 0.45;  // à l'ouverture, jamais moins : en deçà, les cart
 const ECHELLE_LECTURE = 0.8;
 const MARGE = 8;
 const REGLAGES = ['conjoints', 'fratries'];
-let etat, fiche, panneau, disposition, demande = 0;
-let arbre;                // { cle, centre (référence, toujours montrée), placer(options) → disposition, liaison (lien entre deux personnes) | absent, avis }
+let etat, fiche, panneau, disposition, couleurs, demande = 0;
+let arbre;                // { cle, centre (référence, toujours montrée), placer(options) → disposition, lignee (à colorer), liaison (lien entre deux personnes) | absent, avis }
 let attente = null;       // mode lien ouvert, une place encore vide : [personne 1, personne 2], null à la place vide
 let place = null;         // place touchée (1 ou 2) : la prochaine personne choisie la prend, au lieu de remplacer la plus proche
 let change = null;        // dernier remplacement, à annoncer une fois l'arbre dessiné : { place, ancien, touchee, proche }
@@ -61,11 +63,17 @@ function selonFiltres() {
   return (p) => p.ref === arbre.centre || retenue(p, filtres);
 }
 
+function choisirCouleurs() {
+  const coloration = colorer(variable(), arbre.lignee);
+  couleurs.montrer(coloration.legende);
+  return coloration;
+}
+
 function redessiner(recadrer) {
   if (!arbre) return;  // rien n'est encore chargé
   disposition = arbre.placer(options());
   vue.zoom.min = Math.min(0.15, echellePour(disposition.cadre));
-  dessin.montrer(disposition, { garde: selonFiltres(), chemin: disposition.chemin ?? null }, recadrer || !dessin.verrait(disposition) ? vue.trajet(presDuCentre()) : () => {});
+  dessin.montrer(disposition, { coloration: choisirCouleurs(), garde: selonFiltres(), chemin: disposition.chemin ?? null }, recadrer || !dessin.verrait(disposition) ? vue.trajet(presDuCentre()) : () => {});
 }
 
 // --- Mode lien. Dans l'adresse : `personne`, celle dont on montre la fiche, et `lien`, l'autre ; `bout` = 1 si `personne` est la première ---
@@ -151,9 +159,9 @@ const pastille = new PastilleLien({ surBouton: basculerLien, surPlace: toucherPl
 
 async function chargerArbre(ref, { actif, un, deux }) {
   const liaison = actif && await chargerLiaison(un, deux);
-  if (liaison?.chemin.length) return { liaison, placer: (o) => disposerLiaison(liaison, o), avis: liaison.sang ? '' : 'Aucun ancêtre commun connu : lien par mariage.' };
+  if (liaison?.chemin.length) return { liaison, lignee: { bouts: [liaison.chemin[0], liaison.chemin.at(-1)] }, placer: (o) => disposerLiaison(liaison, o), avis: liaison.sang ? '' : 'Aucun ancêtre commun connu : lien par mariage.' };
   const centre = await charger(ref);
-  return { centre: centre.ref, placer: (o) => disposer(restreindre(centre, o.garde), o), avis: actif ? 'Aucun lien connu entre ces deux personnes.' : '' };
+  return { centre: centre.ref, lignee: { centre }, placer: (o) => disposer(restreindre(centre, o.garde), o), avis: actif ? 'Aucun lien connu entre ces deux personnes.' : '' };
 }
 
 async function suivreAdresse(relire = false) {
@@ -228,7 +236,10 @@ try {
   montrerEtat(etat);
   if (etat.base) {
     definirBranches(etat.branches);
-    $('#legende').replaceChildren(legende(etat.jonction));
+    couleurs = new ChoixCouleur($('#legende'), () => { if (arbre) dessin.colorer(choisirCouleurs()); });
+    const ranger = () => (TELEPHONE.matches ? $('#affichage') : $('#place-legende')).append($('#legende'));  // au téléphone, le panneau n'a pas la place
+    TELEPHONE.addEventListener('change', ranger);
+    ranger();
     for (const cle of REGLAGES) $(`#${cle}`).checked = etat.reglages[cle];
     panneau = new Panneau(etat, { surChoix: choisir, surCentrale: montrerLien, surLien: suivreAdresse });
     const montrerFiltres = preparerFiltres(etat, () => redessiner(false), { surApercu: () => { if (arbre) dessin.filtrer(selonFiltres()); } });

@@ -71,7 +71,8 @@ class Pages(unittest.TestCase):
 
     def setUp(self):
         """Session vide, et sans limite de période : les familles de l'essai vont de 1582 à nos jours."""
-        self.session(personne=None, sens=None, branche=None, sexe=None, perimetre=None, mode=None, prenoms=None, de="tout", a="tout", barre_de="tout", barre_a="tout")
+        self.session(personne=None, sens=None, branche=None, sexe=None, perimetre=None, mode=None, prenoms=None, coloration=None, rotation=None,
+                     bulle_min=None, bulle_max=None, trait_min=None, trait_max=None, de="tout", a="tout", barre_de="tout", barre_a="tout")
 
     def session(self, **changements) -> dict:
         """Écrit la session du serveur et la rend, comme le ferait un autre appareil."""
@@ -354,15 +355,17 @@ class Pages(unittest.TestCase):
     @staticmethod
     def bulle(n, ref):
         """Point de l'écran où se trouve une bulle des ascendants d'Émile, le même calcul que la page donnant sa place."""
-        return n.evaluer("""(async () => { const [{ Vue }, { charger }, { lireCiel }, { Attraction }] = await Promise.all(
-                ['gestes/vue', 'donnees/sablier', 'donnees/ciel', 'donnees/attraction'].map((m) => import(`/js/${m}.js`)));
+        return n.evaluer("""(async () => { const [{ Vue }, { charger }, { lireCiel }, { Attraction }, { dimensionner }, { versEcran }] = await Promise.all(
+                ['gestes/vue', 'donnees/sablier', 'donnees/ciel', 'donnees/attraction', 'donnees/tailles', 'noyau/repere'].map((m) => import(`/js/${m}.js`)));
             const cadre = document.querySelector('#ciel'), b = cadre.getBoundingClientRect(), poser = Vue.prototype.poser;
             Vue.prototype.poser = function (...place) { window.vueCiel = this; return poser.apply(this, place); };
             cadre.dispatchEvent(new WheelEvent('wheel', { deltaY: 0, cancelable: true }));  // sans effet : la vue se fait connaître
             const ciel = lireCiel(await charger('1-I3'), 'ascendants');
+            dimensionner(ciel, { bulle: [8, 80], trait: [1, 12] });
             new Attraction(ciel).avancer(Infinity);
             const p = ciel.personnes[ciel.rang.get('REF')];
-            return [Math.round(b.left + vueCiel.x + p.x * vueCiel.echelle), Math.round(b.top + vueCiel.y + p.y * vueCiel.echelle)]; })()""".replace("REF", ref))
+            const [x, y] = versEcran(vueCiel, p.x, p.y);
+            return [Math.round(b.left + x), Math.round(b.top + y)]; })()""".replace("REF", ref))
 
     def test_constellation_stable(self):
         """Deux ouvertures, même dessin ; l'autre sens le change, revenir le rend à l'identique."""
@@ -371,7 +374,8 @@ class Pages(unittest.TestCase):
         self.assertEqual(n.evaluer(COMPTE), "12 ascendants, 5 générations")
         self.assertEqual(self.image(self.ouvrir_ciel("?personne=1-I3")), depart)
         self.assertNotEqual(self.image(self.ouvrir_ciel("?personne=1-I3&a=1900")), depart)
-        self.session(a="tout")  # hors période : retirées
+        self.retenu("a", "1900")  # hors période : retirées ; l'onglet a fini d'envoyer sa session
+        self.session(a="tout")
         n = self.ouvrir_ciel("?personne=1-I3")
         n.cliquer("[data-sens=descendants]")
         n.attendre(f"{COMPTE} === '1 descendant, 1 génération' && location.search.includes('sens=descendants') && {CIEL_PRET}")
@@ -631,6 +635,76 @@ class Pages(unittest.TestCase):
         self.session(personne="9-I999")
         n = self.ouvrir("")  # personne disparue de la base : la personne centrale
         self.assertNotIn("personne", n.evaluer("location.search"))
+
+    # --- couleurs, tailles, rotation ---
+    def choisir_couleur(self, n, variable):
+        n.evaluer(f"(() => {{ const s = document.querySelector('.legende').previousElementSibling; s.value = '{variable}'; s.onchange(); }})()")
+
+    def retenu(self, cle, valeur):
+        for _ in range(50):
+            if self.session().get(cle) == valeur:
+                return
+            time.sleep(0.1)
+        self.fail(f"{cle} : {self.session().get(cle)!r} au lieu de {valeur!r}")
+
+    def test_couleurs(self):
+        """La couleur dit la variable choisie, la même dans l'arbre et la constellation, et se retrouve à l'ouverture suivante."""
+        n = self.ouvrir()
+        teintes = "Object.fromEntries([...document.querySelectorAll('.personne[data-ref]')].map((e) => [e.dataset.ref, e.style.getPropertyValue('--teinte')]))"
+        legende = "[...document.querySelectorAll('.legende li')].map((e) => e.textContent)"
+        self.assertEqual(n.evaluer(legende), ["Père du père", "Mère du père", "Père de la mère", "Mère de la mère", "Parents et proches"])
+        branches = n.evaluer(teintes)
+        self.assertNotEqual(branches["1-I6"], branches["1-I1"])
+        self.choisir_couleur(n, "duree")
+        self.assertEqual(n.evaluer("[document.querySelectorAll('.degrade i').length > 1, document.querySelectorAll('.puce.creuse').length]"), [True, 1])
+        durees = n.evaluer(teintes)
+        self.assertTrue(durees["1-I1"].startswith("rgb("), durees)
+        self.assertTrue(n.evaluer("document.querySelector(\".personne[data-ref='1-I14']\").matches('.sans-valeur')"))
+        self.retenu("coloration", "duree")
+        n.cliquer("#theme")  # le gradient suit le fond
+        n.attendre(f"document.documentElement.dataset.theme === 'sombre' && ({teintes})['1-I1'] !== ''")
+        n.cliquer("#theme")
+        n = self.ouvrir_ciel("?personne=1-I3")
+        self.assertEqual(n.evaluer("document.querySelector('.entete-ciel select').value"), "duree")
+        depart = self.image(n)
+        self.choisir_couleur(n, "generation")
+        self.assertNotEqual(self.image(n), depart)
+
+    def test_tailles(self):
+        """Les réglettes changent le dessin et sont retenues ; « Tailles d'origine » les remet."""
+        n = self.ouvrir_ciel("?personne=1-I3")
+        depart = self.image(n)
+        n.cliquer("[popovertarget=affichage]")
+        n.evaluer("(() => { const c = document.querySelectorAll('#tailles input')[1]; c.value = 200; c.oninput(); })()")
+        self.assertEqual(n.evaluer("document.querySelector('#tailles output').textContent"), "8 à 200")
+        self.retenu("bulle_max", 200)
+        n.evaluer("(() => { const c = document.querySelectorAll('#tailles input')[1]; c.value = 8; c.oninput(); document.querySelectorAll('#tailles input')[0].value = 40; document.querySelectorAll('#tailles input')[0].oninput(); })()")
+        self.assertEqual(n.evaluer("document.querySelector('#tailles output').textContent"), "40 à 40")  # l'une emmène l'autre
+        self.assertNotEqual(self.image(n), depart)
+        n.cliquer("#tailles-initiales")
+        self.retenu("bulle_max", None)
+        self.assertEqual(n.evaluer("document.querySelector('#tailles output').textContent"), "8 à 80")
+
+    def test_rotation(self):
+        """Deux doigts font tourner autour de leur milieu, clic droit à la souris ; la boussole redresse ; l'angle est retenu."""
+        n = self.ouvrir_ciel("?personne=1-I3", 390, 844)
+        self.bulle(n, "1-I3")
+        angle, cachee = "Math.round(vueCiel.angle * 180 / Math.PI)", "document.querySelector('#boussole').hidden"
+        n.pincer(200, 400, 120, 200, tour=5)  # sous le seuil : zoom seul
+        self.assertEqual(n.evaluer(f"[{angle}, {cachee}]"), [0, True])
+        n.pincer(200, 400, 160, 160, tour=80)
+        tourne = n.evaluer(angle)
+        self.assertTrue(60 <= tourne <= 80, tourne)
+        self.assertFalse(n.evaluer(cachee))
+        self.retenu("rotation", tourne)
+        n.toucher(*self.bulle(n, "1-I1"))  # la bulle est bien là où elle se dessine
+        n.attendre("location.search.includes('personne=1-I1')")
+        n = self.ouvrir_ciel("?personne=1-I3")
+        self.bulle(n, "1-I3")
+        self.assertEqual(n.evaluer(angle), tourne)
+        n.cliquer("#boussole")
+        n.attendre(f"{cachee} && {angle} === 0")
+        self.retenu("rotation", None)
 
     def test_carte_lieu(self):
         n = self.ouvrir_carte("?perimetre=tous&parcours=non&lieu=arras|62000|pas de calais|france")

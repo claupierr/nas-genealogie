@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends
 from calculs import liaison, parente
 from stockage import choix, consultation
 
-from .commun import CHAMPS_PERSONNE, base, choisis, erreur_requete, ligne_personne
+from .commun import base, choisis, erreur_requete, lignee
 from .memoire import memoire
 
 routeur = APIRouter()
@@ -43,7 +43,7 @@ def lire_liaison(de: str, a: str, connexion: sqlite3.Connection = Depends(base),
         depart, arrivee = consultation.trouver(connexion, de), consultation.trouver(connexion, a)
     except LookupError as erreur:
         raise erreur_requete(erreur) from None
-    trouve, cartes = liaison.relier(memoire.graphe(connexion), depart, arrivee), memoire.personnes(connexion, choix.lire_reglage(choix_, "seuil_vivant"))
+    trouve = liaison.relier(memoire.graphe(connexion), depart, arrivee)
     rang = {p: k for k, p in enumerate(trouve.personnes)}
-    return {"champs": CHAMPS_PERSONNE, "personnes": [ligne_personne(cartes[p]) for p in trouve.personnes], "chemin": [rang[p] for p in trouve.chemin],
+    return {**lignee(trouve.personnes, memoire.lignees(connexion, choix_)), "chemin": [rang[p] for p in trouve.chemin],
             "pas": trouve.pas, "parents": [(rang[p], rang.get(pere), rang.get(mere)) for p, (pere, mere) in trouve.parents.items()], "sang": trouve.sang}

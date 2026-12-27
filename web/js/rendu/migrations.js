@@ -132,9 +132,9 @@ export class DessinMigrations extends Toile {
   #noms(cercles) {
     const etiquettes = cercles.sort((a, b) => a.rang - b.rang).slice(0, 150).map(({ x, y, r, texte }) => {
       const l = this.mesurer(texte), cote = r + l / 2 + 5;
-      return { places: [[x + cote, y], [x - cote, y], [x, y + r + 9], [x, y - r - 9],
-        [x + cote, y + r + 4], [x + cote, y - r - 4], [x - cote, y + r + 4], [x - cote, y - r - 4]], l, texte };
+      return { versions: [{ places: [[x + cote, y], [x - cote, y], [x, y + r + 9], [x, y - r - 9],
+        [x + cote, y + r + 4], [x + cote, y - r - 4], [x - cote, y + r + 4], [x - cote, y - r - 4]], l, h: 14, texte }] };
     });
-    for (const { texte, x, y } of sansCollision(etiquettes, cercles, 14)) this.ecrire(texte, x, y, this.couleurs.texte, this.couleurs.fond);
+    for (const { texte, x, y } of sansCollision(etiquettes, cercles)) this.ecrire(texte, x, y, this.couleurs.texte, this.couleurs.fond);
   }
 }

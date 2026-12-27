@@ -37,7 +37,7 @@ export class Panneau {
     $('#contenu').scrollTop = 0;
     $('#voir-fiche').hidden = ouverte;
     $('#fermer-fiche').hidden = !ouverte;
-    $('#legende').hidden = ouverte;
+    if ($('#place-legende')) $('#place-legende').hidden = ouverte;
     $('#centrale').hidden = !ouverte || fiche.ref === this.etat.centrale;
     this.#montrerLien();
   }

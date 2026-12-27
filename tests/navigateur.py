@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import os
 import shutil
 import socket
@@ -223,12 +224,16 @@ class Onglet:
         self._appeler("input.performActions", {"context": self.contexte, "actions": [
             {"type": "wheel", "id": "molette", "actions": [{"type": "scroll", "x": int(x), "y": int(y), "deltaX": 0, "deltaY": int(delta_y)}]}]})
 
-    def pincer(self, x: int, y: int, ecart_debut: int, ecart_fin: int, duree_ms: int = 300, pas: int = 10):
-        """Pincement horizontal à deux doigts centré en (x, y) : l'écart passe de `ecart_debut` à `ecart_fin` pixels (plus grand : zoom avant)."""
+    def pincer(self, x: int, y: int, ecart_debut: int, ecart_fin: int, duree_ms: int = 300, pas: int = 10, tour: int = 0):
+        """Pincement à deux doigts centré en (x, y) : l'écart passe de `ecart_debut` à `ecart_fin` pixels (plus grand : zoom avant), et la ligne des
+        doigts, horizontale au départ, tourne de `tour` degrés."""
+        def place(sens, part):
+            demi, angle = sens * (ecart_debut + (ecart_fin - ecart_debut) * part) / 2, math.radians(tour * part)
+            return {"type": "pointerMove", "x": round(x + demi * math.cos(angle)), "y": round(y + demi * math.sin(angle))}
+
         def doigt(sens):
-            mouvements = [{"type": "pointerMove", "x": int(x + sens * (ecart_debut + (ecart_fin - ecart_debut) * k / pas) / 2), "y": int(y),
-                           "duration": duree_ms // pas} for k in range(1, pas + 1)]
-            return [{"type": "pointerMove", "x": int(x + sens * ecart_debut / 2), "y": int(y)}, {"type": "pointerDown", "button": 0},
+            mouvements = [{**place(sens, k / pas), "duration": duree_ms // pas} for k in range(1, pas + 1)]
+            return [place(sens, 0), {"type": "pointerDown", "button": 0},
                     *mouvements, {"type": "pointerUp", "button": 0}]
         self._appeler("input.performActions", {"context": self.contexte, "actions": [
             {"type": "pointer", "id": f"doigt{k}", "parameters": {"pointerType": "touch"}, "actions": doigt(sens)} for k, sens in ((1, -1), (2, 1))]})

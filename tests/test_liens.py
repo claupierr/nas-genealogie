@@ -44,6 +44,13 @@ class Liens(unittest.TestCase):
         r = self.lire("/api/liaison?de=1-I5&a=1-I3")
         self.assertEqual((r["pas"], r["sang"]), ([0, 1], False))
 
+    def test_profil(self):
+        """De quoi colorer chaque personne : métier et domaine, âges, enfants ; None pour l'inconnu."""
+        r = self.lire("/api/arbre/1-I1")
+        lues = {p["ref"]: [p[c] for c in ("metier", "domaine", "duree", "mariage", "enfants")] for p in (dict(zip(r["champs"], ligne)) for ligne in r["personnes"])}
+        self.assertEqual(lues["1-I1"], ["Instituteur", "Église, école et santé", 75, 28, 1])
+        self.assertEqual(lues["1-I10"], [None, None, None, None, 1])
+
     def test_parente(self):
         lien = self.lire("/api/parente?de=1-I1&a=1-I4")
         self.assertEqual([e["lien"] for e in lien["etapes"]], ["grand-père"])

@@ -4,6 +4,7 @@ import { Attraction } from '../../web/js/donnees/attraction.js';
 import { bulleSous, famille, fil, lienSuivi, lireCiel } from '../../web/js/donnees/ciel.js';
 import { sansCollision } from '../../web/js/donnees/etiquettes.js';
 import { lireFiltres, retenue } from '../../web/js/donnees/filtres.js';
+import { dimensionner } from '../../web/js/donnees/tailles.js';
 import { de, phraseDuLien } from '../../web/js/donnees/parente.js';
 
 const personne = (ref, plus = {}) => ({ ref, branche: 1, ...plus });
@@ -17,8 +18,8 @@ Deno.test('ascendants : une bulle par personne, même ancêtre par deux chemins 
   assert.equal(ciel.generations, 2);
   assert.deepEqual(ciel.couples, [{ parents: [1, 2], enfants: [0], sautees: [0] }, { parents: [3], enfants: [1], sautees: [0] }, { parents: [3, 4], enfants: [2], sautees: [0] }]);
   assert.deepEqual(fil(ciel, k('h')).map((j) => ciel.personnes[j].ref), ['h', 'm', 'moi']);
-  assert.deepEqual(lienSuivi(ciel, fil(ciel, k('h'))), [[k('h'), [3, 4], k('m'), 0], [k('m'), [1, 2], k('moi'), 0]]);  // par le milieu de chaque couple
-  assert.deepEqual(lienSuivi(ciel, [1, 2, 4, 1]), [[1, [1, 2], 2, 0], [2, [3, 4], 4, 0]]);  // conjoints : direct ; sans lien : ignorés
+  assert.deepEqual(lienSuivi(ciel, fil(ciel, k('h'))), [[k('h'), [4], k('m'), 0], [k('m'), [2], k('moi'), 0]]);  // en remontant, chaque parent a son trait
+  assert.deepEqual(lienSuivi(ciel, [1, 2, 4, 1]), [[1, [1, 2], 2, 0], [2, [4], 4, 0]]);  // conjoints : direct ; sans lien : ignorés
   assert.deepEqual([...famille(ciel, k('m'))].sort(), [0, 1, 2, 3, 4]);
   assert.deepEqual(lireCiel(moi, 'descendants').personnes.length, 1);
 });
@@ -30,13 +31,19 @@ Deno.test('descendants : conjoints compris, enfants de chaque union, cousins mar
   const ciel = lireCiel(personne('c', { couples: [{ conjoint: x, enfants: [a] }, { conjoint: null, enfants: [b] }] }), 'descendants');
   assert.deepEqual(ciel.personnes.map((p) => [p.ref, p.generation, p.conjoint]), [['c', 0, false], ['x', 0, true], ['a', 1, false], ['b', 1, false], ['petit', 2, false]]);
   assert.deepEqual(ciel.couples.map((c) => [c.parents, c.enfants]), [[[0, 1], [2]], [[0], [3]], [[2, 3], [4]]]);
+  assert.deepEqual(lienSuivi(ciel, [4, 2]), [[4, [2, 3], 2, 0]]);  // en descendant, par le milieu du couple
 });
 
 // Huit générations complètes : 511 personnes.
 const lignee = (ref, n) => personne(ref, n ? { parents: [lignee(`${ref}0`, n - 1), lignee(`${ref}1`, n - 1)] } : {});
 
 Deno.test('forces : aucune bulle superposée, centre immobile, même dessin quel que soit le découpage du calcul', () => {
-  const former = (ms) => { const ciel = lireCiel(lignee('r', 8), 'ascendants'), forces = new Attraction(ciel); while (forces.avancer(ms)); return ciel; };
+  const former = (ms) => { const ciel = lireCiel(lignee('r', 8), 'ascendants');
+    dimensionner(ciel, { bulle: [8, 80], trait: [1, 12] });
+    const forces = new Attraction(ciel);
+    while (forces.avancer(ms));
+    return ciel;
+  };
   const ciel = former(Infinity), { personnes: ps } = ciel, places = (c) => c.personnes.map((p) => [p.x, p.y]);
   assert.equal(ps.length, 511);
   assert.deepEqual([ps[0].x, ps[0].y], [0, 0]);
@@ -47,10 +54,12 @@ Deno.test('forces : aucune bulle superposée, centre immobile, même dessin quel
 });
 
 Deno.test('prénoms : aucun chevauchement, une autre place est essayée', () => {
-  const e = (x, y, rang) => ({ places: [[x, y], [x, y - 40]], l: 40, rang });
-  const gardees = sansCollision([e(0, 0, 0), e(10, 5, 1), e(12, 3, 2)], [], 14);
+  const e = (x, y, rang) => ({ versions: [{ places: [[x, y], [x, y - 40]], l: 40, h: 14, rang }] });
+  const gardees = sansCollision([e(0, 0, 0), e(10, 5, 1), e(12, 3, 2)], []);
   assert.deepEqual(gardees.map((g) => [g.rang, g.y]), [[0, 0], [1, -35]]);
-  assert.deepEqual(sansCollision([e(0, 0, 0)], [{ x: 0, y: 0, r: 5 }], 14).map((g) => g.y), [-40]);
+  assert.deepEqual(sansCollision([e(0, 0, 0)], [{ x: 0, y: 0, r: 5 }]).map((g) => g.y), [-40]);
+  const longue = { versions: [{ places: [[0, 0]], l: 40, h: 60, textes: 4 }, { places: [[0, 0]], l: 40, h: 14, textes: 2 }] }, bulle = { x: 0, y: 20, r: 5 };
+  assert.deepEqual([sansCollision([longue], []), sansCollision([longue], [bulle])].map(([g]) => g.textes), [4, 2]);  // la version courte à défaut de place
 });
 
 Deno.test('filtres : branche et période de vie', () => {

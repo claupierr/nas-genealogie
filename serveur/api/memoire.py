@@ -104,6 +104,15 @@ class Memoire:
                 self._choix_mesures = decisions, corrections
             return self._statistiques
 
+    def lignees(self, connexion, choix_) -> statistiques.Statistiques:
+        """Mesures qui colorent l'arbre et la constellation : celles déjà faites, même d'avant un regroupement d'écritures ; l'arbre n'attend pas leur calcul."""
+        with self._verrou:
+            self._verifier(connexion)
+            self._situer(connexion, choix.lire_reglage(choix_, "seuil_vivant"))
+            if self._choix_mesures:
+                return self._statistiques
+        return self.statistiques(connexion, choix_)
+
     def preparer(self) -> None:
         """Faits de la carte et statistiques, calculés d'avance : la première ouverture n'attend pas."""
         if not configuration.BASE.exists():

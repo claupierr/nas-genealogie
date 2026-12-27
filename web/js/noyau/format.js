@@ -43,6 +43,12 @@ export function deces(p) {
   return `${accord(p, 'mort')} ${QUAND[p.signe_deces]} ${p.deces}`;
 }
 
+// Sous un nom, en peu de mots : « 1888 – 1961 », « née en 1948 », ou rien.
+export function dates(p) {
+  if (p.naissance === null) return p.deces === null ? '' : deces(p);
+  return p.deces === null ? naissance({ ...p, lieu_naissance: '' }) : annees(p);
+}
+
 export const vie = (p) => [naissance(p), deces(p)].filter(Boolean).join(', ');
 
 export const nombre = (n) => n.toLocaleString('fr-FR');

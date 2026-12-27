@@ -6,29 +6,38 @@ import { activerOndulations, calme } from '../noyau/mouvement.js';
 import { poserPictos } from '../noyau/pictos.js';
 import { changerAdresse, lireAdresse, reprendreSession, suivreRetour } from '../noyau/adresse.js';
 import { nomComplet, pluriel, prenom, vie } from '../noyau/format.js';
+import { retenir, session } from '../noyau/session.js';
 import { Attraction } from '../donnees/attraction.js';
 import { SENS, bulleSous, famille, fil, lireCiel } from '../donnees/ciel.js';
+import { colorer } from '../donnees/coloration.js';
 import { lireFiltres, retenue } from '../donnees/filtres.js';
 import { restreindre } from '../donnees/restriction.js';
 import { charger } from '../donnees/sablier.js';
+import { dimensionner } from '../donnees/tailles.js';
 import { activerBalayage } from '../gestes/balayage.js';
+import { tourner, versSurface, vueSur } from '../noyau/repere.js';
 import { Vue } from '../gestes/vue.js';
 import { activerReplis, animer } from '../rendu/animation.js';
-import { definirBranches, legende } from '../rendu/branches.js';
+import { definirBranches } from '../rendu/branches.js';
 import { DessinCiel } from '../rendu/ciel.js';
+import { ChoixCouleur, variable } from '../rendu/couleurs.js';
 import { montrerEtat, preparerFiltres, preparerRecherche } from '../rendu/entete.js';
 import { Panneau } from '../rendu/panneau.js';
+import { etendue, poserReglettes } from '../rendu/reglettes.js';
 
 const DOIGT = 14;           // pixels autour d'une bulle qui répondent encore à l'appui
 const ECHELLE_MIN = 0.7;    // à l'ouverture : tout le dessin s'il se lit à cette échelle, sinon les générations proches
 const AVANCE = 250;         // ms de calcul avant de montrer le dessin ; la suite se fait sous les yeux
 const PART = 12;            // ms de calcul par image
+const DEGRE = Math.PI / 180, DROIT = 1;  // à un degré près, le dessin est droit
+const TAILLES = { bulle: { nom: 'Bulles', cles: ['bulle_min', 'bulle_max'], bornes: [[2, 60], [8, 240]], pas: 1, defaut: [8, 80] },
+  trait: { nom: 'Traits', cles: ['trait_min', 'trait_max'], bornes: [[0.5, 10], [1, 25]], pas: 0.5, defaut: [1, 12] } };  // comme stockage/session.py
 const cadre = $('#ciel');
-let etat, centre, ciel, forces, fiche, panneau, demande = 0;  // centre : personne au milieu, avec toute sa lignée ; ciel : ce qu'en gardent les filtres
+let etat, centre, ciel, forces, fiche, panneau, couleurs, coloration, demande = 0;  // centre : personne au milieu, avec toute sa lignée ; ciel : ce qu'en gardent les filtres
 let survolee = null, appuyee = false, lien = null;  // lien : celui demandé dans la fiche, les personnes dans l'ordre
 let pose = null;            // vue posée par la page : tant qu'elle n'a pas bougé, elle suit le dessin qui se forme
 
-const vue = new Vue(cadre, () => dessin.demander(), { min: 0.02, max: 4 }, { selecteur: '#dessin', visible: (v) => dessin.visible(v) });
+const vue = new Vue(cadre, () => { dessin.demander(); orienter(); }, { min: 0.02, max: 4 }, { selecteur: '#dessin', visible: (v) => dessin.visible(v) }, true);
 const dessin = new DessinCiel($('#dessin'), vue);
 
 const lireSens = () => (SENS.includes(lireAdresse().get('sens')) ? lireAdresse().get('sens') : SENS[0]);
@@ -46,16 +55,30 @@ function montrer() {
   const k = choisie(), chemin = lien && lien.map((p) => ciel.rang.get(p.ref)).filter((j) => j !== undefined), suite = chemin ?? (appuyee && k ? fil(ciel, k) : []);
   const pres = survolee ?? (chemin || !suite.length ? null : k);  // celle dont on montre les proches ; le lien suivi reste visible pendant le survol
   const accent = pres === null ? chemin && new Set(chemin) : new Set([...famille(ciel, pres), ...suite]);
-  dessin.montrer({ ciel, choisie: k, accent, suite, garde: garder() });
+  dessin.montrer({ ciel, coloration, choisie: k, accent, suite, garde: garder() });
   const p = survolee !== null ? ciel.personnes[survolee] : fiche;
   $('#qui b').textContent = nomComplet(p);
   $('#qui span').textContent = vie(p);
 }
 
+// Le dessin de ce qui est à montrer, à ses tailles.
+function composer(sens) {
+  const compose = lireCiel(restreindre(centre, garder()), sens);
+  dimensionner(compose, tailles());
+  return compose;
+}
+
+const tailles = () => Object.fromEntries(Object.entries(TAILLES).map(([cle, r]) => [cle, etendue(r)]));
+
+function choisirCouleurs(sens) {
+  coloration = colorer(variable(), { centre }, sens);
+  couleurs.montrer(coloration.legende);
+}
+
 // Refait le dessin si les filtres, ou le lien demandé, y changent quelqu'un. Un geste sur la frise ne fait que cacher : le dessin se refait au relâchement.
 function filtrer() {
   if (!ciel) return;  // la frise est là avant le dessin
-  const nouveau = lireCiel(restreindre(centre, garder()), ciel.sens);
+  const nouveau = composer(ciel.sens);
   if (nouveau.personnes.length !== ciel.personnes.length || nouveau.personnes.some((p) => !ciel.rang.has(p.ref))) {
     ciel = nouveau;
     survolee = null;
@@ -79,29 +102,37 @@ function montrerCommandes() {
 // --- Cadrage ---
 
 function cadrage(minimum) {
-  const { clientWidth: l, clientHeight: h } = cadre, marge = 30, ps = ciel.personnes, bornes = (lu) => [Math.min(...ps.map((p) => lu(p) - p.r)) - marge, Math.max(...ps.map((p) => lu(p) + p.r)) + marge];
-  const [x1, x2] = bornes((p) => p.x), [y1, y2] = bornes((p) => p.y), entier = Math.min(1.5, l / (x2 - x1), h / (y2 - y1));
-  if (entier < minimum) return { x: l / 2, y: h / 2, echelle: minimum };  // le centre du dessin est en (0, 0)
-  return { x: l / 2 - (x1 + x2) / 2 * entier, y: h / 2 - (y1 + y2) / 2 * entier, echelle: entier };
+  const { clientWidth: l, clientHeight: h } = cadre, marge = 30, { angle } = vue, places = ciel.personnes.map((p) => [...tourner(p.x, p.y, angle), p.r]);
+  const [[x1, x2], [y1, y2]] = [0, 1].map((i) => [Math.min(...places.map((p) => p[i] - p[2])) - marge, Math.max(...places.map((p) => p[i] + p[2])) + marge]), entier = Math.min(1.5, l / (x2 - x1), h / (y2 - y1));
+  if (entier < minimum) return { x: l / 2, y: h / 2, echelle: minimum, angle };  // le centre du dessin est en (0, 0)
+  return { x: l / 2 - (x1 + x2) / 2 * entier, y: h / 2 - (y1 + y2) / 2 * entier, echelle: entier, angle };
 }
 
 function poser({ x, y, echelle }) {
   vue.poser(x, y, echelle);
-  pose = [x, y, echelle];
+  pose = [x, y, echelle, vue.angle];
 }
 
-const intacte = () => !!pose && vue.x === pose[0] && vue.y === pose[1] && vue.echelle === pose[2];
+const intacte = () => !!pose && [vue.x, vue.y, vue.echelle, vue.angle].every((v, i) => v === pose[i]);
+
+// Boussole : là seulement quand le dessin est tourné ; sa pointe montre ce qui était en haut.
+function orienter() {
+  const degres = Math.round(vue.angle / DEGRE);
+  $('#boussole').hidden = Math.abs(degres) < DROIT;
+  $('#boussole svg').style.transform = `rotate(${degres}deg)`;
+  retenir({ rotation: degres || null });
+}
 
 function viser(p) {
   const echelle = Math.max(vue.echelle, ECHELLE_MIN);
-  animer(vue.trajet({ x: cadre.clientWidth / 2 - p.x * echelle, y: cadre.clientHeight / 2 - p.y * echelle, echelle }));
+  animer(vue.trajet(vueSur([p.x, p.y], [cadre.clientWidth / 2, cadre.clientHeight / 2], echelle, vue.angle)));
 }
 
 // Le dessin prend sa forme : une part du calcul à chaque image, sans bloquer les gestes. D'un coup si l'appareil demande de réduire les mouvements.
-function former() {
+function former(recadrer = true) {
   const miennes = forces = new Attraction(ciel);
   forces.avancer(calme.matches ? Infinity : AVANCE);
-  poser(cadrage(ECHELLE_MIN));
+  if (recadrer || intacte()) poser(cadrage(ECHELLE_MIN));
   const suite = () => {
     if (miennes !== forces) return;  // un autre dessin l'a remplacé
     const encore = forces.avancer(PART);
@@ -134,7 +165,8 @@ async function suivreAdresse(relire = false) {
     if (!connu) {
       centre = lignee;
       lien = null;
-      ciel = lireCiel(restreindre(centre, garder()), sens);
+      ciel = composer(sens);
+      choisirCouleurs(sens);
       survolee = null;
       appuyee = fiche.ref !== ciel.racine;
       former();
@@ -158,7 +190,7 @@ function montrerChemin(personnes) {
 
 function sous(e) {
   const b = cadre.getBoundingClientRect();
-  return bulleSous(ciel, (e.clientX - b.left - vue.x) / vue.echelle, (e.clientY - b.top - vue.y) / vue.echelle, DOIGT / vue.echelle);
+  return bulleSous(ciel, ...versSurface(vue, e.clientX - b.left, e.clientY - b.top), DOIGT / vue.echelle);
 }
 
 cadre.addEventListener('pointermove', (e) => {
@@ -191,9 +223,26 @@ function lacher() {
 // Le sélecteur s'applique à la personne choisie : elle devient le centre.
 for (const b of $$('[data-sens]')) b.onclick = () => { changerAdresse({ sens: b.dataset.sens === SENS[0] ? null : b.dataset.sens, autour: null }); suivreAdresse(); };
 $('#autour').onclick = () => { changerAdresse({ autour: null }); suivreAdresse(); };
+$('#boussole').onclick = (e) => { e.stopPropagation(); animer(vue.trajet(vue.droite())); };
 $('#tout-voir').onclick = () => animer(vue.trajet(cadrage(0)));
 $('#accueil').onclick = () => { changerAdresse({ personne: etat.centrale, autour: null }); suivreAdresse(); };
 $('#qui').onclick = () => { changerAdresse({ fiche: lireAdresse().has('fiche') ? null : 1 }); suivreAdresse(); };
+
+// Tailles : appliquées sous le doigt ; le dessin se détend ensuite, pour que les bulles ne se touchent pas.
+let detente;
+function redimensionner() {
+  if (!ciel) return;
+  dimensionner(ciel, tailles());
+  dessin.demander();
+  clearTimeout(detente);
+  detente = setTimeout(former, 300, false);
+}
+const montrerTailles = () => poserReglettes($('#tailles'), Object.values(TAILLES), redimensionner);
+$('#tailles-initiales').onclick = () => {
+  retenir(Object.fromEntries(Object.values(TAILLES).flatMap((r) => r.cles.map((cle) => [cle, null]))));
+  montrerTailles();
+  redimensionner();
+};
 
 // --- Démarrage ---
 
@@ -208,7 +257,9 @@ try {
   montrerEtat(etat);
   if (etat.base) {
     definirBranches(etat.branches);
-    $('.entete-ciel > .place-legende').replaceChildren(legende(etat.jonction, true));
+    couleurs = new ChoixCouleur($('.entete-ciel > .place-legende'), () => { if (ciel) { choisirCouleurs(ciel.sens); montrer(); } });
+    montrerTailles();
+    vue.angle = (session.rotation ?? 0) * DEGRE;
     panneau = new Panneau(etat, { surChoix: choisir, surChemin: montrerChemin, surCentrale: () => suivreAdresse() });
     const montrerFiltres = preparerFiltres(etat, filtrer, { surApercu: () => { if (ciel) montrer(); } });
     suivreRetour(() => { montrerFiltres(); filtrer(); suivreAdresse(); });
