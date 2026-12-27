@@ -24,16 +24,22 @@ jobs:
         working-directory: tests
         env:
           GENEALOGIE_TESTS_RAPIDES: "1"
-        run: python -m unittest
+        shell: bash
+        run: python -m unittest 2>&1 | tee ../journal.txt
       - name: Fabrication
         run: python windows/fabriquer.py sortie
       - name: Essai du ZIP
-        run: python tests/essai_zip.py sortie/Genealogie-Windows.zip
+        shell: bash
+        run: python -u tests/essai_zip.py sortie/Genealogie-Windows.zip 2>&1 | tee journal.txt
       - uses: actions/upload-artifact@v7
         with:
           path: sortie/Genealogie-Windows.zip
           archive: false
           if-no-files-found: error
+      - name: Fin du journal, lisible sans compte GitHub
+        if: failure()
+        shell: bash
+        run: test ! -f journal.txt || echo "::error::$(tail -n 80 journal.txt | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
 
   publier:
     if: startsWith(github.ref, 'refs/tags/v')

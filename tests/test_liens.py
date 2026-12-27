@@ -1,5 +1,6 @@
 """Routes de la parenté et du lien entre deux personnes, et mémoire du serveur, sur les familles fictives."""
 
+import shutil
 import time
 import unittest
 from contextlib import closing
@@ -57,7 +58,9 @@ class Liens(unittest.TestCase):
 
     def test_memoire_suit_la_base(self):
         """Nouvelle base : nouveaux liens ; une connexion restée sur l'ancienne ne laisse pas les siens aux suivantes."""
-        with closing(arbre.ouvrir(configuration.BASE)) as ancienne:
+        copie = DONNEES / "ancienne.sqlite"  # la base elle-même, gardée ouverte, ne pourrait pas être remplacée sous Windows
+        shutil.copyfile(configuration.BASE, copie)
+        with closing(arbre.ouvrir(copie)) as ancienne:
             avant = memoire.graphe(ancienne)
             fictif.ecrire(SOURCE, morel=fictif.gedcom(fictif.MOREL + [("zoe", "Zoé", "PERRIN", "F", "2 FEB 2004", fictif.LYON, "", "")],
                                                       [*fictif.UNIONS_MOREL[:2], ("paul", "sophie", ["zoe"], "4 AUG 2001"), *fictif.UNIONS_MOREL[3:]]))

@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 DELAI = 60 if os.name == "nt" else 0  # secondes ; ailleurs, un refus est un vrai problème de droits : inutile d'attendre
-PAUSE = 0.1
+PAUSE = 0.02  # courte : saisir l'instant où aucune page ne lit
 
 
 def _insister(action) -> None:

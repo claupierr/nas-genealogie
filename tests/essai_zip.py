@@ -101,6 +101,7 @@ def essayer(dossier: Path) -> None:
                     demander("/api/donnees")
                 except (OSError, ValueError) as erreur:
                     refus.append(repr(erreur))
+                time.sleep(0.05)
 
         lecteurs = [threading.Thread(target=lire, daemon=True) for _ in range(4)]
         for lecteur in lecteurs:
