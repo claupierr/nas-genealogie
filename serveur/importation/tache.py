@@ -56,9 +56,7 @@ def construire(plan: dict) -> dict:
 def rederiver(plan: dict) -> dict:
     """Mêmes fichiers, nouveaux choix : copie de la base en service, dont seule la partie dérivée est refaite."""
     shutil.copyfile(plan["actuelle"], plan["nouvelle"])
-    connexion = arbre.ouvrir(Path(plan["nouvelle"]), ecriture=True)
-    connexion.row_factory = None
-    connexion.executescript("PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF; PRAGMA cache_size = -64000;")
+    connexion = arbre.construire(Path(plan["nouvelle"]))
     derivation.deriver(connexion, choix.ouvrir(Path(plan["choix"])), _avancer)
     connexion.close()
     return {}

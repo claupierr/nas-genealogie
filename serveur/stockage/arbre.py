@@ -54,11 +54,18 @@ CREATE INDEX filiations_enfant ON filiations (enfant);
 """
 
 
-def creer(chemin: Path) -> sqlite3.Connection:
-    """Base vide en construction : sans journal ni synchronisation, elle ne sert qu'une fois terminée et contrôlée."""
-    chemin.unlink(missing_ok=True)
+def construire(chemin: Path) -> sqlite3.Connection:
+    """Base en construction : sans journal ni synchronisation, elle ne sert qu'une fois terminée et contrôlée."""
     connexion = sqlite3.connect(chemin)
-    connexion.executescript("PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF; PRAGMA cache_size = -64000;" + SCHEMA_FICHIERS)
+    connexion.executescript("PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF; PRAGMA cache_size = -64000;")
+    return connexion
+
+
+def creer(chemin: Path) -> sqlite3.Connection:
+    """Base vide, à construire."""
+    chemin.unlink(missing_ok=True)
+    connexion = construire(chemin)
+    connexion.executescript(SCHEMA_FICHIERS)
     ecrire_meta(connexion, "version", VERSION)
     return connexion
 

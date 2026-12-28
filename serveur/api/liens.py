@@ -1,30 +1,25 @@
 """Routes qui suivent les liens de famille de proche en proche : parenté, dessin du lien entre deux personnes."""
 
-import sqlite3
-
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 
 from calculs import liaison, parente
 from stockage import choix, consultation
 
-from .commun import base, choisis, erreur_requete, lignee
+from .commun import Base, Choix, lignee, trouver
 from .memoire import memoire
 
 routeur = APIRouter()
 
 
 @routeur.get("/api/parente")
-def lire_parente(de: str, a: str, connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.Connection = Depends(choisis)):
+def lire_parente(de: str, a: str, connexion: Base, choix_: Choix):
     """Ce que `de` est pour `a` : étapes nommées, chemin complet, et lien de sang quand le chemin le plus court passe par une union."""
-    try:
-        depart, arrivee = consultation.trouver(connexion, de), consultation.trouver(connexion, a)
-    except LookupError as erreur:
-        raise erreur_requete(erreur) from None
+    depart, arrivee = trouver(connexion, de), trouver(connexion, a)
     graphe = memoire.graphe(connexion)
     suite = parente.chemin(graphe, depart, arrivee)
     if not suite or len(suite) == 1:
         return {"etapes": [], "chemin": [], "sang": None}
-    cartes = consultation.cartes(connexion, suite, choix.lire_reglage(choix_, "seuil_vivant"))
+    cartes = consultation.cartes(connexion, suite, choix.seuil_vivant(choix_))
 
     def sexe(p: int) -> str:
         return cartes[p]["sexe"]
@@ -36,13 +31,10 @@ def lire_parente(de: str, a: str, connexion: sqlite3.Connection = Depends(base),
 
 
 @routeur.get("/api/liaison")
-def lire_liaison(de: str, a: str, connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.Connection = Depends(choisis)):
+def lire_liaison(de: str, a: str, connexion: Base, choix_: Choix):
     """De quoi dessiner le lien. Une personne est désignée par son rang dans `personnes`. `chemin` : de `de` à `a`, vide si rien ne les relie ;
     `pas` : 1 vers un parent, -1 vers un enfant, 0 vers un conjoint ; `parents` : [enfant, père, mère] ; `sang` : ils ont un ancêtre commun."""
-    try:
-        depart, arrivee = consultation.trouver(connexion, de), consultation.trouver(connexion, a)
-    except LookupError as erreur:
-        raise erreur_requete(erreur) from None
+    depart, arrivee = trouver(connexion, de), trouver(connexion, a)
     trouve = liaison.relier(memoire.graphe(connexion), depart, arrivee)
     rang = {p: k for k, p in enumerate(trouve.personnes)}
     return {**lignee(trouve.personnes, memoire.lignees(connexion, choix_)), "chemin": [rang[p] for p in trouve.chemin],

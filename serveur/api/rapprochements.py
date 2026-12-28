@@ -1,16 +1,15 @@
 """Routes des fusions : personnes communes proposées, décisions, choix à rattacher après un export renuméroté."""
 
 import json
-import sqlite3
 
-from fastapi import APIRouter, Body, Depends
+from fastapi import APIRouter, Body
 
 from gedcom import dates
 from importation.moteur import Occupe, moteur
 from rapprochement.identite import Identites
 from stockage import choix
 
-from .commun import base, choisis, erreur_requete
+from .commun import Base, Choix, refus
 
 routeur = APIRouter()
 
@@ -34,7 +33,7 @@ def _resume(connexion, individu: int) -> dict:
 
 
 @routeur.get("/api/rapprochements")
-def lister(connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.Connection = Depends(choisis)):
+def lister(connexion: Base, choix_: Choix):
     """Paires proposées ou déjà tranchées, et choix dont la personne n'a pas été retrouvée avec certitude."""
     designees = {(li["fichier"], li["xref"]): li["id"] for li in choix_.execute("SELECT id, fichier, xref FROM personnes")}
     numero = {(li["fichier"], li["xref"]): li["id"] for li in connexion.execute("SELECT id, fichier, xref FROM individus")} if designees else {}
@@ -55,10 +54,9 @@ def lister(connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.Connec
 
 
 @routeur.post("/api/rapprochements")
-def decider(decisions: list[dict] = Body(..., embed=True), connexion: sqlite3.Connection = Depends(base),
-            choix_: sqlite3.Connection = Depends(choisis)):
+def decider(connexion: Base, choix_: Choix, decisions: list[dict] = Body(..., embed=True)):
     """[{a, b, meme}] : individus de la base en service ; meme vrai, faux, ou nul pour retirer la décision."""
-    try:
+    with refus(ValueError, Occupe):
         moteur.verifier_libre()
         identites = Identites(connexion, {i for d in decisions for i in (d.get("a"), d.get("b")) if isinstance(i, int)})
         for d in decisions:
@@ -68,25 +66,20 @@ def decider(decisions: list[dict] = Body(..., embed=True), connexion: sqlite3.Co
             for d in decisions:
                 a, b = (choix.designer(choix_, *identites.fiches[i], identites.de(i)) for i in (d["a"], d["b"]))
                 choix.decider(choix_, a, b, d["meme"])
-    except (ValueError, Occupe) as erreur:
-        raise erreur_requete(erreur) from None
     return {}
 
 
 @routeur.post("/api/rapprochements/appliquer")
 def appliquer():
-    try:
+    with refus(ValueError, Occupe):
         moteur.appliquer_choix()
-    except (ValueError, Occupe) as erreur:
-        raise erreur_requete(erreur) from None
     return {}
 
 
 @routeur.post("/api/orphelins/{personne}")
-def rattacher(personne: int, individu: int | None = Body(..., embed=True), connexion: sqlite3.Connection = Depends(base),
-              choix_: sqlite3.Connection = Depends(choisis)):
+def rattacher(personne: int, connexion: Base, choix_: Choix, individu: int | None = Body(..., embed=True)):
     """Rattache le choix à la fiche indiquée, ou l'abandonne (null)."""
-    try:
+    with refus(LookupError, ValueError, Occupe):
         moteur.verifier_libre()
         if individu is None:
             choix.abandonner(choix_, personne)
@@ -95,6 +88,4 @@ def rattacher(personne: int, individu: int | None = Body(..., embed=True), conne
             if individu not in identites.fiches:
                 raise LookupError("Fiche inconnue")
             choix.rattacher(choix_, personne, *identites.fiches[individu], identites.de(individu))
-    except (LookupError, ValueError, Occupe) as erreur:
-        raise erreur_requete(erreur) from None
     return {}

@@ -19,13 +19,12 @@ def comparer(ancienne, nouvelle) -> list[dict]:
 
 
 def _bilan(avant: dict, apres: dict) -> dict:
-    modifiees = identiques = 0
+    modifiees = 0
     reste_avant, reste_apres = [], []
     for xref, (identite, empreinte) in avant.items():
         autre = apres.get(xref)
         # même identifiant : même fiche si au moins le nom complet ou la naissance n'a pas bougé
         if autre and (autre[0][:2] == identite[:2] or (identite[2] and autre[0][2] == identite[2])):
-            identiques += autre[1] == empreinte
             modifiees += autre[1] != empreinte
         else:
             reste_avant.append((identite, empreinte))
@@ -39,7 +38,6 @@ def _bilan(avant: dict, apres: dict) -> dict:
         for fiche in reste_avant:
             if libres[fiche[rang]] > prises[fiche[rang]]:
                 prises[fiche[rang]] += 1
-                identiques += rang == 1
                 modifiees += rang == 0
             else:
                 restantes.append(fiche)

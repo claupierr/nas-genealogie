@@ -6,7 +6,7 @@ from collections import defaultdict
 import socle  # noqa: F401  (chemin du serveur)
 from calculs.liaison import relier
 from calculs.sablier import rassembler
-from stockage.consultation import _sans_repetition
+from stockage.fiche import _sans_repetition
 from stockage.graphe import Couple, Graphe
 
 

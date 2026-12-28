@@ -23,24 +23,19 @@ def relier(graphe, a: int, b: int) -> Liaison:
         chemin = [*_ligne(de_a, ancetre)[::-1], *_ligne(de_b, ancetre)[1:]]
         pas = [MONTE] * montees + [DESCEND] * descentes
         for ascendance, limite in ((de_a, montees), (de_b, descentes)):
-            parents |= {p: _parents(graphe, p) for p, (n, _) in ascendance.items() if n < limite and p in graphe.origine}
+            parents |= {p: couple for p, (n, _) in ascendance.items() if n < limite and (couple := graphe.pere_et_mere(p))}
     else:
         chemin, pas = parente.chemin(graphe, a, b) or [], []
         for p, q in zip(chemin, chemin[1:]):
             if q in graphe.parents(p):
                 pas.append(MONTE)
-                parents[p] = _parents(graphe, p)
+                parents[p] = graphe.pere_et_mere(p)
             elif couple := next((graphe.couples[c] for c in graphe.unions.get(p, ()) if q in graphe.couples[c].enfants), None):
                 pas.append(DESCEND)
                 parents[q] = couple.pere, couple.mere
             else:
                 pas.append(UNION)
     return Liaison([p for p in dict.fromkeys((*chemin, *parents, *(x for couple in parents.values() for x in couple))) if p], chemin, pas, parents, bool(communs))
-
-
-def _parents(graphe, p: int) -> tuple[int | None, int | None]:
-    couple = graphe.couples[graphe.origine[p]]
-    return couple.pere, couple.mere
 
 
 def _ascendance(graphe, p: int) -> dict[int, tuple[int, int | None]]:

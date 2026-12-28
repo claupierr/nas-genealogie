@@ -25,8 +25,7 @@ def retrouver(identites: Identites, designees: list[dict]) -> dict[int, Resoluti
     for i, (nom, prenoms, _) in identites.noms.items():
         fichier = identites.fiches[i][0]
         par_nom[fichier, nom, prenoms].append(i)
-        naissance = identites.dates.get(i, {}).get("BIRT") or identites.dates.get(i, {}).get("BAPM")
-        if naissance:
+        if naissance := identites.naissance(i):
             par_naissance[fichier, *naissance].append(i)
     resultat = {}
     for d in designees:

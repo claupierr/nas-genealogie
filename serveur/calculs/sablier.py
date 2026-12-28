@@ -13,7 +13,7 @@ class Sablier(NamedTuple):
 
 
 def rassembler(graphe, centre: int) -> Sablier:
-    parents = {p: (c.pere, c.mere) for p in graphe.ascendants(centre) if (c := graphe.couples.get(graphe.origine.get(p)))}
+    parents = {p: couple for p in graphe.ascendants(centre) if (couple := graphe.pere_et_mere(p))}
     couples = {p: unions for p in sorted(graphe.descendants(centre)) if (unions := _unions(graphe, p))}
     fratrie = [e for e in graphe.couples[graphe.origine[centre]].enfants if e != centre] if centre in parents else []
     citees = (centre, *parents, *(p for couple in parents.values() for p in couple), *fratrie,

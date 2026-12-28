@@ -1,26 +1,21 @@
 """Routes de consultation : arbre, recherche, fiche, valeur retenue entre deux fichiers, personne centrale."""
 
-import sqlite3
 from collections import defaultdict
 
-from fastapi import APIRouter, Body, Depends, Query
+from fastapi import APIRouter, Body, Query
 
 import configuration
 from calculs import derivation
 from calculs.sablier import rassembler
 from importation.moteur import Occupe, moteur
 from rapprochement.identite import Identites
-from stockage import arbre, choix, consultation
+from stockage import arbre, choix, consultation, fiche
 
-from .commun import base, choisis, erreur_requete, lignee
+from .commun import Base, Choix, lignee, refus, trouver
 from .memoire import memoire
 
 routeur = APIRouter()
 CHAMPS_RETENUS = ("nom", "prenoms", "sexe", "BIRT", "BAPM", "DEAT", "BURI")
-
-
-def _seuil(connexion) -> int:
-    return choix.lire_reglage(connexion, "seuil_vivant")
 
 
 def _retenues(connexion, choix_, personne: int) -> dict[int, set[str]]:
@@ -37,19 +32,15 @@ def _retenues(connexion, choix_, personne: int) -> dict[int, set[str]]:
 
 
 @routeur.get("/api/recherche")
-def rechercher(q: str = Query(max_length=100), connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.Connection = Depends(choisis)):
-    return consultation.rechercher(connexion, q, _seuil(choix_))
+def rechercher(connexion: Base, choix_: Choix, q: str = Query(max_length=100)):
+    return consultation.rechercher(connexion, q, choix.seuil_vivant(choix_))
 
 
 @routeur.get("/api/arbre/{ref}")
-def lire_arbre(ref: str, connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.Connection = Depends(choisis)):
+def lire_arbre(ref: str, connexion: Base, choix_: Choix):
     """Tous les ascendants directs et tous les descendants. Listes compactes : une personne est désignée par son rang dans `personnes`,
     0 pour la personne centrale. `parents` : [enfant, père, mère] ; `couples` : [personne, conjoint, enfants], dans l'ordre des unions."""
-    try:
-        centre = consultation.trouver(connexion, ref)
-    except LookupError as erreur:
-        raise erreur_requete(erreur) from None
-    sablier = rassembler(memoire.graphe(connexion), centre)
+    sablier = rassembler(memoire.graphe(connexion), trouver(connexion, ref))
     rang = {p: k for k, p in enumerate(sablier.personnes)}
     return {**lignee(sablier.personnes, memoire.lignees(connexion, choix_)),
             "parents": [(rang[p], rang.get(pere), rang.get(mere)) for p, (pere, mere) in sablier.parents.items()],
@@ -58,12 +49,9 @@ def lire_arbre(ref: str, connexion: sqlite3.Connection = Depends(base), choix_: 
 
 
 @routeur.get("/api/personnes/{ref}")
-def lire_fiche(ref: str, connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.Connection = Depends(choisis)):
-    try:
-        personne = consultation.trouver(connexion, ref)
-    except LookupError as erreur:
-        raise erreur_requete(erreur) from None
-    return consultation.fiche(connexion, personne, _retenues(connexion, choix_, personne), _seuil(choix_))
+def lire_fiche(ref: str, connexion: Base, choix_: Choix):
+    personne = trouver(connexion, ref)
+    return fiche.lire(connexion, personne, _retenues(connexion, choix_, personne), choix.seuil_vivant(choix_))
 
 
 def _designer(connexion, choix_, individu: int) -> int:
@@ -73,10 +61,9 @@ def _designer(connexion, choix_, individu: int) -> int:
 
 
 @routeur.put("/api/personnes/{ref}/valeurs")
-def retenir_valeur(ref: str, champ: str = Body(...), fichier: int = Body(...), connexion: sqlite3.Connection = Depends(base),
-                   choix_: sqlite3.Connection = Depends(choisis)):
+def retenir_valeur(ref: str, connexion: Base, choix_: Choix, champ: str = Body(...), fichier: int = Body(...)):
     """Choisit la fiche dont la valeur s'affiche quand les fichiers ne sont pas d'accord."""
-    try:
+    with refus(LookupError, ValueError, Occupe):
         moteur.verifier_libre()
         if champ not in CHAMPS_RETENUS:
             raise ValueError("Champ inconnu")
@@ -84,8 +71,6 @@ def retenir_valeur(ref: str, champ: str = Body(...), fichier: int = Body(...), c
         membres = {li["fichier"]: li["id"] for li in connexion.execute("SELECT id, fichier FROM individus WHERE personne = ? ORDER BY id DESC", (personne,))}
         if fichier not in membres:
             raise LookupError("Cette personne n'est pas dans ce fichier")
-    except (LookupError, ValueError, Occupe) as erreur:
-        raise erreur_requete(erreur) from None
     reference = _designer(connexion, choix_, membres[fichier])
     rivales = [li[0] for f, x in connexion.execute("SELECT fichier, xref FROM individus WHERE personne = ? AND id <> ?", (personne, membres[fichier]))
                for li in choix_.execute("SELECT id FROM personnes WHERE fichier = ? AND xref = ?", (f, x))]
@@ -101,12 +86,9 @@ def retenir_valeur(ref: str, champ: str = Body(...), fichier: int = Body(...), c
 
 
 @routeur.put("/api/centrale")
-def definir_centrale(ref: str = Body(..., embed=True), connexion: sqlite3.Connection = Depends(base),
-                     choix_: sqlite3.Connection = Depends(choisis)):
-    try:
+def definir_centrale(connexion: Base, choix_: Choix, ref: str = Body(..., embed=True)):
+    with refus(LookupError, Occupe):
         moteur.verifier_libre()
         personne = consultation.trouver(connexion, ref)
-    except (LookupError, Occupe) as erreur:
-        raise erreur_requete(erreur) from None
     choix.definir_centrale(choix_, _designer(connexion, choix_, personne))
     return {}

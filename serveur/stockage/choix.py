@@ -235,6 +235,11 @@ def lire_reglage(connexion, cle: str):
     return json.loads(ligne[0]) if ligne else REGLAGES_DEFAUT.get(cle)
 
 
+def seuil_vivant(connexion) -> int:
+    """Âge au-delà duquel une personne sans décès connu n'est plus présumée vivante."""
+    return lire_reglage(connexion, "seuil_vivant")
+
+
 def ecrire_reglage(connexion, cle: str, valeur) -> None:
     connexion.execute("INSERT OR REPLACE INTO reglages VALUES (?, ?)", (cle, json.dumps(valeur)))
 

@@ -7,8 +7,6 @@ from typing import NamedTuple
 
 from .texte import neutraliser
 
-MEME_NOM = 4  # points d'un nom et de prénoms identiques
-
 
 class Identites:
     """Identités de tous les individus d'une base de l'arbre, ou de `seuls` quelques-uns (quelques millisecondes au lieu de secondes)."""
@@ -47,11 +45,16 @@ class Identites:
     def nom_complet(self, i: int | None) -> str:
         return " ".join(self.noms[i][:2]).strip() if i else ""
 
+    def naissance(self, i: int) -> tuple | None:
+        """Bornes de la naissance, à défaut du baptême."""
+        dates = self.dates.get(i, {})
+        return dates.get("BIRT") or dates.get("BAPM")
+
     def de(self, i: int) -> dict:
         nom, prenoms, sexe = self.noms[i]
         dates = self.dates.get(i, {})
         return {"nom": nom, "prenoms": prenoms, "sexe": sexe,
-                "naissance": dates.get("BIRT") or dates.get("BAPM"), "deces": dates.get("DEAT") or dates.get("BURI"),
+                "naissance": self.naissance(i), "deces": dates.get("DEAT") or dates.get("BURI"),
                 "commune": self.communes.get(i, ""), "parents": [self.nom_complet(p) for p in self.parents.get(i, (None, None))],
                 "conjoints": sorted(self.nom_complet(c) for c in self.conjoints.get(i, ()))}
 

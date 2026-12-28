@@ -1,16 +1,15 @@
 """Routes des lieux à vérifier : liste, recherche d'une position, corrections."""
 
-import sqlite3
 from collections import defaultdict
 
-from fastapi import APIRouter, Body, Depends
+from fastapi import APIRouter, Body
 
 from calculs import localisation
 from calculs.deplacements import ENFANT
 from rapprochement.texte import neutraliser
 from stockage import choix, referentiels
 
-from .commun import base, choisis, erreur_requete
+from .commun import Base, Choix, refus
 from .memoire import memoire
 
 routeur = APIRouter()
@@ -18,7 +17,7 @@ TROUVES_MAX = 30
 
 
 @routeur.get("/api/lieux")
-def lister(connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.Connection = Depends(choisis)):
+def lister(connexion: Base, choix_: Choix):
     """Communes à vérifier ou déjà corrigées, celles qui concernent le plus de personnes d'abord."""
     _, sites, faits = memoire.faits(connexion)
     situations = localisation.situer(sites, choix.lieux(choix_))
@@ -39,7 +38,7 @@ def lister(connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.Connec
 
 
 @routeur.get("/api/lieux/recherche")
-def rechercher(q: str, connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.Connection = Depends(choisis)):
+def rechercher(q: str, connexion: Base, choix_: Choix):
     """Communes de l'arbre déjà situées, puis villes du monde, dont le nom commence par ce texte."""
     texte = neutraliser(q)
     if not texte:
@@ -55,14 +54,11 @@ def rechercher(q: str, connexion: sqlite3.Connection = Depends(base), choix_: sq
 
 
 @routeur.put("/api/lieux")
-def corriger(corrections: list[dict] = Body(..., embed=True), connexion: sqlite3.Connection = Depends(base),
-             choix_: sqlite3.Connection = Depends(choisis)):
+def corriger(connexion: Base, choix_: Choix, corrections: list[dict] = Body(..., embed=True)):
     """[{cle, point}] : voir stockage/choix.corriger_lieux. S'applique à toutes les occurrences de la commune, sans rafraîchissement."""
     connues = {s.cle for s in memoire.faits(connexion)[1]}
-    try:
+    with refus(LookupError, ValueError):
         if any(c.get("cle") not in connues for c in corrections):
             raise LookupError("Lieu inconnu dans la base actuelle")
         choix.corriger_lieux(choix_, corrections)
-    except (LookupError, ValueError) as erreur:
-        raise erreur_requete(erreur) from None
     return {}

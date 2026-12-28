@@ -14,7 +14,8 @@ import fictif  # noqa: E402
 from api.memoire import memoire  # noqa: E402
 from calculs import evolutions, libelles, variantes  # noqa: E402
 from calculs.deplacements import rassembler  # noqa: E402
-from calculs.statistiques import ACTIVITES, Critere, Filtre  # noqa: E402
+from calculs.mesures import ACTIVITES  # noqa: E402
+from calculs.statistiques import Critere, Filtre  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from importation.moteur import moteur  # noqa: E402
 from principal import app  # noqa: E402

@@ -1,6 +1,6 @@
 """Ce qui colore une personne dans l'arbre et la constellation, en plus de son état civil : tiré des mesures des statistiques."""
 
-from .statistiques import ACTIVITE, COUPLES, Mesure
+from .mesures import ACTIVITE, COUPLES, Mesure
 
 CHAMPS = ("metier", "domaine", "duree", "mariage", "enfants")
 

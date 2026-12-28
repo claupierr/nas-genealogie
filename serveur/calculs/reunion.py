@@ -57,17 +57,14 @@ def _fait_utile(membre: Membre, type_: str) -> Fait | None:
     return fait if fait and (fait.date or fait.commune) else None
 
 
-SIGNES = {"approximative": "v", "intervalle": "v", "avant": "av", "apres": "ap"}  # sinon : année sûre
-
-
 def _annee(principal: Fait | None, substitut: Fait | None, signe_substitut: str) -> tuple[int | None, str]:
     """Année et signe ; le baptême ou l'inhumation ne remplacent la date que si elle manque ou n'est qu'une borne."""
     for fait, signe in ((principal, ""), (substitut, signe_substitut)):
         if fait and fait.precision in dates.CONNUES:
-            return dates.annee(dates.Bornes(*fait[1:4])), signe or SIGNES.get(fait.precision, "")
+            return dates.annee(dates.Bornes(*fait[1:4])), signe or dates.SIGNES.get(fait.precision, "")
     for fait in (principal, substitut):
         if fait and fait.precision in ("avant", "apres"):
-            return dates.annee(dates.Bornes(*fait[1:4])), SIGNES[fait.precision]
+            return dates.annee(dates.Bornes(*fait[1:4])), dates.SIGNES[fait.precision]
     return None, ""
 
 

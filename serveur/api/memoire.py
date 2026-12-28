@@ -5,7 +5,7 @@ from contextlib import closing
 from datetime import date
 
 import configuration
-from calculs import deplacements, libelles, localisation, statistiques, variantes, vies
+from calculs import deplacements, libelles, localisation, mesures, statistiques, variantes, vies
 from stockage import arbre, choix, consultation, referentiels
 from stockage.graphe import Graphe
 
@@ -42,9 +42,10 @@ class Memoire:
             self._graphe, self._situation, self._faits = Graphe(connexion), None, None
             self._version = version
 
-    def _situer(self, connexion, seuil: int) -> None:
+    def _situer(self, connexion, choix_) -> None:
         """Personnes et durées de vie, communes à tous les calculs ; elles dépendent du seuil des vivants, de l'année en cours et des valeurs
         retenues depuis la dernière construction."""
+        seuil = choix.seuil_vivant(choix_)
         situation = (seuil, date.today().year, arbre.lire_meta(connexion, "retouche"))
         if situation != self._situation:
             self._personnes = consultation.toutes(connexion, seuil)
@@ -59,10 +60,10 @@ class Memoire:
             self._verifier(connexion)
             return self._graphe
 
-    def personnes(self, connexion, seuil: int) -> dict[int, dict]:
+    def personnes(self, connexion, choix_) -> dict[int, dict]:
         with self._verrou:
             self._verifier(connexion)
-            self._situer(connexion, seuil)
+            self._situer(connexion, choix_)
             return self._personnes
 
     def faits(self, connexion) -> tuple[Graphe, list[localisation.Site], dict[int, list[deplacements.Fait]]]:
@@ -77,30 +78,30 @@ class Memoire:
             self._faits = sites, deplacements.rassembler(consultation.evenements(connexion), site_de, self._graphe)
         return self._faits
 
-    def _lire_textes(self, connexion) -> statistiques.Textes:
+    def _lire_textes(self, connexion) -> mesures.Textes:
         if self._textes is None:
-            self._textes = statistiques.lire_textes(self._personnes, consultation.metiers(connexion), referentiels.iso_de())
+            self._textes = mesures.lire_textes(self._personnes, consultation.metiers(connexion), referentiels.iso_de())
         return self._textes
 
-    def textes(self, connexion, seuil: int) -> tuple[dict[int, dict], statistiques.Textes]:
+    def textes(self, connexion, choix_) -> tuple[dict[int, dict], mesures.Textes]:
         """(personnes, leurs prénoms, noms et métiers tels qu'écrits)."""
         with self._verrou:
             self._verifier(connexion)
-            self._situer(connexion, seuil)
+            self._situer(connexion, choix_)
             return self._personnes, self._lire_textes(connexion)
 
     def statistiques(self, connexion, choix_) -> statistiques.Statistiques:
         """Mesures de toute la base. Refaites aussi quand l'utilisateur regroupe des écritures ou corrige un lieu."""
         with self._verrou:
             self._verifier(connexion)
-            self._situer(connexion, choix.lire_reglage(choix_, "seuil_vivant"))
+            self._situer(connexion, choix_)
             decisions, corrections = {d: choix.regroupements(choix_, d) for d in variantes.DOMAINES}, choix.lieux(choix_)
             if self._choix_mesures != (decisions, corrections):
                 sites, faits = self._rassembler(connexion)
-                mesures = statistiques.mesurer(self._personnes, self._graphe, self._lire_textes(connexion),
-                                               {d: variantes.Regroupements(c) for d, c in decisions.items()}, libelles.Domaines(referentiels.domaines()),
-                                               faits, sites, points_de(sites, choix_), self._situation[1])
-                self._statistiques = statistiques.Statistiques(self._personnes, self._graphe, self._vies, mesures)
+                mesurees = mesures.mesurer(self._personnes, self._graphe, self._lire_textes(connexion),
+                                           {d: variantes.Regroupements(c) for d, c in decisions.items()}, libelles.Domaines(referentiels.domaines()),
+                                           faits, sites, points_de(sites, choix_), self._situation[1])
+                self._statistiques = statistiques.Statistiques(self._personnes, self._graphe, self._vies, mesurees)
                 self._choix_mesures = decisions, corrections
             return self._statistiques
 
@@ -108,7 +109,7 @@ class Memoire:
         """Mesures qui colorent l'arbre et la constellation : celles déjà faites, même d'avant un regroupement d'écritures ; l'arbre n'attend pas leur calcul."""
         with self._verrou:
             self._verifier(connexion)
-            self._situer(connexion, choix.lire_reglage(choix_, "seuil_vivant"))
+            self._situer(connexion, choix_)
             if self._choix_mesures:
                 return self._statistiques
         return self.statistiques(connexion, choix_)

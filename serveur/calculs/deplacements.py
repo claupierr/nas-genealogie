@@ -14,7 +14,6 @@ from .localisation import Point, distance
 NAISSANCE, UNION, ENFANT, AUTRE, DECES = "naissance", "union", "enfant", "autre", "deces"
 _TYPES = {"BIRT": NAISSANCE, "BAPM": NAISSANCE, "CHR": NAISSANCE, "DEAT": DECES, "BURI": DECES, "MARR": UNION, "MARC": UNION}
 _SECONDS = ("BAPM", "CHR", "BURI")  # à défaut de l'événement lui-même : un corps ramené au village n'est pas un déplacement
-_SIGNES = {"approximative": "v", "intervalle": "v", "avant": "av", "apres": "ap"}
 _AU_JOUR = ("jour", "mois")
 
 
@@ -29,7 +28,7 @@ class Fait(NamedTuple):
 
 def _fait(li, type_: str, site_de: dict[int, int]) -> Fait:
     annee = dates.annee(dates.Bornes(li["debut"], li["fin"], li["precision"])) if li["debut"] or li["fin"] else None
-    signe, ordre = _SIGNES.get(li["precision"], ""), "" if annee is None else f"{annee:04}-01-01"
+    signe, ordre = dates.SIGNES.get(li["precision"], ""), "" if annee is None else f"{annee:04}-01-01"
     return Fait(type_, ordre if signe else li["debut"] or "", annee, signe, site_de.get(li["lieu"]),
                 int(li["debut"][5:7]) if li["precision"] in _AU_JOUR else None)
 

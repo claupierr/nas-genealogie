@@ -1,8 +1,10 @@
-"""Outils communs des routes : connexions par requête, erreurs, présentation d'une personne."""
+"""Outils communs des routes : connexions par requête, refus, personnes d'une adresse et leur présentation."""
 
-from typing import Literal
+import sqlite3
+from contextlib import contextmanager
+from typing import Annotated, Literal
 
-from fastapi import HTTPException
+from fastapi import Depends, HTTPException
 
 import configuration
 from calculs import profil
@@ -16,7 +18,7 @@ CHAMPS_PERSONNE = ("ref", "nom", "prenoms", "sexe", "branche", "naissance", "sig
 CHAMPS_LIGNEE = (*CHAMPS_PERSONNE, *profil.CHAMPS)  # l'arbre et la constellation colorent selon ces derniers
 
 
-def base():
+def _base():
     if not configuration.BASE.exists():
         raise HTTPException(404, "Aucune donnée importée : ouvrir Gestion des données et rafraîchir")
     connexion = arbre.ouvrir(configuration.BASE)
@@ -26,7 +28,7 @@ def base():
         connexion.close()
 
 
-def choisis():
+def _choisis():
     connexion = choix.ouvrir(configuration.CHOIX)
     try:
         yield connexion
@@ -34,13 +36,28 @@ def choisis():
         connexion.close()
 
 
-def erreur_requete(erreur: Exception) -> HTTPException:
-    return HTTPException(404 if isinstance(erreur, LookupError) else 409 if isinstance(erreur, Occupe) else 400, str(erreur))
+Base = Annotated[sqlite3.Connection, Depends(_base)]       # l'arbre en service, en lecture
+Choix = Annotated[sqlite3.Connection, Depends(_choisis)]
 
 
-def racine(connexion, choix_) -> int:
-    """Personne centrale par défaut, autour de laquelle se définit un périmètre."""
-    return consultation.trouver(connexion, consultation.centrale(connexion, choix.designation_centrale(choix_)))
+@contextmanager
+def refus(*attendues: type[Exception]):
+    """Ces erreurs, levées par une demande irrecevable, deviennent une réponse ; toute autre reste une panne, visible au journal."""
+    try:
+        yield
+    except attendues as erreur:
+        raise HTTPException(404 if isinstance(erreur, LookupError) else 409 if isinstance(erreur, Occupe) else 400, str(erreur)) from None
+
+
+def trouver(connexion, ref: str) -> int:
+    """Personne citée par une adresse ; réponse 404 si la base ne la connaît pas."""
+    with refus(LookupError):
+        return consultation.trouver(connexion, ref)
+
+
+def personne_focus(connexion, choix_, ref: str | None) -> int:
+    """Personne demandée ; à défaut, la personne centrale."""
+    return trouver(connexion, ref or consultation.centrale(connexion, choix.designation_centrale(choix_)))
 
 
 def ligne_personne(d: dict) -> list:

@@ -34,9 +34,13 @@ class Graphe:
                 if p:
                     self.unions[p].append(c)
 
-    def parents(self, p: int) -> list[int]:
+    def pere_et_mere(self, p: int) -> tuple[int | None, int | None] | None:
+        """None si les fichiers ne lui donnent pas de parents."""
         couple = self.couples.get(self.origine.get(p))
-        return [x for x in (couple.pere, couple.mere) if x] if couple else []
+        return couple and (couple.pere, couple.mere)
+
+    def parents(self, p: int) -> list[int]:
+        return [x for x in self.pere_et_mere(p) or () if x]
 
     def enfants(self, p: int) -> list[int]:
         return [e for c in self.unions.get(p, ()) for e in self.couples[c].enfants]

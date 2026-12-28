@@ -17,6 +17,7 @@ class Bornes(NamedTuple):
 
 ILLISIBLE = Bornes(None, None, "texte")
 CONNUES = ("jour", "mois", "annee", "approximative", "intervalle")  # précisions qui situent la date, et ne font pas que la borner
+SIGNES = {"approximative": "v", "intervalle": "v", "avant": "av", "apres": "ap"}  # devant l'année affichée ; sinon elle est sûre
 MARGE_ANNEE, MARGE_FINE = 5 * 365, 365  # « vers 1730 » : 5 ans de part et d'autre ; « vers mars 1730 » : un an
 
 _MOIS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")

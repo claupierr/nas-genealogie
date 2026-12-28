@@ -1,15 +1,14 @@
 """Routes des écritures à regrouper : variantes proposées d'un prénom, d'un nom ou d'un métier, et décisions de l'utilisateur."""
 
-import sqlite3
 from collections import Counter, defaultdict
 from typing import Literal
 
-from fastapi import APIRouter, Body, Depends
+from fastapi import APIRouter, Body
 
-from calculs import statistiques, variantes
+from calculs import mesures, variantes
 from stockage import choix
 
-from .commun import base, choisis, erreur_requete
+from .commun import Base, Choix, refus
 from .memoire import memoire
 
 routeur = APIRouter()
@@ -18,9 +17,9 @@ Domaine = Literal["prenoms", "noms", "metiers"]
 
 def _ecritures(connexion, choix_, domaine: str) -> tuple[dict[int, dict], dict[int, tuple[str, ...]], dict[str, str], Counter]:
     """(personnes, leurs valeurs telles qu'écrites, forme de chaque valeur, nombre de personnes par valeur)."""
-    personnes, textes = memoire.textes(connexion, choix.lire_reglage(choix_, "seuil_vivant"))
+    personnes, textes = memoire.textes(connexion, choix_)
     cles = textes.cles[domaine]
-    effectifs = statistiques.effectifs(cles)
+    effectifs = mesures.effectifs(cles)
     if domaine == variantes.PRENOMS:
         effectifs += variantes.paires(cles.values(), effectifs)
     return personnes, cles, textes.formes[domaine], effectifs
@@ -35,7 +34,7 @@ def _sexes(personnes: dict[int, dict], cles: dict[int, tuple[str, ...]]) -> dict
 
 
 @routeur.get("/api/regroupements")
-def lister(domaine: Domaine, connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.Connection = Depends(choisis)):
+def lister(domaine: Domaine, connexion: Base, choix_: Choix):
     """Variantes proposées ou déjà décidées, celles qui concernent le plus de personnes d'abord. `decision` : null, « reunie » ou « separee »."""
     personnes, cles, formes, effectifs = _ecritures(connexion, choix_, domaine)
     regroupements = variantes.Regroupements(choix.regroupements(choix_, domaine))
@@ -51,12 +50,11 @@ def lister(domaine: Domaine, connexion: sqlite3.Connection = Depends(base), choi
 
 
 @routeur.put("/api/regroupements")
-def decider(domaine: Domaine = Body(...), decisions: list[dict] = Body(...), connexion: sqlite3.Connection = Depends(base),
-            choix_: sqlite3.Connection = Depends(choisis)):
+def decider(connexion: Base, choix_: Choix, domaine: Domaine = Body(...), decisions: list[dict] = Body(...)):
     """[{variante, vers}] : `vers` la valeur qui représente la variante, null pour les garder séparées ; sans `vers`, la décision est retirée."""
     connues = _ecritures(connexion, choix_, domaine)[3]
     actuels = choix.regroupements(choix_, domaine)
-    try:
+    with refus(LookupError, ValueError):
         for d in decisions:
             variante, vers = d.get("variante"), d.get("vers")
             if not isinstance(variante, str) or not isinstance(vers, str | None):
@@ -66,8 +64,6 @@ def decider(domaine: Domaine = Body(...), decisions: list[dict] = Body(...), con
             actuels[variante] = vers
             if vers is not None and variantes.Regroupements(actuels).suivre(vers) == variante:
                 raise ValueError("Ces deux écritures se renverraient l'une à l'autre")
-    except (LookupError, ValueError) as erreur:
-        raise erreur_requete(erreur) from None
     choix.regrouper(choix_, domaine, [(d["variante"], d["vers"]) for d in decisions if "vers" in d])
     choix.oublier_regroupements(choix_, domaine, [d["variante"] for d in decisions if "vers" not in d])
     return {}

@@ -1,18 +1,21 @@
 """Routes de la gestion des données : état, fichiers et branches, rafraîchissement, compte rendu, réglages."""
 
 import json
-import sqlite3
 
-from fastapi import APIRouter, Body, Depends
+from fastapi import APIRouter, Body, HTTPException
 
 import configuration
 from importation.moteur import Occupe, moteur
 from stockage import arbre, choix, consultation, session
 
-from .commun import base, choisis, erreur_requete
+from .commun import Base, Choix, refus
 from .memoire import memoire
 
 routeur = APIRouter()
+
+
+def _illisible(erreur: OSError) -> str:
+    return f"Dossier source illisible : {erreur.strerror}"
 
 
 def _encore_connue(connexion, ref: str | None) -> str | None:
@@ -27,14 +30,14 @@ def _encore_connue(connexion, ref: str | None) -> str | None:
 
 
 @routeur.get("/api/etat")
-def lire_etat(choix_: sqlite3.Connection = Depends(choisis)):
+def lire_etat(choix_: Choix):
     """Ce dont chaque page a besoin à l'ouverture."""
     etat = {"base": configuration.BASE.exists(), "tache": moteur.etat(), "reglages": choix.reglages(choix_), "session": session.lire(choix_), "a_appliquer": False,
             "branches": [{"id": f["id"], "nom": f["branche"]} for f in choix.fichiers(choix_) if not f["ignore"]]}
     try:
         etat["source_modifiee"] = moteur.comparer_dossier(choix_)["change"]
     except OSError as erreur:
-        etat["source_erreur"] = f"Dossier source illisible : {erreur.strerror}"
+        etat["source_erreur"] = _illisible(erreur)
     if etat["base"]:
         connexion = arbre.ouvrir(configuration.BASE)
         try:
@@ -50,7 +53,7 @@ def lire_etat(choix_: sqlite3.Connection = Depends(choisis)):
 
 
 @routeur.get("/api/donnees")
-def lire_donnees(connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.Connection = Depends(choisis)):
+def lire_donnees(connexion: Base):
     """Compte rendu de la base en service."""
     jonction = json.loads(arbre.lire_meta(connexion, "jonction", "null"))
     return {
@@ -63,61 +66,50 @@ def lire_donnees(connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.
 
 
 @routeur.get("/api/donnees/fichiers")
-def lister_fichiers(choix_: sqlite3.Connection = Depends(choisis)):
+def lister_fichiers(choix_: Choix):
     try:
         return {"dossier": str(configuration.SOURCE), **moteur.comparer_dossier(choix_)}
     except OSError as erreur:
-        raise erreur_requete(ValueError(f"Dossier source illisible : {erreur.strerror}")) from None
+        raise HTTPException(400, _illisible(erreur)) from None
 
 
 @routeur.patch("/api/donnees/fichiers/{fichier}")
-def modifier_fichier(fichier: int, champs: dict = Body(...), choix_: sqlite3.Connection = Depends(choisis)):
-    try:
+def modifier_fichier(fichier: int, choix_: Choix, champs: dict = Body(...)):
+    with refus(LookupError, ValueError):
         choix.modifier_fichier(choix_, fichier, champs)
-    except (LookupError, ValueError) as erreur:
-        raise erreur_requete(erreur) from None
     return {}
 
 
 @routeur.post("/api/donnees/rafraichir")
 def rafraichir(decisions: dict | None = Body(None)):
     try:
-        return moteur.rafraichir(decisions)
-    except (ValueError, Occupe) as erreur:
-        raise erreur_requete(erreur) from None
+        with refus(ValueError, Occupe):
+            return moteur.rafraichir(decisions)
     except OSError as erreur:
-        raise erreur_requete(ValueError(f"Dossier source illisible : {erreur.strerror}")) from None
+        raise HTTPException(400, _illisible(erreur)) from None
 
 
 @routeur.post("/api/donnees/confirmer")
 def confirmer(accepter: bool = Body(..., embed=True)):
-    try:
+    with refus(ValueError):
         moteur.confirmer(accepter)
-    except ValueError as erreur:
-        raise erreur_requete(erreur) from None
     return {}
 
 
 @routeur.post("/api/donnees/revenir")
 def revenir():
-    try:
+    with refus(ValueError, Occupe):
         moteur.revenir()
-    except (ValueError, Occupe) as erreur:
-        raise erreur_requete(erreur) from None
     return {}
 
 
 @routeur.patch("/api/reglages")
-def modifier_reglages(champs: dict = Body(...), choix_: sqlite3.Connection = Depends(choisis)):
-    try:
+def modifier_reglages(choix_: Choix, champs: dict = Body(...)):
+    with refus(ValueError):
         return choix.modifier_reglages(choix_, champs)
-    except ValueError as erreur:
-        raise erreur_requete(erreur) from None
 
 
 @routeur.patch("/api/session")
-def modifier_session(changements: dict = Body(...), choix_: sqlite3.Connection = Depends(choisis)):
-    try:
+def modifier_session(choix_: Choix, changements: dict = Body(...)):
+    with refus(ValueError):
         return session.modifier(choix_, changements)
-    except ValueError as erreur:
-        raise erreur_requete(erreur) from None
