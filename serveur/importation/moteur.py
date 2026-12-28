@@ -100,6 +100,8 @@ class Moteur:
             finally:
                 choisis.close()
             if not plan["fichiers"]:
+                if any(f.get("ignore") for f in releve["fichiers"]):
+                    raise ValueError("Aucun fichier à charger : cochez « Charger » pour au moins un fichier")
                 raise ValueError("Aucun fichier .ged à lire dans le dossier source")
             self._lancer(plan)
             lance = True

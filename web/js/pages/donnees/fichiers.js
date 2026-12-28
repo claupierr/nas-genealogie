@@ -5,7 +5,7 @@ import { nombre, pluriel } from '../../noyau/format.js';
 import { signaler } from '../../noyau/message.js';
 
 const ETATS = { inchange: 'inchangé', modifie: 'modifié depuis la lecture', nouveau: 'nouveau', disparu: 'disparu du dossier', absent: 'absent du dossier',
-  a_importer: 'pas encore lu', ignore: 'ignoré', ignore_a_retirer: 'ignoré au prochain rafraîchissement' };
+  a_importer: 'pas encore lu', ignore: 'non chargé', ignore_a_retirer: 'retiré au prochain rafraîchissement' };
 const NOMS_TEINTES = { bleu: 'Bleu', orange: 'Orange', violet: 'Violet', rose: 'Rose', sarcelle: 'Sarcelle' };
 
 async function agir(action, actualiser) {
@@ -23,7 +23,7 @@ export async function afficherFichiers(etat, actualiser) {
       creer('label', {}, 'Branche ', creer('input', { type: 'text', value: f.branche, maxLength: 30, onchange: (e) => modifier(f, { branche: e.target.value }) })),
       creer('label', {}, 'Couleur ', creer('select', { onchange: (e) => modifier(f, { teinte: e.target.value }) },
         releve.teintes.map((t) => creer('option', { value: t, textContent: NOMS_TEINTES[t], selected: t === f.teinte })))),
-      creer('label', {}, creer('input', { type: 'checkbox', checked: f.ignore, onchange: (e) => modifier(f, { ignore: e.target.checked }) }), ' Ignorer')))));
+      creer('label', {}, creer('input', { type: 'checkbox', checked: !f.ignore, onchange: (e) => modifier(f, { ignore: !e.target.checked }) }), ' Charger')))));
   if (!releve.fichiers.length) $('#liste-fichiers').append(creer('li', { textContent: 'Aucun fichier .ged dans ce dossier : copiez-y vos exports GEDCOM, puis rechargez la page.' }));
   $('#rafraichir').disabled = etat.tache.phase === 'confirmation';
   $('#rafraichir').onclick = () => rafraichir(null, actualiser);
@@ -45,7 +45,7 @@ async function rafraichir(decisions, actualiser) {
 function demander({ nouveaux, disparus }, decisions, actualiser) {
   const choix = nouveaux.map((nom) => {
     const liste = creer('select', {}, creer('option', { value: 'branche', textContent: 'une nouvelle branche' }),
-      disparus.map((d) => creer('option', { value: d.id, textContent: `la nouvelle version de ${d.nom}` })), creer('option', { value: 'ignorer', textContent: 'à ignorer' }));
+      disparus.map((d) => creer('option', { value: d.id, textContent: `la nouvelle version de ${d.nom}` })), creer('option', { value: 'ignorer', textContent: 'à ne pas charger' }));
     if (disparus.length) liste.selectedIndex = 1;
     return { nom, liste };
   });

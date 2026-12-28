@@ -285,6 +285,18 @@ class Rafraichissement(unittest.TestCase):
         self.rafraichir()
         self.assertEqual(self.compter(), len(fictif.MOREL))
 
+    def test_aucun_fichier_a_charger(self):
+        """Tout décocher n'efface rien : le rafraîchissement est refusé et dit quoi faire ; recocher suffit, sans relire les fichiers."""
+        avant = self.compter()
+        for fichier in (1, 2):
+            self.client.patch(f"/api/donnees/fichiers/{fichier}", json={"ignore": True})
+        reponse = self.client.post("/api/donnees/rafraichir")
+        self.assertEqual((reponse.status_code, self.compter()), (400, avant))
+        self.assertIn("« Charger »", reponse.text)
+        for fichier in (1, 2):
+            self.client.patch(f"/api/donnees/fichiers/{fichier}", json={"ignore": False})
+        self.assertEqual(self.client.post("/api/donnees/rafraichir").json(), {"resultat": "inchange"})
+
     # --- protections ---
     def test_dossier_source_jamais_modifie(self):
         avant = empreintes()

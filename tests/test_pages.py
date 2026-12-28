@@ -646,6 +646,19 @@ class Pages(unittest.TestCase):
         n = self.ouvrir("")  # personne disparue de la base : la personne centrale
         self.assertNotIn("personne", n.evaluer("location.search"))
 
+    def test_charger_un_fichier(self):
+        """« Charger » est cochée d'office ; la décocher annonce le retrait de la branche, sans toucher à l'arbre avant un rafraîchissement."""
+        n = self.onglet(1280, 860)
+        self.addCleanup(lambda: self.assertEqual(n.erreurs(), []))
+        cases = "[...document.querySelectorAll('.fichier input[type=checkbox]')]"
+        n.aller(self.adresse + "donnees.html", attendre=f"{cases}.length === 2")
+        self.assertEqual(n.evaluer(f"{cases}.map((c) => [c.parentElement.textContent.trim(), c.checked])"), [["Charger", True]] * 2)
+        jeton = "document.querySelector('.fichier .jeton').textContent"
+        n.evaluer(f"{cases}[0].click()")
+        n.attendre(f"{jeton} === 'retiré au prochain rafraîchissement' && !{cases}[0].checked")
+        n.evaluer(f"{cases}[0].click()")
+        n.attendre(f"{jeton} === 'inchangé' && {cases}[0].checked")
+
     # --- couleurs, tailles, rotation ---
     def choisir_couleur(self, n, variable):
         n.evaluer(f"(() => {{ const s = document.querySelector('select[aria-label^=Colorer]'); s.value = '{variable}'; s.onchange(); }})()")
