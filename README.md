@@ -10,8 +10,8 @@ qu'une.
 - Vos fichiers ne sont que lus : vous continuez à saisir dans votre logiciel, puis vous cliquez sur Rafraîchir.
 - Interface en français, sur ordinateur et téléphone, en thème clair ou sombre.
 
-> ⚠️ **Généalogie n'a pas de mot de passe** : quiconque atteint l'adresse voit tout, y compris les personnes vivantes. Gardez-la sur votre
-> ordinateur, sur un réseau local de confiance ou derrière un VPN (Tailscale, WireGuard…). **Ne l'exposez jamais sur Internet.**
+> ⚠️ **Généalogie n'a pas de mot de passe** : quiconque atteint l'adresse voit et modifie tout, y compris les personnes vivantes. Elle ne
+> répond donc qu'à l'ordinateur où elle est installée, sauf si vous en décidez autrement. **Ne l'exposez jamais telle quelle sur Internet.**
 
 ## Sous Windows : rien à installer
 
@@ -38,13 +38,31 @@ docker compose up -d
 
 1. Dans votre logiciel ou site de généalogie, exportez chaque arbre au format **GEDCOM** (`.ged`), de préférence en UTF-8.
 2. Copiez ces fichiers dans le dossier **`gedcom`**, un par branche de la famille.
-3. Ouvrez **http://localhost:8103** (ou `http://adresse-du-serveur:8103` depuis un autre appareil), puis « Ouvrir la gestion des données ».
+3. Sur ce même ordinateur, ouvrez **http://localhost:8103**, puis « Ouvrir la gestion des données ».
 4. Cliquez sur **Rafraîchir**. Comptez quelques secondes pour un petit arbre, quelques minutes pour 100 000 personnes.
 5. Si vous avez plusieurs fichiers, les **personnes communes** probables sont proposées : confirmez-les, puis « Appliquer les choix ».
 
 **Pas de fichier sous la main ?** Essayez avec une famille inventée : `cp exemples/*.ged gedcom/`, puis Rafraîchir. Pour passer ensuite à
 vos fichiers, retirez les exemples du dossier et repartez de zéro avec `docker compose down -v && docker compose up -d`
 (⚠️ `-v` efface la base et vos choix).
+
+### Y accéder depuis un autre appareil
+
+Après l'installation, seul l'ordinateur qui fait tourner Docker peut ouvrir l'application. Pour votre téléphone ou un serveur sans écran,
+du plus sûr au moins sûr :
+
+| Solution | À faire | Qui peut entrer |
+|---|---|---|
+| **[Tailscale](https://tailscale.com)** (conseillé) | sur le serveur : `sudo tailscale serve --bg 8103`, puis ouvrir l'adresse affichée. **Jamais `funnel`**, qui publie sur Internet. Le nom de la machine paraît dans un registre public de certificats | les appareils de votre réseau Tailscale |
+| **Tunnel SSH** | sur votre ordinateur : `ssh -L 8103:127.0.0.1:8103 vous@serveur`, puis http://localhost:8103 | vous, tant que le tunnel est ouvert |
+| **Relais avec mot de passe** (Caddy, Nginx, Authelia…) sur le même ordinateur | l'envoyer vers `127.0.0.1:8103`, en HTTPS ; dans `.env` : `GENEALOGIE_NOMS=arbre.exemple.fr` | ceux que le relais accepte |
+| **Réseau local** | dans `.env` : `GENEALOGIE_ECOUTE=192.168.1.10` (l'adresse du serveur) | **tous les appareils du réseau**, invités et objets connectés compris |
+
+Après un changement dans `.env` (à créer à côté de `docker-compose.yml`, modèle : `.env.example`) : `docker compose up -d`.
+
+⚠️ Un port ouvert par Docker **passe outre le pare-feu `ufw`** : n'indiquez jamais `0.0.0.0`, ni l'adresse publique d'un serveur loué.
+
+**Vous veniez de la v1 ?** Elle répondait à tout le réseau ; la v2 ne répond plus qu'à l'ordinateur lui-même. Choisissez une solution ci-dessus.
 
 ## Ce que l'on peut faire
 
@@ -75,12 +93,13 @@ Exportez de nouveau **sous le même nom de fichier**, remplacez le fichier dans 
 
 ## Réglages
 
-Il n'y a rien à configurer. Au besoin, dans `docker-compose.yml` : le **port**, et le **dossier des `.ged`** (il est monté en lecture
-seule). Sans Docker, `.env.example` montre comment déplacer les dossiers.
+Il n'y a rien à configurer. Au besoin, dans un fichier `.env` (modèle : `.env.example`) : le **port**, et le **dossier des `.ged`** (il
+n'est que lu).
 
 | Problème | Solution |
 |---|---|
 | « Dossier source illisible » ou lecture refusée | le conteneur tourne avec l'utilisateur 1000 : `chmod a+rx gedcom && chmod a+r gedcom/*.ged` |
+| « Nom d'adresse inconnu » | vous passez par un nom de domaine : l'ajouter dans `.env`, `GENEALOGIE_NOMS=…` |
 | « Aucun fichier .ged dans ce dossier » | l'extension doit être `.ged`, et le fichier directement dans `gedcom`, pas dans un sous-dossier |
 | Une branche est annoncée disparue | un fichier a été renommé : l'application demande s'il remplace l'ancien, répondez oui pour garder vos choix |
 
@@ -88,7 +107,7 @@ seule). Sans Docker, `.env.example` montre comment déplacer les dossiers.
 
 ```bash
 git pull && docker compose up -d --build                          # mettre à jour
-docker compose exec genealogie python serveur/sauvegarde.py       # copie vérifiée de vos choix, 5 dernières gardées
+docker compose exec genealogie bin/genealogie sauvegarder         # copie vérifiée de vos choix, 5 dernières gardées
 docker compose cp genealogie:/app/data ./copie-genealogie         # emporter toutes les données
 ```
 

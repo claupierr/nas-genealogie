@@ -291,6 +291,9 @@ class Rafraichissement(unittest.TestCase):
 
     def test_ecriture_d_un_autre_site(self):
         self.assertEqual(self.client.post("/api/donnees/revenir", headers={"sec-fetch-site": "cross-site"}).status_code, 403)
+        for chemin in ("/", "/api/etat", "/js/index.js"):   # un site piégé qui ferait pointer son nom vers cet ordinateur ne lit rien
+            self.assertEqual(self.client.get(chemin, headers={"host": "piege.example:8103"}).status_code, 403, chemin)
+            self.assertNotEqual(self.client.get(chemin, headers={"host": "nas:8103"}).status_code, 403, chemin)
         self.assertIn("default-src 'self'", self.client.get("/sante").headers["content-security-policy"])
 
     def test_valeurs_refusees(self):

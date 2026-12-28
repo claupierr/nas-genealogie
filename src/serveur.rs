@@ -1,7 +1,7 @@
 //! Serveur web : pages et API JSON.
 //!
-//! L'affichage ne lit que la base ; les .ged ne sont ouverts qu'au rafraîchissement, demandé par un bouton. Sans mot de passe : réservé au réseau
-//! privé Tailscale ; les écritures venues d'un autre site sont refusées.
+//! L'affichage ne lit que la base ; les .ged ne sont ouverts qu'au rafraîchissement, demandé par un bouton. Sans mot de passe : réservé à cet
+//! ordinateur ou à un réseau privé ; les noms inconnus et les écritures venues d'un autre site sont refusés.
 
 use std::ffi::OsStr;
 use std::net::{IpAddr, SocketAddr};
@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::{future, thread};
 
-use axum::extract::{RawQuery, Request};
+use axum::extract::{RawQuery, Request, State};
 use axum::http::{HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
@@ -27,6 +27,7 @@ use crate::api::{self, expliquer};
 use crate::configuration::Emplacements;
 use crate::erreur::{Resultat, refus};
 use crate::importation::moteur::Moteur;
+use crate::provenance::{autre_site, nom_admis};
 
 /// Données sur des personnes vivantes : la page ne peut rien charger ni envoyer hors de ce serveur.
 const SECURITE: [(HeaderName, &str); 3] = [
@@ -47,7 +48,7 @@ const ECRANS: [&str; 6] = ["constellation", "carte", "statistiques", "donnees", 
 const DEMANDES_MAX: usize = 32;
 
 /// Répond jusqu'à l'arrêt du service.
-pub fn servir(emplacements: Emplacements, adresse: IpAddr, port: u16) -> Resultat<()> {
+pub fn servir(emplacements: Emplacements, noms: Vec<String>, adresse: IpAddr, port: u16) -> Resultat<()> {
     if !emplacements.web.join("index.html").is_file() {
         return refus(format!("Pages introuvables dans {} : laisser le programme dans le dossier de l'application", emplacements.web.display()));
     }
@@ -61,7 +62,7 @@ pub fn servir(emplacements: Emplacements, adresse: IpAddr, port: u16) -> Resulta
         .method_not_allowed_fallback(|| async { expliquer(StatusCode::METHOD_NOT_ALLOWED, "Method Not Allowed") })
         .route("/api/{*reste}", axum::routing::any(|| async { expliquer(StatusCode::NOT_FOUND, "Not Found") }))
         .fallback_service(web)
-        .layer(middleware::from_fn(garder))
+        .layer(middleware::from_fn_with_state(Arc::from(noms), garder))
         .layer(compression)
         .with_state(application);
     let execution = tokio::runtime::Builder::new_multi_thread().worker_threads(2).max_blocking_threads(DEMANDES_MAX).enable_all().build()?;
@@ -128,10 +129,12 @@ async fn presenter(demande: Request, suite: Next) -> Response {
     reponse
 }
 
-/// Refuse les écritures venues d'un autre site, et protège chaque réponse.
-async fn garder(demande: Request, suite: Next) -> Response {
-    let origine = demande.headers().get("sec-fetch-site").map(HeaderValue::as_bytes);
-    if ![Method::GET, Method::HEAD].contains(demande.method()) && !matches!(origine, None | Some(b"same-origin" | b"none")) {
+/// Refuse les noms inconnus et les écritures venues d'un autre site, et protège chaque réponse.
+async fn garder(State(noms): State<Arc<[String]>>, demande: Request, suite: Next) -> Response {
+    if !nom_admis(demande.headers(), &noms) {
+        return (StatusCode::FORBIDDEN, "Nom d'adresse inconnu : l'ajouter à GENEALOGIE_NOMS s'il est bien le vôtre").into_response();
+    }
+    if ![Method::GET, Method::HEAD].contains(demande.method()) && autre_site(demande.headers()) {
         return (StatusCode::FORBIDDEN, "Requête venue d'un autre site : refusée").into_response();
     }
     let garde = if demande.uri().path().starts_with("/api/") { "no-store" } else { "no-cache" };

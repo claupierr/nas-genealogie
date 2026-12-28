@@ -7,6 +7,7 @@ mod erreur;
 mod gedcom;
 mod importation;
 mod json;
+mod provenance;
 mod rapprochement;
 mod sauvegarde;
 mod serveur;
@@ -17,7 +18,7 @@ mod texte;
 use std::net::{IpAddr, Ipv4Addr};
 use std::process::ExitCode;
 
-use configuration::Emplacements;
+use configuration::{Emplacements, noms_admis};
 use erreur::{Resultat, refus};
 
 const AIDE: &str = "Usage :
@@ -45,7 +46,7 @@ fn executer(commande: &[String]) -> Resultat<()> {
     match commande {
         [nom, options @ ..] if nom == "servir" => {
             let (adresse, port) = ecoute(options)?;
-            serveur::servir(Emplacements::lire()?, adresse, port)
+            serveur::servir(Emplacements::lire()?, noms_admis()?, adresse, port)
         }
         [nom] if nom == "sauvegarder" => {
             println!("Sauvegarde : {}", sauvegarde::sauvegarder(&Emplacements::lire()?)?.display());

@@ -20,5 +20,9 @@ notes.txt
 Dockerfile
 docker-compose.yml
 windows
+target
+bin
+web
+page/node_modules
 .github
 .gitattributes

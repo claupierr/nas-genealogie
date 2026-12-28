@@ -1,4 +1,5 @@
 # Démarrer : docker compose up -d        Mettre à jour : git pull && docker compose up -d --build
+# Réglages : dans un fichier « .env » (modèle : .env.example), pour que les mises à jour ne les touchent pas.
 services:
   genealogie:
     build: .
@@ -6,13 +7,16 @@ services:
     container_name: genealogie
     restart: unless-stopped
     ports:
-      # Le premier nombre est le port de l'adresse du site. Généalogie n'a pas de mot de passe : réseau privé seulement.
-      # Pour n'y accéder que depuis cet ordinateur : "127.0.0.1:8103:8103"
-      - "8103:8103"
+      # Généalogie n'a pas de mot de passe : seul cet ordinateur peut l'ouvrir. Pour y accéder d'ailleurs, lire d'abord le README.
+      - "${GENEALOGIE_ECOUTE:-127.0.0.1}:${GENEALOGIE_PORT:-8103}:8103"
+    environment:
+      GENEALOGIE_NOMS: ${GENEALOGIE_NOMS:-}
     volumes:
-      # Vos exports .ged, en lecture seule. Pour un autre dossier, changer la partie avant le premier « : »
-      - ./gedcom:/app/gedcom:ro
+      # Vos exports .ged, en lecture seule
+      - ${GENEALOGIE_SOURCE:-./gedcom}:/app/gedcom:ro
       - donnees:/app/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
 volumes:
   donnees:
