@@ -30,7 +30,7 @@ def _encore_connue(connexion, ref: str | None) -> str | None:
 def lire_etat(choix_: sqlite3.Connection = Depends(choisis)):
     """Ce dont chaque page a besoin à l'ouverture."""
     etat = {"base": configuration.BASE.exists(), "tache": moteur.etat(), "reglages": choix.reglages(choix_), "session": session.lire(choix_), "a_appliquer": False,
-            "branches": [{"id": f["id"], "nom": f["branche"], "teinte": f["teinte"]} for f in choix.fichiers(choix_) if not f["ignore"]]}
+            "branches": [{"id": f["id"], "nom": f["branche"]} for f in choix.fichiers(choix_) if not f["ignore"]]}
     try:
         etat["source_modifiee"] = moteur.comparer_dossier(choix_)["change"]
     except OSError as erreur:
@@ -65,7 +65,7 @@ def lire_donnees(connexion: sqlite3.Connection = Depends(base), choix_: sqlite3.
 @routeur.get("/api/donnees/fichiers")
 def lister_fichiers(choix_: sqlite3.Connection = Depends(choisis)):
     try:
-        return {"dossier": str(configuration.SOURCE), "teintes": choix.TEINTES, **moteur.comparer_dossier(choix_)}
+        return {"dossier": str(configuration.SOURCE), **moteur.comparer_dossier(choix_)}
     except OSError as erreur:
         raise erreur_requete(ValueError(f"Dossier source illisible : {erreur.strerror}")) from None
 

@@ -5,7 +5,7 @@ import { nomComplet, vie } from '../noyau/format.js';
 import { apercevoir, changerAdresse, lireAdresse } from '../noyau/adresse.js';
 import { retenir, session } from '../noyau/session.js';
 import { ecrireAnnee, lireAnnee, lireFiltres } from '../donnees/filtres.js';
-import { nomBranche, teinte } from './branches.js';
+import { nomBranche } from './branches.js';
 import { Frise } from './frise.js';
 
 export function montrerEtat(etat) {
@@ -71,8 +71,8 @@ export function preparerRecherche(surChoix, pourQui = () => '') {
       vide.textContent = 'Personne ne correspond.';
       vide.hidden = !texte || trouvees.length > 0;
       liste.replaceChildren(...trouvees.map((p) => creer('li', {}, creer('button', {
-        type: 'button', dataset: { teinte: teinte(p.branche) }, onclick: () => { const suite = choixAttendu ?? surChoix; montrer(false); suite(p.ref); } },
-      creer('span', { className: 'puce' }), creer('span', {}, creer('b', { textContent: nomComplet(p) }), creer('small', { textContent: vie(p) }))))));
+        type: 'button', onclick: () => { const suite = choixAttendu ?? surChoix; montrer(false); suite(p.ref); } },
+      creer('span', {}, creer('b', { textContent: nomComplet(p) }), creer('small', { textContent: vie(p) }))))));
     } catch (erreur) {
       if (erreur.name === 'AbortError') return;  // une frappe plus récente a remplacé cette demande
       vide.textContent = erreur.message;

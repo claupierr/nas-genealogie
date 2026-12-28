@@ -26,6 +26,8 @@ Deno.test('période : trajets identiques réunis, aller et retour distincts, fil
   assert.deepEqual(lire(1799).reunis, []);
   assert.deepEqual(lire(1810).reunis.map((t) => [t.de.nom, t.a.nom, t.n, t.annee]), [['Lyon', 'Paris', 2, 1810]]);
   assert.deepEqual([lire(1830), lire(null)].map((r) => r.reunis.length), [2, 2]);
+  const deux = { ...donnees, trajets: donnees.trajets.map((t, k) => (k === 1 ? { ...t, personne: { ref: 'b', branche: 2 } } : t)) };
+  assert.equal(rassembler(deux, g, { ...LIBRE, a: 1810 }).reunis[0].n, 2);  // même trajet dans deux fichiers : une seule flèche
   assert.equal(lire(1830).passes.length, 4);  // Lyon → Villeurbanne est compté, sans flèche à ce zoom
   assert.equal(lire(1830, { ...LIBRE, branche: 2 }).passes.length, 2);
   assert.equal(lire(1815, { ...LIBRE, de: 1805 }).passes.length, 1);

@@ -3,7 +3,6 @@ import { partager } from '../donnees/anneaux.js';
 import { sansCollision } from '../donnees/etiquettes.js';
 import { courbe, grouper, mercator, rassembler } from '../donnees/migrations.js';
 import { nombre } from '../noyau/format.js';
-import { teinte } from './branches.js';
 import { Toile, couleur } from './toile.js';
 
 const ANNEES_VIVES = 80;   // avant la fin de la période ; un trajet plus ancien a fini de s'estomper
@@ -20,7 +19,7 @@ export class DessinMigrations extends Toile {
     carte.on('render', () => this.dessiner());  // dans la même image que le fond : les deux ne se décalent jamais
   }
 
-  // etat : { donnees, filtres, ecart (pixels entre deux lieux distincts), points (null, ou naissances et décès sans flèches : { montres, rayons }), parcours (étapes d'une personne) ou null, branche }
+  // etat : { donnees, filtres, ecart (pixels entre deux lieux distincts), points (null, ou naissances et décès sans flèches : { montres, rayons }), parcours (étapes d'une personne) ou null }
   montrer(etat) {
     this.etat = etat;
     this.demander();
@@ -37,14 +36,9 @@ export class DessinMigrations extends Toile {
     return this.resultat;
   }
 
-  #teinte(branche) {
-    const { teintes } = this.couleurs;
-    return teintes.get(branche) ?? teintes.set(branche, couleur(teinte(branche))).get(branche);
-  }
-
   dessiner() {
     if (!this.etat || !this.canvas.width) return;
-    this.couleurs ??= { texte: couleur('texte'), fond: couleur('terre'), teintes: new Map(), faits: Object.fromEntries(Object.entries(COULEURS).map(([f, nom]) => [f, couleur(nom)])) };
+    this.couleurs ??= { texte: couleur('texte'), fond: couleur('terre'), trajet: couleur('bleu'), faits: Object.fromEntries(Object.entries(COULEURS).map(([f, nom]) => [f, couleur(nom)])) };
     const { ctx, etat: { points, parcours, filtres } } = this, zoom = this.carte.getZoom(), monde = 512 * 2 ** zoom;
     const { lng, lat } = this.carte.getCenter(), centre = mercator(lat, lng);
     this.projeter = (p) => ({ x: (p.x - centre.x) * monde + this.l / 2, y: (p.y - centre.y) * monde + this.h / 2 });
@@ -60,7 +54,7 @@ export class DessinMigrations extends Toile {
       const fin = filtres.a ?? new Date().getFullYear();
       for (const t of reunis) {
         const fraicheur = Math.max(PALE, 1 - (fin - t.annee) / ANNEES_VIVES);
-        this.#fleche(cercles[t.de.n], cercles[t.a.n], this.#teinte(t.branche), Math.min(7, 1.1 + 0.9 * Math.log2(t.n)), fraicheur * attenue);
+        this.#fleche(cercles[t.de.n], cercles[t.a.n], Math.min(7, 1.1 + 0.9 * Math.log2(t.n)), fraicheur * attenue);
       }
       ctx.globalAlpha = attenue;
       ctx.fillStyle = this.couleurs.texte;
@@ -76,11 +70,11 @@ export class DessinMigrations extends Toile {
     else this.#noms(this.cercles.map((c) => ({ ...c, texte: c.groupe.nom, rang: -c.n })));
   }
 
-  #fleche(a, b, teinteTrait, largeur, opacite) {
+  #fleche(a, b, largeur, opacite) {
     if (Math.max(a.x, b.x) < 0 || Math.min(a.x, b.x) > this.l || Math.max(a.y, b.y) < 0 || Math.min(a.y, b.y) > this.h) return;
     const { ctx } = this, { cx, cy, x, y, angle } = courbe(a, b, b.r), pointe = 5 + largeur * 1.6, part = Math.PI / 7;
     ctx.globalAlpha = opacite;
-    ctx.strokeStyle = ctx.fillStyle = teinteTrait;
+    ctx.strokeStyle = ctx.fillStyle = this.couleurs.trajet;
     ctx.lineWidth = largeur;
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
@@ -131,13 +125,13 @@ export class DessinMigrations extends Toile {
 
   // Étapes d'une personne, dans l'ordre, même hors du périmètre affiché.
   #parcours(etapes) {
-    const { ctx } = this, vues = new Map(), trait = this.#teinte(this.etat.branche);
+    const { ctx } = this, vues = new Map();
     const lieux = etapes.map((e) => ({ ...this.projeter(mercator(e.latitude, e.longitude)), r: 6, texte: e.commune, rang: 0 }));
-    for (let k = 1; k < lieux.length; k++) this.#fleche(lieux[k - 1], lieux[k], trait, 3, 1);
+    for (let k = 1; k < lieux.length; k++) this.#fleche(lieux[k - 1], lieux[k], 3, 1);
     for (const c of lieux) {
       ctx.beginPath();
       ctx.arc(c.x, c.y, c.r, 0, 2 * Math.PI);
-      ctx.fillStyle = trait;
+      ctx.fillStyle = this.couleurs.trajet;
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = this.couleurs.fond;

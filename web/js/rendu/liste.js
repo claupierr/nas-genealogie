@@ -1,13 +1,12 @@
 // Panneau de l'écran Carte : derniers déplacements, personnes d'un lieu, parcours d'une personne.
 import { $, creer } from '../noyau/dom.js';
 import { court, nombre, nomComplet, nomCourt, pluriel, vie } from '../noyau/format.js';
-import { teinte } from './branches.js';
 
 const LIGNES_MAX = 100;
 const FAITS = { naissance: 'naissance', deces: 'décès', union: 'mariage', enfant: 'naissance d’un enfant', autre: 'autre événement' };
 
-export const ligne = (branche, titre, detail, action) => creer('li', {}, creer('button', { type: 'button', className: 'proche', dataset: { teinte: teinte(branche) }, onclick: action },
-  creer('span', { className: 'puce' }), creer('span', {}, creer('b', { textContent: titre }), creer('small', { textContent: detail }))));
+export const ligne = (titre, detail, action) => creer('li', {}, creer('button', { type: 'button', className: 'proche', onclick: action },
+  creer('span', {}, creer('b', { textContent: titre }), creer('small', { textContent: detail }))));
 
 // ouvert : demandé par l'utilisateur, donc montré aussi sur téléphone et refermable.
 function montrer(titre, sousTitre, lignes, ouvert, plus = null) {
@@ -22,7 +21,7 @@ const enTete = (t, sites) => `${sites[t.de].commune} → ${sites[t.a].commune}, 
 
 export function montrerTrajets(passes, sites, surPersonne) {
   montrer('Déplacements', `${nombre(passes.length)} retracé${passes.length > 1 ? 's' : ''}, les derniers d’abord`,
-    passes.slice(-LIGNES_MAX).reverse().map((t) => ligne(t.personne.branche, nomCourt(t.personne), enTete(t, sites), () => surPersonne(t.personne.ref))), false);
+    passes.slice(-LIGNES_MAX).reverse().map((t) => ligne(nomCourt(t.personne), enTete(t, sites), () => surPersonne(t.personne.ref))), false);
 }
 
 // Plusieurs lieux réunis à ce zoom : on choisit d'abord lequel. totaux : événements retenus de chaque lieu (donnees/migrations.js, parLieu).
@@ -35,7 +34,7 @@ export function montrerGroupe(groupe, totaux, surLieu) {
 // faits : [{ personne, type, annee, signe }], déjà filtrés.
 export function montrerLieu(nom, faits, surPersonne) {
   const parPersonne = [...Map.groupBy(faits, (f) => f.personne)].sort((a, b) => (b[1][0].annee ?? 0) - (a[1][0].annee ?? 0));
-  montrer(nom, pluriel(parPersonne.length, 'personne'), parPersonne.slice(0, LIGNES_MAX).map(([p, siens]) => ligne(p.branche, nomComplet(p),
+  montrer(nom, pluriel(parPersonne.length, 'personne'), parPersonne.slice(0, LIGNES_MAX).map(([p, siens]) => ligne(nomComplet(p),
     siens.map((f) => `${FAITS[f.type]} ${court(f.annee, f.signe)}`).join(', '), () => surPersonne(p.ref))), true,
   parPersonne.length > LIGNES_MAX && creer('p', { className: 'discret', textContent: `Et ${nombre(parPersonne.length - LIGNES_MAX)} autres : resserrer la période ou la branche.` }));
 }

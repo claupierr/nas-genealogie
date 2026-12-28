@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from importation.moteur import moteur  # noqa: E402
 from principal import app  # noqa: E402
 import sauvegarde  # noqa: E402
-from stockage import bascule, consultation  # noqa: E402
+from stockage import bascule, choix, consultation  # noqa: E402
 
 
 def empreintes() -> dict:
@@ -297,12 +297,24 @@ class Rafraichissement(unittest.TestCase):
             self.client.patch(f"/api/donnees/fichiers/{fichier}", json={"ignore": False})
         self.assertEqual(self.client.post("/api/donnees/rafraichir").json(), {"resultat": "inchange"})
 
+    def test_base_d_une_version_precedente(self):
+        """Les choix faits quand chaque fichier avait une couleur sont gardés, sans elle ; un nouveau fichier peut s'ajouter."""
+        chemin = socle.dossier_jetable("genealogie-choix-") / "choix.sqlite"
+        with contextlib.closing(sqlite3.connect(chemin)) as ancienne, ancienne:
+            ancienne.executescript(choix.SCHEMA.replace("branche TEXT NOT NULL,", "branche TEXT NOT NULL, teinte TEXT NOT NULL,"))
+            ancienne.execute("INSERT INTO fichiers (nom, branche, teinte, ignore) VALUES ('MOREL.ged', 'Les Morel', 'violet', 1)")
+        for _ in range(2):  # la seconde ouverture n'a plus rien à faire
+            with contextlib.closing(choix.ouvrir(chemin)) as connexion:
+                self.assertEqual(choix.fichiers(connexion), [{"id": 1, "nom": "MOREL.ged", "branche": "Les Morel", "ignore": 1}])
+        with contextlib.closing(choix.ouvrir(chemin)) as connexion, connexion:
+            self.assertEqual(choix.ajouter_fichier(connexion, "VASSEUR_export.ged"), 2)
+
     # --- protections ---
     def test_dossier_source_jamais_modifie(self):
         avant = empreintes()
         fichiers = self.lire("/api/donnees/fichiers")["fichiers"]
         self.assertEqual([f["etat"] for f in fichiers], ["inchange", "inchange"])
-        self.client.patch("/api/donnees/fichiers/1", json={"branche": "Autre", "teinte": "violet"})
+        self.client.patch("/api/donnees/fichiers/1", json={"branche": "Autre"})
         self.assertEqual(empreintes(), avant)
 
     def test_ecriture_d_un_autre_site(self):

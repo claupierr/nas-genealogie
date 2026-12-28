@@ -39,7 +39,7 @@ export async function montrerPersonnes(criteres, filtres, { changer, surPersonne
   const chemin = (plus) => lire(`/api/statistiques/liste?${requete(filtres, { ...criteres, ...plus })}`), reponse = await chemin({});
   return () => {
     const personne = (valeurs) => Object.fromEntries(reponse.champs_personne.map((c, k) => [c, valeurs[k]]));
-    const enLigne = (membres) => creer('li', { className: membres.length > 1 ? 'couple' : '' }, membres.map(personne).map((p) => ligne(null, nomComplet(p), vie(p), () => surPersonne(p.ref)).firstChild));
+    const enLigne = (membres) => creer('li', { className: membres.length > 1 ? 'couple' : '' }, membres.map(personne).map((p) => ligne(nomComplet(p), vie(p), () => surPersonne(p.ref)).firstChild));
     const tranche = criteres.tranche === undefined ? null : Number(criteres.tranche), unite = criteres.mesure === 'enfants' ? 'couple' : 'personne';
     const { titre, sousTitre } = titreListe(criteres, reponse.libelle), datees = reponse.evolution.reduce((total, [, n]) => total + n, 0), ul = creer('ul', { className: 'comptees' });
     const restriction = (texte, cle) => creer('button', { type: 'button', className: 'jeton', title: 'Retirer cette restriction', onclick: () => changer({ [cle]: undefined }) }, texte, ' ×');

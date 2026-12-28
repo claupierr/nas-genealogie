@@ -11,7 +11,7 @@ import { SENS, faitRetenu, lireFiltres } from '../donnees/filtres.js';
 import { cercleSous, essentiel, lireMigrations, lirePersonnes, parLieu } from '../donnees/migrations.js';
 import { activerBalayage } from '../gestes/balayage.js';
 import { activerReplis, refermer } from '../rendu/animation.js';
-import { definirBranches, legende } from '../rendu/branches.js';
+import { definirBranches } from '../rendu/branches.js';
 import { montrerEtat, preparerFiltres, preparerRecherche } from '../rendu/entete.js';
 import { creerFond } from '../rendu/fond.js';
 import { montrerGroupe, montrerLieu, montrerParcours, montrerTrajets } from '../rendu/liste.js';
@@ -36,7 +36,7 @@ const montres = () => faitsMontres(lireAdresse().get('faits'));
 // `vite` : le geste continue, la liste peut attendre.
 function montrer(vite = false) {
   if (!donnees) return;
-  dessin.montrer({ donnees, filtres: filtres(), ecart: etendue(REGROUPEMENT)[0], points: enPoints() ? { montres: montres(), rayons: etendue(CERCLES) } : null, parcours: etapes, branche: personne?.branche });
+  dessin.montrer({ donnees, filtres: filtres(), ecart: etendue(REGROUPEMENT)[0], points: enPoints() ? { montres: montres(), rayons: etendue(CERCLES) } : null, parcours: etapes });
   if (vite && performance.now() < listeDue) return;
   listeDue = performance.now() + INTERVALLE_LISTE;
   montrerListe();
@@ -60,11 +60,13 @@ function montrerCommandes() {
   $('#detail-absents').textContent = `${nombre(sans_lieu)} sans lieu dans les fichiers, ${nombre(a_verifier)} dont le lieu est à vérifier. ${nombre(sans_date)} autres ont un lieu mais pas de date.`;
 }
 
-// Déplacements : une couleur par fichier. Naissances et décès : la légende choisit ce que l'on voit.
+// Naissances et décès : la légende choisit ce que l'on voit. Les déplacements n'en ont pas besoin.
 function montrerLegende() {
-  $('.place-legende').replaceChildren(enPoints() ? creer('div', { className: 'faits', role: 'group', ariaLabel: 'Événements montrés' }, [['naissance', 'Naissances'], ['deces', 'Décès']].map(([fait, nom]) =>
+  $('.place-legende').parentElement.hidden = !enPoints();
+  if (!enPoints()) return;
+  $('.place-legende').replaceChildren(creer('div', { className: 'faits', role: 'group', ariaLabel: 'Événements montrés' }, [['naissance', 'Naissances'], ['deces', 'Décès']].map(([fait, nom]) =>
     creer('button', { type: 'button', ariaPressed: montres().includes(fait), dataset: { fait }, onclick: () => { changerAdresse({ faits: basculerFait(montres(), fait) }); montrerLegende(); montrer(); } },
-      creer('span', { className: 'puce', style: `background: var(--${COULEURS[fait]})` }), nom))) : legende(etat.jonction, true));
+      creer('span', { className: 'puce', style: `background: var(--${COULEURS[fait]})` }), nom))));
 }
 
 // --- Cadrage ---

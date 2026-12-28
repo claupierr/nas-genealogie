@@ -44,7 +44,7 @@ export function grouper(sites, monde, ecart) {
   return { groupes, groupeDe };
 }
 
-// Ce que retiennent les filtres : effectifs de chaque groupe et trajets identiques réunis (même départ, même arrivée, même branche).
+// Ce que retiennent les filtres : effectifs de chaque groupe et trajets identiques réunis (même départ, même arrivée).
 export function rassembler({ comptes, trajets }, { groupes, groupeDe }, filtres) {
   const effectifs = groupes.map(() => ({ total: 0, naissance: 0, deces: 0, trajets: 0 }));
   for (const c of comptes) {
@@ -61,8 +61,8 @@ export function rassembler({ comptes, trajets }, { groupes, groupeDe }, filtres)
     if (de === a) continue;
     effectifs[de.n].trajets++;
     effectifs[a.n].trajets++;
-    const cle = `${de.n},${a.n},${t.personne.branche}`, connu = reunis.get(cle);
-    if (connu) { connu.n++; connu.annee = t.annee; /* rangés par année */ } else reunis.set(cle, { de, a, branche: t.personne.branche, n: 1, annee: t.annee });
+    const cle = `${de.n},${a.n}`, connu = reunis.get(cle);
+    if (connu) { connu.n++; connu.annee = t.annee; /* rangés par année */ } else reunis.set(cle, { de, a, n: 1, annee: t.annee });
   }
   return { effectifs, reunis: [...reunis.values()].sort((a, b) => a.annee - b.annee), passes };
 }

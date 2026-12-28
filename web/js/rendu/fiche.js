@@ -2,10 +2,10 @@
 import { creer } from '../noyau/dom.js';
 import { initiales, nomComplet, nomCourt, prenom, vie } from '../noyau/format.js';
 import { desaccords, libelle, lieuDit, metiers, ordonner, reunir, role } from '../donnees/evenements.js';
-import { nomBranche, teinte } from './branches.js';
+import { nomBranche } from './branches.js';
 
 export function tete(p) {
-  return creer('div', { className: 'identite', dataset: { teinte: teinte(p.branche) } },
+  return creer('div', { className: 'identite', dataset: { teinte: 'gris' } },
     creer('span', { className: 'pastille', textContent: initiales(p) }),
     creer('div', {}, creer('h2', { textContent: nomComplet(p) }), creer('p', { className: 'discret', textContent: vie(p) })));
 }
@@ -33,12 +33,10 @@ export function resume(fiche, surChoix) {
 }
 
 const section = (titre, ...contenu) => creer('section', {}, creer('h3', { textContent: titre }), ...contenu);
-const origine = (fichiers, plusieurs) => plusieurs && creer('span', { className: 'origine' },
-  fichiers.map((f) => creer('span', { className: 'puce', dataset: { teinte: teinte(f) }, title: `Fichier de la branche ${nomBranche(f)}` })));
+const origine = (fichiers, plusieurs) => plusieurs && creer('span', { className: 'origine discret', textContent: fichiers.map(nomBranche).join(', '), title: 'D’après ces fichiers' });
 
 function lignePersonne(p, surChoix, precision = '') {
-  return creer('li', {}, creer('button', { type: 'button', className: 'proche', dataset: { teinte: teinte(p.branche) }, onclick: () => surChoix(p.ref) },
-    creer('span', { className: 'puce' }),
+  return creer('li', {}, creer('button', { type: 'button', className: 'proche', onclick: () => surChoix(p.ref) },
     creer('span', {}, creer('b', { textContent: nomComplet(p) }), creer('small', { textContent: [vie(p), precision].filter(Boolean).join(' · ') }))));
 }
 
@@ -70,9 +68,9 @@ export function ficheComplete(fiche, { surChoix, surValeur }) {
     filiation.length > 0 && creer('p', { textContent: `Filiation : ${filiation.join(', ')}` }),
     conflits.length > 0 && section('Les fichiers se contredisent', conflits.map((c) => creer('div', { className: 'desaccord' },
       creer('p', { className: 'discret', textContent: c.libelle }),
-      c.valeurs.map((v) => creer('label', { dataset: { teinte: teinte(v.fichier) } },
+      c.valeurs.map((v) => creer('label', {},
         creer('input', { type: 'radio', name: `valeur-${c.champ}`, checked: v.affichee, onchange: () => surValeur(c.champ, v.fichier) }),
-        creer('span', { className: 'puce' }), creer('span', { textContent: `${v.texte} (${nomBranche(v.fichier)})` })))))),
+        creer('span', { textContent: `${v.texte} (${nomBranche(v.fichier)})` })))))),
     evenements.length > 0 && section('Événements', creer('ul', {}, evenements.filter((e) => e.type !== 'OCCU').map((e) => evenement(e, fiche, surChoix)))),
     metiers(fiche.evenements).length > 0 && section('Profession', creer('p', { textContent: metiers(fiche.evenements).join(', ') })),
     fiche.parents.length > 0 && section('Parents', creer('ul', {}, parentsDe(fiche).map(({ p, filiation: f }) => lignePersonne(p, surChoix, f && `enfant ${f}`)))),
@@ -82,8 +80,7 @@ export function ficheComplete(fiche, { surChoix, surValeur }) {
     fiche.fratrie.length > 0 && section('Frères et sœurs', creer('ul', {}, fiche.fratrie.map((p) => lignePersonne(p, surChoix)))),
     notes.length > 0 && section('Notes', notes.map((n) => creer('p', { className: 'note', textContent: n }))),
     sources.length > 0 && section('Sources', sources.map((s) => creer('p', { textContent: s }))),
-    section('Fichier d’origine', fiche.fiches.map((f) => creer('p', { dataset: { teinte: teinte(f.fichier) } },
-      creer('span', { className: 'puce' }), ` ${nomBranche(f.fichier)}, fiche ${f.xref} : ${f.prenoms} ${f.nom}`)),
+    section('Fichier d’origine', fiche.fiches.map((f) => creer('p', { textContent: `${nomBranche(f.fichier)}, fiche ${f.xref} : ${f.prenoms} ${f.nom}` })),
     divers.length > 0 && creer('details', {}, creer('summary', { textContent: 'Autres étiquettes du logiciel' }),
       divers.map((d) => creer('p', { className: 'discret', textContent: `${d.etiquette} : ${d.valeur}` })))));
 }

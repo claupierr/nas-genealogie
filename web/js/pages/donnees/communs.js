@@ -3,14 +3,14 @@ import { $, creer } from '../../noyau/dom.js';
 import { envoyer, lire } from '../../noyau/api.js';
 import { nomPropre, pluriel } from '../../noyau/format.js';
 import { signaler } from '../../noyau/message.js';
-import { nomBranche, teinte } from '../../rendu/branches.js';
+import { nomBranche } from '../../rendu/branches.js';
 
 const fait = (titre, f) => f && (f.date || f.lieu) && [creer('dt', { textContent: titre }), creer('dd', { textContent: [f.date, f.lieu].filter(Boolean).join(', ') })];
 const proches = (titre, noms) => noms.length > 0 && [creer('dt', { textContent: titre }), creer('dd', { textContent: noms.map(nomPropre).join(', ') })];
 
 function cote(p) {
-  return creer('div', { className: 'cote', dataset: { teinte: teinte(p.fichier) } },
-    creer('p', {}, creer('span', { className: 'puce' }), creer('span', { className: 'discret', textContent: nomBranche(p.fichier) })),
+  return creer('div', { className: 'cote' },
+    creer('p', { className: 'discret', textContent: nomBranche(p.fichier) }),
     creer('a', { href: `./?personne=${encodeURIComponent(p.ref)}&fiche=1`, textContent: `${p.prenoms} ${nomPropre(p.nom)}` }),
     creer('dl', {}, [fait('Naissance', p.naissance), fait('Décès', p.deces), proches('Parents', p.parents), proches('Conjoints', p.conjoints)].flat().filter(Boolean)));
 }

@@ -653,6 +653,7 @@ class Pages(unittest.TestCase):
         cases = "[...document.querySelectorAll('.fichier input[type=checkbox]')]"
         n.aller(self.adresse + "donnees.html", attendre=f"{cases}.length === 2")
         self.assertEqual(n.evaluer(f"{cases}.map((c) => [c.parentElement.textContent.trim(), c.checked])"), [["Charger", True]] * 2)
+        self.assertEqual(n.evaluer("document.querySelectorAll('.fichier select').length"), 0)  # un fichier n'a pas de couleur
         jeton = "document.querySelector('.fichier .jeton').textContent"
         n.evaluer(f"{cases}[0].click()")
         n.attendre(f"{jeton} === 'retiré au prochain rafraîchissement' && !{cases}[0].checked")

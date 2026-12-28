@@ -1,6 +1,6 @@
 /* Généalogie : charte de Musique YouTube et de Traitement des médias (cartes arrondies sans ombre sur fond gris), dont les valeurs de
    couleur sont reprises ici : chaque application a son dépôt et son port, une feuille commune les lierait. Clair ou sombre : data-theme,
-   posé sur <html> par js/theme.js. Une teinte par fichier ; le vert est réservé à la descendance commune. Aucune ressource extérieure. */
+   posé sur <html> par js/theme.js. Aucune ressource extérieure. */
 
 @font-face { font-family: Roboto; src: url(polices/roboto-latin.woff2) format("woff2"); font-weight: 100 900; font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
@@ -16,9 +16,6 @@
   --bleu: #1a67d2;     --bleu-fond: #e2ecfb;     --bleu-texte: #134e9f;
   --orange: #e8710a;   --orange-fond: #fdebdc;   --orange-texte: #a34a00;
   --vert: #188038;     --vert-fond: #e3f1e6;     --vert-texte: #0f5c27;
-  --violet: #8430ce;   --violet-fond: #f0e5fa;   --violet-texte: #6a22ab;
-  --rose: #c2185b;     --rose-fond: #fbe3ec;     --rose-texte: #9c1148;
-  --sarcelle: #00797c; --sarcelle-fond: #dcf1f1; --sarcelle-texte: #005a5c;
   --mer: #dfe6f1; --terre: #ffffff; --cote: #aab6c6;
   --gris: #4a4e57;     --gris-fond: #e6e9ef;     --gris-texte: #4a4e57;
   /* coloration d'une lignée (js/donnees/coloration.js), distincte pour les daltoniens ; l'or n'est qu'à la personne au centre */
@@ -36,9 +33,6 @@
   --bleu: #8ab4f8;     --bleu-fond: #1d2c45;     --bleu-texte: #8ab4f8;
   --orange: #fa903e;   --orange-fond: #432a18;   --orange-texte: #fcad70;
   --vert: #8dcc9f;     --vert-fond: #1f3526;     --vert-texte: #8dcc9f;
-  --violet: #d7aefb;   --violet-fond: #35244a;   --violet-texte: #d7aefb;
-  --rose: #f48fb1;     --rose-fond: #46222f;     --rose-texte: #f48fb1;
-  --sarcelle: #6fcfd1; --sarcelle-fond: #173637; --sarcelle-texte: #6fcfd1;
   --mer: #1a1c21; --terre: #2b2e34; --cote: #4a4f59;
   --gris: #c3c6cd;     --gris-fond: #2a2c31;     --gris-texte: #c3c6cd;
   --pere: #3a74ff; --mere: #d024b0; --branche-1: #4fd0fa; --branche-2: #1fa56b; --branche-3: #fea3b8; --branche-4: #ea6412; --or: #ffd24a;
@@ -47,9 +41,6 @@
 [data-teinte="bleu"]     { --teinte: var(--bleu);     --teinte-fond: var(--bleu-fond);     --teinte-texte: var(--bleu-texte); }
 [data-teinte="orange"]   { --teinte: var(--orange);   --teinte-fond: var(--orange-fond);   --teinte-texte: var(--orange-texte); }
 [data-teinte="vert"]     { --teinte: var(--vert);     --teinte-fond: var(--vert-fond);     --teinte-texte: var(--vert-texte); }
-[data-teinte="violet"]   { --teinte: var(--violet);   --teinte-fond: var(--violet-fond);   --teinte-texte: var(--violet-texte); }
-[data-teinte="rose"]     { --teinte: var(--rose);     --teinte-fond: var(--rose-fond);     --teinte-texte: var(--rose-texte); }
-[data-teinte="sarcelle"] { --teinte: var(--sarcelle); --teinte-fond: var(--sarcelle-fond); --teinte-texte: var(--sarcelle-texte); }
 [data-teinte="gris"]     { --teinte: var(--gris);     --teinte-fond: var(--gris-fond);     --teinte-texte: var(--gris-texte); }
 
 /* ---------- base ---------- */
@@ -69,9 +60,6 @@ svg { flex: none; display: block; }
 .discret { font-size: 13px; color: var(--texte-2); }
 .puce { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 4px; background: var(--teinte); }
 .puce.creuse { border: 2px solid var(--gris); background: none; }
-/* arbre et constellation : la couleur y dit une variable choisie, jamais le fichier d'origine */
-body:has(#dessin) :is(.identite, .proche, #recherche li button) { --teinte-fond: var(--gris-fond); --teinte-texte: var(--gris-texte); }
-body:has(#dessin) :is(.proche, #recherche li) .puce { display: none; }
 
 /* ---------- mouvement ---------- */
 /* onde au toucher : mêmes éléments que dans js/noyau/mouvement.js */
@@ -283,7 +271,6 @@ summary { min-height: 32px; line-height: 32px; color: var(--texte-2); cursor: po
 #liste { flex: 0 0 320px; min-height: 0; }
 #liste-contenu { flex: 1; min-height: 0; overflow-y: auto; padding-top: 8px; border-top: 1px solid var(--filet); }
 #liste-contenu button { padding: 6px 4px; }
-.proche .puce { align-self: flex-start; margin-top: 5px; }
 #ecran:has(#panneau.ouvert) #liste { display: none; }
 .legende .degrade { position: relative; display: block; width: min(280px, 60vw); height: 34px; margin: 0 14px; }
 .nuancier { display: block; height: 14px; border-radius: 7px; }
@@ -355,7 +342,6 @@ input[type="range"] { width: 100%; height: 40px; margin: 0; accent-color: var(--
 .an { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); font-size: 12px; color: var(--texte-2); }
 .restrictions { display: flex; flex-wrap: wrap; gap: 6px; }
 #liste-contenu .jeton { min-height: 36px; padding: 0 12px; border: 0; }
-.comptees .puce { display: none; }
 .couple { border-left: 2px solid var(--filet); padding-left: 6px; margin: 6px 0; }
 .suite-liste { align-self: center; width: 100%; font-size: 14px; }
 #bulle { position: fixed; z-index: 10; max-width: 260px; padding: 8px 12px; border: 1px solid var(--bordure); border-radius: 12px; background: var(--surface); font-size: 13px; pointer-events: none; animation: fondu var(--court); }
@@ -382,7 +368,7 @@ input[type="range"] { width: 100%; height: 40px; margin: 0; accent-color: var(--
 .fiche h3 { padding-bottom: 6px; border-bottom: 1px solid var(--filet); }
 .evenement { padding: 6px 0; }
 .evenement .lien { color: var(--focus); }
-.origine { display: inline-flex; gap: 3px; margin-left: 8px; }
+.origine { margin-left: 8px; }
 .note { white-space: pre-line; }
 .evenement .note { padding: 6px 10px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
 .desaccord label { display: flex; align-items: center; gap: 8px; min-height: 40px; }
@@ -408,9 +394,8 @@ progress { width: 100%; height: 8px; accent-color: var(--vert); }
 .avis { color: var(--avis); }
 .paire { display: grid; gap: 10px; padding: 14px 0; border-top: 1px solid var(--filet); }
 .cotes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.cote { min-width: 0; padding: 10px 12px; border-radius: 14px; background: var(--teinte-fond); overflow-wrap: anywhere; }
+.cote { min-width: 0; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); overflow-wrap: anywhere; }
 .cote a { color: inherit; font-weight: 500; }
-.cote .puce { margin-right: 6px; }
 .cote dt { margin-top: 6px; font-size: 13px; color: var(--texte-2); }
 .cote dd { font-size: 14px; }
 .candidat { display: grid; gap: 8px; }

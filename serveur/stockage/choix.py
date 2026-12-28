@@ -10,7 +10,7 @@ from pathlib import Path
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS fichiers (id INTEGER PRIMARY KEY, nom TEXT NOT NULL UNIQUE, branche TEXT NOT NULL, teinte TEXT NOT NULL,
+CREATE TABLE IF NOT EXISTS fichiers (id INTEGER PRIMARY KEY, nom TEXT NOT NULL UNIQUE, branche TEXT NOT NULL,
     ignore INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS personnes (id INTEGER PRIMARY KEY, fichier INTEGER NOT NULL, xref TEXT NOT NULL, identite TEXT NOT NULL,
     UNIQUE (fichier, xref));
@@ -21,7 +21,6 @@ CREATE TABLE IF NOT EXISTS regroupements (domaine TEXT NOT NULL, variante TEXT N
 CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL) WITHOUT ROWID;
 INSERT OR IGNORE INTO meta VALUES ('version', '0');
 """
-TEINTES = ("bleu", "orange", "violet", "rose", "sarcelle")  # le vert est réservé à la descendance commune
 REGLAGES_DEFAUT = {"seuil_vivant": 105, "fratries": False, "conjoints": True,
                    "distance_min": 10}  # carte
 _BORNES = {"seuil_vivant": (80, 130, "Seuil des vivants présumés : de 80 à 130 ans"), "distance_min": (1, 500, "Distance minimale : de 1 à 500 km")}
@@ -32,7 +31,20 @@ def ouvrir(chemin: Path) -> sqlite3.Connection:
     connexion = sqlite3.connect(chemin, check_same_thread=False)
     connexion.row_factory = sqlite3.Row
     connexion.executescript(SCHEMA)
+    _retirer_teintes(connexion)
     return connexion
+
+
+def _retirer_teintes(connexion) -> None:
+    """Jusqu'à la version 1.1, chaque fichier avait une couleur, obligatoire : tant que la colonne existe, aucun fichier ne peut plus s'ajouter."""
+    def presente() -> bool:
+        return any(c["name"] == "teinte" for c in connexion.execute("PRAGMA table_info(fichiers)"))
+
+    if presente():
+        with connexion:
+            connexion.execute("BEGIN IMMEDIATE")
+            if presente():  # une autre page a pu le faire à l'instant
+                connexion.execute("ALTER TABLE fichiers DROP COLUMN teinte")
 
 
 def version(connexion) -> int:
@@ -50,11 +62,9 @@ def fichiers(connexion) -> list[dict]:
 
 
 def ajouter_fichier(connexion, nom: str) -> int:
-    """Nouvelle branche, nommée d'après le fichier (« MOREL_export.ged » → « Morel »), dans la première teinte libre."""
-    prises = [f["teinte"] for f in fichiers(connexion)]
-    teinte = next((t for t in TEINTES if t not in prises), TEINTES[len(prises) % len(TEINTES)])
+    """Nouvelle branche, nommée d'après le fichier (« MOREL_export.ged » → « Morel »)."""
     branche = Path(nom).stem.replace("_", " ").split(" ")[0].capitalize() or nom
-    return connexion.execute("INSERT INTO fichiers (nom, branche, teinte) VALUES (?, ?, ?)", (nom, branche, teinte)).lastrowid
+    return connexion.execute("INSERT INTO fichiers (nom, branche) VALUES (?, ?)", (nom, branche)).lastrowid
 
 
 def renommer_fichier(connexion, fichier: int, nom: str) -> None:
@@ -62,8 +72,8 @@ def renommer_fichier(connexion, fichier: int, nom: str) -> None:
 
 
 def modifier_fichier(connexion, fichier: int, champs: dict) -> None:
-    if not champs or not set(champs) <= {"branche", "teinte", "ignore"}:
-        raise ValueError("branche, teinte ou ignore attendus")
+    if not champs or not set(champs) <= {"branche", "ignore"}:
+        raise ValueError("branche ou ignore attendus")
     if not connexion.execute("SELECT 1 FROM fichiers WHERE id = ?", (fichier,)).fetchone():
         raise LookupError("Fichier inconnu")
     if "branche" in champs:
@@ -71,8 +81,6 @@ def modifier_fichier(connexion, fichier: int, champs: dict) -> None:
         if not 1 <= len(nom) <= 30:
             raise ValueError("Nom de branche : de 1 à 30 caractères")
         champs = {**champs, "branche": nom}
-    if champs.get("teinte", TEINTES[0]) not in TEINTES:
-        raise ValueError(f"teinte : {', '.join(TEINTES)}")
     if not isinstance(champs.get("ignore", False), bool):
         raise ValueError("ignore : vrai ou faux")
     with connexion:
