@@ -1,7 +1,7 @@
 //! Session : ce que l'utilisateur regarde et comment, retrouvé sur chacun de ses appareils.
 //!
 //! Un seul réglage, `session`, dans les choix de l'utilisateur. Une valeur est un texte, celui du paramètre du même nom dans l'adresse des pages
-//! (web/js/noyau/adresse.js), un nombre borné, ou rien.
+//! (page/src/noyau/adresse.ts), un nombre borné, ou rien.
 
 use std::sync::LazyLock;
 

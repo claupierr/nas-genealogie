@@ -1,0 +1,81 @@
+// Graphes d'évolution, par périodes. Courbe : valeur centrale en trait net, étendue habituelle en fond clair. Aires : parts empilées jusqu'à 100 %.
+// Toucher une période ouvre la liste de ce qu'elle compte ; dans les aires, celle de la valeur touchée.
+import type { MouseEvent, ReactNode } from 'react';
+import { useRef } from 'react';
+import type { Mots, Point, PointParts } from '../donnees/evolution.ts';
+import { ANS_PAR_TRANCHE, ASSEZ, dire, direParts, disposer, empiler, reperes, toucher } from '../donnees/evolution.ts';
+import { periode } from '../donnees/statistiques.ts';
+import { annoncer } from './bulle.ts';
+import { cssDe } from './couleurs.ts';
+import { Bouton } from './elements.tsx';
+
+const [L, H] = [340, 190], MARGES = { gauche: 32, droite: 10, haut: 10, bas: 24 }, SEULE = 6;  // SEULE : demi-largeur d'une bande sans voisine
+const HAUTEUR = H - MARGES.haut - MARGES.bas;
+
+interface Axes { de: number; a: number; pas: number; sommet: number }
+type Mesure = (v: number) => number;
+
+const suivre = (coins: number[][]) => coins.map(([u, v]) => `${u.toFixed(1)},${v.toFixed(1)}`).join(' L');
+
+// Place d'une année et d'une valeur.
+const placer = ({ de, a, sommet }: Axes): { x: Mesure; y: Mesure } => (
+  { x: (annee) => MARGES.gauche + (annee - de) / (a - de) * (L - MARGES.gauche - MARGES.droite), y: (v) => H - MARGES.bas - v / sommet * HAUTEUR });
+
+// Contour fermé entre les valeurs basse et haute de périodes voisines ; une période seule a une largeur à elle. bornesDe(p) : [basse, haute]
+function contour<P extends { tranche: number }>(suite: P[], x: Mesure, y: Mesure, bornesDe: (p: P) => [number, number]) {
+  const milieu = (p: P) => x(p.tranche + ANS_PAR_TRANCHE / 2), bord = (p: P, cote: 0 | 1) => (suite.length > 1 ? [milieu(p)] : [milieu(p) - SEULE, milieu(p) + SEULE]).map((u) => [u, y(bornesDe(p)[cote])]);
+  return `M${suivre([...suite.flatMap((p) => bord(p, 1)), ...suite.flatMap((p) => bord(p, 0)).reverse()])}Z`;
+}
+
+// Années en bas, valeurs à gauche, le dessin, puis un bouton par période, sur toute la hauteur. textesDe(p) ; surClic(p, e, graphe)
+function Graphe<P extends { tranche: number }>({ nom, axes, points, textesDe, surClic, children }: {
+  nom: string; axes: Axes; points: P[]; textesDe: (p: P) => string[]; surClic: (p: P, e: MouseEvent<HTMLElement>, graphe: DOMRect) => void; children: ReactNode;
+}) {
+  const { x, y } = placer(axes), graphe = useRef<SVGSVGElement>(null), valeurs = Array.from({ length: Math.floor(axes.sommet / axes.pas) + 1 }, (_, k) => k * axes.pas);
+  return (
+    <div className="evolution" role="group" aria-label={nom}>
+      <svg viewBox={`0 0 ${L} ${H}`} aria-hidden="true" ref={graphe}>
+        {valeurs.map((v) => <line key={v} x1={MARGES.gauche} x2={L - MARGES.droite} y1={y(v)} y2={y(v)} />)}
+        {valeurs.map((v) => <text key={v} x={MARGES.gauche - 7} y={y(v) + 4} textAnchor="end">{v}</text>)}
+        {reperes(axes.de, axes.a).map((t) => <text key={t} x={Math.min(x(t), L - 16)} y={H - 6} textAnchor="middle">{t}</text>)}
+        {children}
+      </svg>
+      {points.map((p) => {
+        const textes = textesDe(p), { tranche } = p;
+        return (
+          <Bouton key={tranche} data-tranche={tranche} aria-label={`${periode(tranche)} : ${textes.join(', ')}`} style={{ left: `${100 * x(tranche) / L}%`, width: `${100 * (x(tranche + ANS_PAR_TRANCHE) - x(tranche)) / L}%` }}
+            onClick={(e) => surClic(p, e, graphe.current!.getBoundingClientRect())} {...annoncer(periode(tranche), textes)} />
+        );
+      })}
+    </div>
+  );
+}
+
+// mots : voir donnees/evolution.ts ; surPeriode(tranche)
+export function Courbe({ points, mots, surPeriode }: { points: Point[]; mots: Mots; surPeriode: (tranche: number) => void }) {
+  const { bandes, ...axes } = disposer(points), { x, y } = placer(axes), milieu = (p: Point) => x(p.tranche + ANS_PAR_TRANCHE / 2);
+  return (
+    <Graphe nom="Évolution, par 25 ans" axes={axes} points={points} textesDe={(p) => dire(p, mots)} surClic={(p) => surPeriode(p.tranche)}>
+      {bandes.map((bande) => <path key={bande[0].tranche} className="bande" d={contour(bande, x, y, (p) => [p.bas!, p.haut!])} />)}
+      <path className="mediane" d={`M${suivre(points.map((p) => [milieu(p), y(p.valeur)]))}`} />
+      {points.map((p) => <circle key={p.tranche} className={p.n < ASSEZ ? 'creux' : ''} cx={milieu(p)} cy={y(p.valeur)} r={4.5} />)}
+    </Graphe>
+  );
+}
+
+// ordre : valeurs, de bas en haut ; couleurDe(valeur) : nom de donnees/coloration.ts ; surPart(tranche, valeur, ou undefined pour toute la période)
+export function Aires({ points, ordre, qui, couleurDe, surPart }: { points: PointParts[]; ordre: string[]; qui: string; couleurDe: (valeur: string) => string | null; surPart: (tranche: number, valeur?: string) => void }) {
+  const { de, a, valeurs, suites } = empiler(points, ordre), axes = { de, a, pas: 25, sommet: 100 }, { x, y } = placer(axes);
+  const surClic = (p: PointParts, e: MouseEvent<HTMLElement>, graphe: DOMRect) => {
+    const suite = suites.find((s) => s.some((q) => q.tranche === p.tranche))!, k = suite.findIndex((q) => q.tranche === p.tranche);
+    const colonne = e.currentTarget.getBoundingClientRect(), hauteur = (e.clientY - graphe.top) / graphe.height * H;
+    surPart(p.tranche, e.detail ? toucher(suite, k, (e.clientX - colonne.left) / colonne.width, 100 * (H - MARGES.bas - hauteur) / HAUTEUR) : undefined);  // detail nul : au clavier
+  };
+  return (
+    <Graphe nom="Parts, par 25 ans" axes={axes} points={points} textesDe={(p) => direParts(p, qui)} surClic={surClic}>
+      {suites.map((suite) => [
+        ...valeurs.filter((v) => suite.some((p) => p.parts[v])).map((v) => <path key={`${suite[0].tranche} ${v}`} className="aire" fill={cssDe(couleurDe(v))} d={contour(suite, x, y, (p) => p.etages.get(v)!)} />),
+        ...suite.filter((p) => p.n < ASSEZ).map((p) => <rect key={p.tranche} className="voile" x={x(p.tranche)} y={MARGES.haut} width={x(p.tranche + ANS_PAR_TRANCHE) - x(p.tranche)} height={HAUTEUR} />)])}
+    </Graphe>
+  );
+}

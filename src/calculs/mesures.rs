@@ -21,7 +21,7 @@ pub const COUPLES: &str = "enfants";
 /// En remontant, celle des frères et sœurs : un ancêtre, par construction, n'est jamais mort enfant.
 pub const MORTALITE: &str = "mortalite";
 /// Domaines de referentiels/domaines.json réunis en sept, plus un pour le reste : au-delà, les couleurs d'un graphe ne se distinguent plus.
-/// Mêmes noms, même ordre dans web/js/donnees/coloration.js.
+/// Mêmes noms, même ordre dans page/src/donnees/coloration.ts.
 const ACTIVITES: [(&str, &[&str]); 7] = [
     ("Terre et élevage", &["Terre et élevage"]),
     ("Artisanat, industrie", &["Artisanat", "Industrie et technique"]),
@@ -497,7 +497,7 @@ mod tests {
         reunis.sort_unstable();
         connus.sort_unstable();
         assert_eq!(reunis, connus);
-        let page = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/web/js/donnees/coloration.js")).unwrap();
+        let page = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/page/src/donnees/coloration.ts")).unwrap();
         let noms: Vec<String> = ACTIVITES.iter().map(|(nom, _)| format!("'{nom}'")).collect();
         assert!(page.contains(&format!("const DOMAINES = [{}];", noms.join(", "))));
     }

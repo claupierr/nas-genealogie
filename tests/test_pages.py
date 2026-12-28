@@ -7,6 +7,7 @@ import json
 import os
 import time
 import unittest
+import urllib.error
 import urllib.request
 
 import socle
@@ -45,7 +46,7 @@ class Pages(unittest.TestCase):
         """Premier parcours de l'utilisateur : page vide, Rafraîchir, Tout valider, Appliquer."""
         with self.firefox.onglet(1280, 860) as n:
             n.aller(self.adresse, attendre="!document.querySelector('#sans-donnees').hidden")
-            n.aller(self.adresse + "donnees.html", attendre="document.querySelectorAll('.fichier').length === 2")
+            n.aller(self.adresse + "donnees", attendre="document.querySelectorAll('.fichier').length === 2")
             n.cliquer("#rafraichir")
             n.attendre("document.querySelectorAll('.paire').length === 5")
             n.cliquer("#tout-valider")
@@ -81,6 +82,19 @@ class Pages(unittest.TestCase):
         n.aller(self.adresse + chemin, attendre=f"{CARTES} > 3 && {IMMOBILE}")
         self.addCleanup(lambda: self.assertEqual(n.erreurs(), []))
         return n
+
+    def test_adresses_d_avant(self):
+        """Un favori de la v1 (`carte.html?…`) ouvre le même écran, avec ce qu'il demandait ; une adresse inconnue n'est pas une page."""
+        n = self.onglet(1280, 860)
+        n.aller(self.adresse + "constellation.html?personne=1-I6", attendre=CIEL_PRET)
+        self.assertEqual(n.evaluer("[location.pathname, document.querySelector('#qui b').textContent.split(' ')[0]]"), ["/constellation", "Auguste"])
+        self.assertIn("personne=1-I6", n.evaluer("location.search"))
+        n.aller(self.adresse + "index.html?personne=1-I1", attendre=f"document.querySelector('.centrale b')?.textContent === 'Henri' && {IMMOBILE}")
+        self.assertEqual(n.evaluer("location.pathname"), "/")
+        with self.assertRaises(urllib.error.HTTPError) as refus:
+            urllib.request.urlopen(self.adresse + "ailleurs")
+        self.assertEqual(refus.exception.code, 404)
+        refus.exception.close()
 
     def test_arbre_et_adresse(self):
         n = self.ouvrir()
@@ -338,7 +352,7 @@ class Pages(unittest.TestCase):
     # --- constellation ---
     def ouvrir_ciel(self, parametres="?personne=1-I3&autour=1-I3", largeur=1280, hauteur=860):
         n = self.onglet(largeur, hauteur)
-        n.aller(self.adresse + "constellation.html" + parametres, attendre=f"{CIEL_PRET} && document.fonts.status === 'loaded'")
+        n.aller(self.adresse + "constellation" + parametres, attendre=f"{CIEL_PRET} && document.fonts.status === 'loaded'")
         self.addCleanup(lambda: self.assertEqual(n.erreurs(), []))
         return n
 
@@ -351,8 +365,7 @@ class Pages(unittest.TestCase):
     @staticmethod
     def bulle(n, ref):
         """Point de l'écran où se trouve une bulle des ascendants d'Émile, le même calcul que la page donnant sa place."""
-        return n.evaluer("""(async () => { const [{ Vue }, { charger }, { lireCiel }, { Attraction }, { dimensionner }, { versEcran }] = await Promise.all(
-                ['gestes/vue', 'donnees/sablier', 'donnees/ciel', 'donnees/attraction', 'donnees/tailles', 'noyau/repere'].map((m) => import(`/js/${m}.js`)));
+        return n.evaluer("""(async () => { const { Vue, charger, lireCiel, Attraction, dimensionner, versEcran } = await import('/js/calculs.js');
             const cadre = document.querySelector('#ciel'), b = cadre.getBoundingClientRect(), poser = Vue.prototype.poser;
             Vue.prototype.poser = function (...place) { window.vueCiel = this; return poser.apply(this, place); };
             cadre.dispatchEvent(new WheelEvent('wheel', { deltaY: 0, cancelable: true }));  // sans effet : la vue se fait connaître
@@ -410,7 +423,7 @@ class Pages(unittest.TestCase):
         """La personne choisie dans l'arbre est au centre ; le sélecteur s'applique à la personne choisie dans le graphe ; sans descendant, on le dit."""
         n = self.ouvrir("?personne=1-I1")
         n.evaluer("document.querySelector('nav a[href*=constellation]').click()")
-        n.attendre(f"location.pathname.endsWith('constellation.html') && {CIEL_PRET} && {COMPTE} === '8 ascendants, 4 générations'")
+        n.attendre(f"location.pathname.endsWith('constellation') && {CIEL_PRET} && {COMPTE} === '8 ascendants, 4 générations'")
         n = self.ouvrir_ciel("?personne=1-I6&autour=1-I3")
         n.cliquer("[data-sens=descendants]")  # ceux d'Auguste, pas d'Émile
         n.attendre(f"{COMPTE} === '4 descendants, 3 générations' && !location.search.includes('autour') && {CIEL_PRET}")
@@ -513,7 +526,7 @@ class Pages(unittest.TestCase):
     # --- carte et lieux ---
     def ouvrir_carte(self, parametres="?perimetre=tous&parcours=non", largeur=1280, hauteur=860):
         n = self.onglet(largeur, hauteur)
-        n.aller(self.adresse + "carte.html" + parametres, attendre="document.querySelector('#carte').dataset.pret && document.querySelector('.maplibregl-canvas')")
+        n.aller(self.adresse + "carte" + parametres, attendre="document.querySelector('#carte').dataset.pret && document.querySelector('.maplibregl-canvas')")
         self.addCleanup(lambda: self.assertEqual(n.erreurs(), []))
         return n
 
@@ -578,7 +591,7 @@ class Pages(unittest.TestCase):
         # la même sur les autres écrans
         for page, pret in (("constellation", CIEL_PRET), ("carte", "document.querySelector('#carte')?.dataset.pret"), ("statistiques", CARTES_PRETES)):
             n.evaluer(f"document.querySelector('nav a[href*={page}]').click()")
-            n.attendre(f"location.pathname.endsWith('{page}.html') && {pret}")
+            n.attendre(f"location.pathname.endsWith('{page}') && {pret}")
             self.assertEqual(n.evaluer(f"[...{self.PERIODE}.map(Number), document.querySelector('#frise').offsetWidth, document.querySelector('#frise').offsetHeight === document.querySelector('#ecran').offsetHeight, document.documentElement.scrollWidth]"), [*apres, 48, True, 390])
 
     def test_frise_clavier_et_champs(self):
@@ -612,7 +625,7 @@ class Pages(unittest.TestCase):
         n.evaluer(self.CHAMP % ("[data-barre=de]", 1900))  # rien de la période n'y tient : toute la barre
         n.attendre(f"{self.PERIODE}.join() === '1900,tout'")
         n.evaluer("document.querySelector('nav a[href*=statistiques]').click()")
-        n.attendre(f"location.pathname.endsWith('statistiques.html') && {CARTES_PRETES}")
+        n.attendre(f"location.pathname.endsWith('statistiques') && {CARTES_PRETES}")
         self.assertEqual(n.evaluer("document.querySelector('.piste > .de').ariaValueMin"), "1900")
         self.assertEqual(self.session()["barre_de"], "1900")
 
@@ -657,7 +670,7 @@ class Pages(unittest.TestCase):
         n = self.onglet(1280, 860)
         self.addCleanup(lambda: self.assertEqual(n.erreurs(), []))
         cases = "[...document.querySelectorAll('.fichier input[type=checkbox]')]"
-        n.aller(self.adresse + "donnees.html", attendre=f"{cases}.length === 2")
+        n.aller(self.adresse + "donnees", attendre=f"{cases}.length === 2")
         self.assertEqual(n.evaluer(f"{cases}.map((c) => [c.parentElement.textContent.trim(), c.checked])"), [["Charger", True]] * 2)
         self.assertEqual(n.evaluer("document.querySelectorAll('.fichier select').length"), 0)  # un fichier n'a pas de couleur
         jeton = "document.querySelector('.fichier .jeton').textContent"
@@ -830,7 +843,7 @@ class Pages(unittest.TestCase):
         self.addCleanup(lambda: self.assertEqual(n.erreurs(), []))
         resume = "document.querySelector('#resume').textContent"
         choisir = "[...document.querySelectorAll('.lieu')].find((b) => b.textContent.startsWith('{}')).click()"
-        n.aller(self.adresse + "lieux.html", attendre=f"{resume} === '2 à vérifier, 0 traité'")
+        n.aller(self.adresse + "lieux", attendre=f"{resume} === '2 à vérifier, 0 traité'")
         self.assertIn("position contraire au département", n.evaluer("document.querySelector('#lieux').textContent"))
         # Privas-le-Vieux : la proposition vient d'une commune de même code postal
         n.evaluer(choisir.format("Privas-le-Vieux"))
@@ -856,7 +869,7 @@ class Pages(unittest.TestCase):
     # --- statistiques ---
     def ouvrir_statistiques(self, parametres="?personne=1-I4", largeur=1280, hauteur=860):
         n = self.onglet(largeur, hauteur)
-        n.aller(self.adresse + "statistiques.html" + parametres, attendre=CARTES_PRETES)
+        n.aller(self.adresse + "statistiques" + parametres, attendre=CARTES_PRETES)
         self.addCleanup(lambda: self.assertEqual(n.erreurs(), []))
         return n
 
@@ -905,7 +918,7 @@ class Pages(unittest.TestCase):
         self.assertEqual(n.evaluer(nom), "Sophie Morel")
         n.cliquer("#centrer")
         n.attendre(f"{nom} === 'Henri Louis Morel' && {CARTES_PRETES} && !{resume}.startsWith('13 ')")
-        n = self.ouvrir_carte(carte.removeprefix("carte.html"))
+        n = self.ouvrir_carte(carte.removeprefix("/carte"))
         self.assertTrue(n.evaluer("document.querySelector('[name=perimetre][value=ascendants]').checked"))
         self.assertEqual(n.evaluer("new URLSearchParams(location.search).get('autour')"), "1-I4")
 
@@ -947,7 +960,7 @@ class Pages(unittest.TestCase):
         n = self.onglet(1280, 860)
         self.addCleanup(lambda: self.assertEqual(n.erreurs(), []))
         etat, bouton = "document.querySelector('#etat').textContent", "[...document.querySelectorAll('.ecriture button')].find((b) => b.textContent === '{}').click()"
-        n.aller(self.adresse + "regroupements.html?domaine=metiers", attendre=f"{etat} === '1 à décider'")
+        n.aller(self.adresse + "regroupements?domaine=metiers", attendre=f"{etat} === '1 à décider'")
         self.assertIn("Cultivatrice (1) avec Cultivateur (1)", n.evaluer("document.querySelector('.ecriture').textContent"))
         for choix, attendu in (("Regrouper", "comptée avec Cultivateur"), ("Séparer", "gardée séparée")):
             n.evaluer(bouton.format(choix))
@@ -1024,7 +1037,7 @@ class Pages(unittest.TestCase):
             self.assertIn("statistiques", n.evaluer("location.pathname"))
             self.assertTrue(n.evaluer("document.querySelector('#liste').hidden"))  # le doigt n'a rien choisi
         n.glisser_doigt(80, 400, 330, 405)
-        n.attendre("location.pathname.endsWith('carte.html') && document.querySelector('#carte')?.dataset.pret && !document.documentElement.dataset.entree")
+        n.attendre("location.pathname.endsWith('carte') && document.querySelector('#carte')?.dataset.pret && !document.documentElement.dataset.entree")
         self.assertIn("branche=1", n.evaluer("location.search"))
         n = self.ouvrir(largeur=390, hauteur=844)
         n.glisser_doigt(330, 200, 60, 205)

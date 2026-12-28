@@ -1,11 +1,11 @@
-// Couleurs d'une lignée (donnees/coloration.js, donnees/palettes.js), tailles (donnees/tailles.js) et repère tourné (noyau/repere.js).
+// Couleurs d'une lignée (donnees/coloration.ts, donnees/palettes.ts), tailles (donnees/tailles.ts) et repère tourné (noyau/repere.ts).
 import assert from 'node:assert/strict';
-import { Attraction } from '../../web/js/donnees/attraction.js';
-import { lireCiel } from '../../web/js/donnees/ciel.js';
-import { RANGS, VARIABLES, colorer } from '../../web/js/donnees/coloration.js';
-import { CATEGORIES, DEGRADES, categorie, contraste, degrade } from '../../web/js/donnees/palettes.js';
-import { dimensionner } from '../../web/js/donnees/tailles.js';
-import { auPlusCourt, versEcran, versSurface, vueSur } from '../../web/js/noyau/repere.js';
+import { Attraction } from '../../page/src/donnees/attraction.ts';
+import { lireCiel } from '../../page/src/donnees/ciel.ts';
+import { RANGS, VARIABLES, colorer } from '../../page/src/donnees/coloration.ts';
+import { CATEGORIES, DEGRADES, categorie, contraste, degrade } from '../../page/src/donnees/palettes.ts';
+import { dimensionner } from '../../page/src/donnees/tailles.ts';
+import { auPlusCourt, versEcran, versSurface, vueSur } from '../../page/src/noyau/repere.ts';
 
 const personne = (ref, plus = {}) => ({ ref, prenoms: ref, ...plus });
 const lignee = (ref, n) => personne(ref, n ? { parents: [lignee(`${ref}p`, n - 1), lignee(`${ref}m`, n - 1)] } : {});

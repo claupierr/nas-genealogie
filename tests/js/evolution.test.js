@@ -1,6 +1,6 @@
-// Graphes d'évolution sans page (donnees/evolution.js) : axes, bandes, textes.
+// Graphes d'évolution sans page (donnees/evolution.ts) : axes, bandes, textes.
 import assert from 'node:assert/strict';
-import { dire, direParts, disposer, empiler, graduer, reperes, toucher } from '../../web/js/donnees/evolution.js';
+import { dire, direParts, disposer, empiler, graduer, reperes, toucher } from '../../page/src/donnees/evolution.ts';
 
 const p = (tranche, valeur, bas = null, haut = null, n = 9) => ({ tranche, valeur, bas, haut, n });
 

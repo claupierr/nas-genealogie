@@ -1,0 +1,55 @@
+// Formes des réponses du serveur (src/api) que plusieurs modules lisent.
+import type { ValeursSession } from './session.ts';
+
+export interface Personne {
+  ref: string; nom: string; prenoms: string; sexe: string; branche: number;
+  naissance: number | null; signe_naissance: string; lieu_naissance: string;
+  deces: number | null; signe_deces: string; deces_connu: boolean; vivant: boolean;
+}
+
+export interface Couple { conjoint: PersonneLiee | null; enfants: PersonneLiee[] }
+
+// Personne d'une lignée, reliée aux siens. `enfants` : combien elle en a eu, présents ou non dans la lignée.
+export interface PersonneLiee extends Personne {
+  fin: number; metier: string; domaine: string | null; duree: number | null; mariage: number | null; enfants: number | null;
+  parents?: (PersonneLiee | null | undefined)[]; couples?: Couple[]; fratrie?: PersonneLiee[]; relais?: boolean;
+}
+
+export interface Lieu { commune: string; code: string; departement: string; pays: string; subdivision: string }
+
+export interface Temoin { role: string; personne: Personne | null; note: string }
+
+export interface Evenement {
+  type: string; valeur: string; fichier: number; couple: number | null; date: string; date_origine: string; ordre: string; lieu: Lieu | null;
+  heure: string; nature: string; cause: string; ages: Record<string, string>; temoins: Temoin[]; notes: string[]; sources: string[];
+}
+
+export interface FicheFichier {
+  fichier: number; xref: string; individu: number; nom: string; prenoms: string; sexe: string; filiation: string; surnom: string; autres_noms: string[];
+  retenus: string[]; notes: string[]; sources: string[]; divers: { etiquette: string; valeur: string }[];
+}
+
+export type Enfant = Personne & { filiation?: string };
+
+export interface Fiche extends Personne {
+  fiches: FicheFichier[]; evenements: Evenement[]; parents: { pere: Personne | null; mere: Personne | null; filiation: string }[];
+  unions: { id: number; conjoint: Personne | null; enfants: Enfant[] }[]; fratrie: Personne[];
+}
+
+export interface Parente { etapes: { lien: string; personne: Personne }[]; chemin: Personne[]; sang: string | null }
+
+export interface Reglages { seuil_vivant: number; fratries: boolean; conjoints: boolean; distance_min: number }
+
+export interface Bilan { nom: string; ajoutees: number; modifiees: number; disparues: number; avant: number; apres: number }
+
+export interface Tache {
+  phase: 'repos' | 'construction' | 'confirmation' | 'echec'; etape?: string; part?: number | null; erreur?: string; bilan?: Bilan[];
+  termine?: { action: string; bilan: Bilan[] | null; orphelins: number };
+}
+
+
+
+export interface Etat {
+  base: boolean; tache: Tache; reglages: Reglages; session: ValeursSession; a_appliquer: boolean; branches: { id: number; nom: string }[];
+  source_modifiee: boolean; source_erreur?: string; centrale: string; annees: { premiere: number; debut: number } | null; jonction: boolean;
+}

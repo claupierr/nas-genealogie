@@ -1,8 +1,8 @@
-// Lignée réduite à une période (donnees/restriction.js), et ce qu'en font l'arbre et la constellation : générations écartées en pointillé.
+// Lignée réduite à une période (donnees/restriction.ts), et ce qu'en font l'arbre et la constellation : générations écartées en pointillé.
 import assert from 'node:assert/strict';
-import { lireCiel } from '../../web/js/donnees/ciel.js';
-import { disposer } from '../../web/js/donnees/disposition.js';
-import { restreindre } from '../../web/js/donnees/restriction.js';
+import { lireCiel } from '../../page/src/donnees/ciel.ts';
+import { disposer } from '../../page/src/donnees/disposition.ts';
+import { restreindre } from '../../page/src/donnees/restriction.ts';
 
 const options = { conjoints: true, fratries: true, carte: { l: 100, h: 60, centrale: 130, ecart: 10 }, pas: 110, proches: [3, 2] };
 const garde = (refs) => { const montrees = new Set(refs.split(' ')); return (p) => montrees.has(p.ref); };

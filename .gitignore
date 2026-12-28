@@ -17,3 +17,7 @@ notes.txt
 # Compilation, et programme en service
 target/
 bin/
+
+# Page : ce que Vite construit (`page/`), et les paquets dont il se sert
+web/
+page/node_modules/

@@ -1,12 +1,12 @@
-// Constellation (donnees/ciel.js), filtres (donnees/filtres.js) et phrase du lien (donnees/parente.js).
+// Constellation (donnees/ciel.ts), filtres (donnees/filtres.ts) et phrase du lien (donnees/parente.ts).
 import assert from 'node:assert/strict';
-import { Attraction } from '../../web/js/donnees/attraction.js';
-import { cercleSous } from '../../web/js/noyau/repere.js';
-import { famille, fil, lienSuivi, lireCiel, orientations } from '../../web/js/donnees/ciel.js';
-import { sansCollision } from '../../web/js/donnees/etiquettes.js';
-import { lireFiltres, retenue } from '../../web/js/donnees/filtres.js';
-import { dimensionner } from '../../web/js/donnees/tailles.js';
-import { de, phraseDuLien } from '../../web/js/donnees/parente.js';
+import { Attraction } from '../../page/src/donnees/attraction.ts';
+import { cercleSous } from '../../page/src/noyau/repere.ts';
+import { famille, fil, lienSuivi, lireCiel, orientations } from '../../page/src/donnees/ciel.ts';
+import { sansCollision } from '../../page/src/donnees/etiquettes.ts';
+import { lireFiltres, retenue } from '../../page/src/donnees/filtres.ts';
+import { dimensionner } from '../../page/src/donnees/tailles.ts';
+import { de, phraseDuLien } from '../../page/src/donnees/parente.ts';
 
 const personne = (ref, plus = {}) => ({ ref, branche: 1, ...plus });
 
@@ -83,7 +83,7 @@ Deno.test('prénoms : aucun chevauchement, une autre place est essayée', () => 
 });
 
 Deno.test('filtres : branche et période de vie', () => {
-  const f = (texte) => lireFiltres(new URLSearchParams(texte)), p = { branche: 0, naissance: 1800, fin: 1850 };
+  const f = (texte) => lireFiltres(Object.fromEntries(new URLSearchParams(texte))), p = { branche: 0, naissance: 1800, fin: 1850 };
   assert.deepEqual(f('de=tout&branche='), { branche: null, de: null, a: null });
   assert.ok(retenue(p, f('branche=0')) && !retenue(p, f('branche=1')));
   assert.ok(retenue(p, f('de=1850')) && !retenue(p, f('de=1851')) && retenue(p, f('a=1800')) && !retenue(p, f('a=1799')));

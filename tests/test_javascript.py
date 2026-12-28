@@ -5,11 +5,13 @@ import subprocess
 import unittest
 from pathlib import Path
 
+PAGE = Path(__file__).resolve().parent.parent / "page"  # ses réglages et ses paquets figés
+
 
 @unittest.skipUnless(shutil.which("deno"), "Deno absent")
 class JavaScript(unittest.TestCase):
     def test_modules(self):
-        resultat = subprocess.run(["deno", "test", "--no-lock", "--quiet", str(Path(__file__).parent / "js")], capture_output=True, text=True)
+        resultat = subprocess.run(["deno", "test", "--frozen", "--quiet", "../tests/js"], cwd=PAGE, capture_output=True, text=True)
         self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
 
 

@@ -1,6 +1,6 @@
-// Cercles des naissances et des décès (donnees/anneaux.js).
+// Cercles des naissances et des décès (donnees/anneaux.ts).
 import assert from 'node:assert/strict';
-import { basculerFait, faitsMontres, partager } from '../../web/js/donnees/anneaux.js';
+import { basculerFait, faitsMontres, partager } from '../../page/src/donnees/anneaux.ts';
 
 Deno.test('surface proportionnelle au total, parts qui se suivent, lieu sans événement absent', () => {
   const [a, b, c, d] = partager([{ naissance: 75, deces: 25 }, { naissance: 0, deces: 25 }, { naissance: 0, deces: 0 }, { naissance: 1, deces: 0 }], ['naissance', 'deces'], [0, 40]);

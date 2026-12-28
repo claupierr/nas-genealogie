@@ -1,7 +1,7 @@
-// Noms et dates (noyau/format.js), réunion et désaccords des événements (donnees/evenements.js).
+// Noms et dates (noyau/format.ts), réunion et désaccords des événements (donnees/evenements.ts).
 import assert from 'node:assert/strict';
-import { annees, naissance, nomPropre, vie } from '../../web/js/noyau/format.js';
-import { desaccords, metiers, ordonner, reunir } from '../../web/js/donnees/evenements.js';
+import { annees, naissance, nomPropre, vie } from '../../page/src/noyau/format.ts';
+import { desaccords, metiers, ordonner, reunir } from '../../page/src/donnees/evenements.ts';
 
 const p = (plus) => ({ sexe: 'F', naissance: 1750, signe_naissance: '', lieu_naissance: '', deces: null, signe_deces: '', deces_connu: false, vivant: false, ...plus });
 const e = (plus) => ({ type: 'BIRT', valeur: '', fichier: 1, couple: null, date: '1750', date_origine: '1750', ordre: '1750-01-01', lieu: null, notes: [], sources: [], temoins: [], ...plus });

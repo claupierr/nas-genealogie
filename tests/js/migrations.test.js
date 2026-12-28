@@ -1,7 +1,7 @@
-// Carte des migrations (donnees/migrations.js) : regroupements, période, courbes.
+// Carte des migrations (donnees/migrations.ts) : regroupements, période, courbes.
 import assert from 'node:assert/strict';
-import { cercleSous } from '../../web/js/noyau/repere.js';
-import { courbe, essentiel, grouper, lireMigrations, mercator, rassembler } from '../../web/js/donnees/migrations.js';
+import { cercleSous } from '../../page/src/noyau/repere.ts';
+import { courbe, essentiel, grouper, lireMigrations, mercator, rassembler } from '../../page/src/donnees/migrations.ts';
 
 const LIBRE = { branche: null, de: null, a: null };
 // Lyon et Villeurbanne (voisines), Paris ; trajets de deux branches

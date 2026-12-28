@@ -1,7 +1,7 @@
-// Statistiques sans page (donnees/statistiques.js) : phrases, colonnes, titres, liste gardée dans l'adresse.
+// Statistiques sans page (donnees/statistiques.ts) : phrases, colonnes, titres, liste gardée dans l'adresse.
 import assert from 'node:assert/strict';
-import { enTitre } from '../../web/js/noyau/format.js';
-import { CARTES, colonnes, distinguer, ecrireListe, lireListe, mesureDe, periode, phraseMoitie, titreListe, titreValeurs } from '../../web/js/donnees/statistiques.js';
+import { enTitre } from '../../page/src/noyau/format.ts';
+import { CARTES, colonnes, distinguer, ecrireListe, lireListe, mesureDe, periode, phraseMoitie, titreListe, titreValeurs } from '../../page/src/donnees/statistiques.ts';
 
 Deno.test('en tête de ligne', () => {
   assert.deepEqual(['maçon', 'LEFEBVRE', 'Les Portes-en-Ré', 'épicier'].map(enTitre), ['Maçon', 'Lefebvre', 'Les Portes-en-Ré', 'Épicier']);

@@ -1,6 +1,6 @@
-// Élan de l'arbre (gestes/elan.js) : vitesse au lâcher, course et arrêt.
+// Élan de l'arbre (gestes/elan.ts) : vitesse au lâcher, course et arrêt.
 import assert from 'node:assert/strict';
-import { course, vitesse } from '../../web/js/gestes/elan.js';
+import { course, vitesse } from '../../page/src/gestes/elan.ts';
 
 const glisse = (pas, n = 10) => Array.from({ length: n }, (_, k) => [k * 16, k * pas, 0]);  // un point toutes les 16 ms
 

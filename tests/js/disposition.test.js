@@ -1,7 +1,7 @@
-// Arbre sablier : lecture de la réponse du serveur (donnees/sablier.js) et géométrie (donnees/disposition.js).
+// Arbre sablier : lecture de la réponse du serveur (donnees/sablier.ts) et géométrie (donnees/disposition.ts).
 import assert from 'node:assert/strict';
-import { disposer, ranger } from '../../web/js/donnees/disposition.js';
-import { lireSablier } from '../../web/js/donnees/sablier.js';
+import { disposer, ranger } from '../../page/src/donnees/disposition.ts';
+import { lireSablier } from '../../page/src/donnees/sablier.ts';
 
 const carte = { l: 100, h: 60, centrale: 130, ecart: 10 };
 const options = (plus = {}) => ({ conjoints: true, fratries: true, carte, pas: 110, proches: [3, 2], ...plus });

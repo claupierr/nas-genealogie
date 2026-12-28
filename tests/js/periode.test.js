@@ -1,6 +1,6 @@
-// Frise de la période (donnees/periode.js).
+// Frise de la période (donnees/periode.ts).
 import assert from 'node:assert/strict';
-import { choixBarre, deplacer, ecrire, etendue, libelle, lireEchelle, part, premiereRonde, restreindre, viser } from '../../web/js/donnees/periode.js';
+import { choixBarre, deplacer, ecrire, etendue, libelle, lireEchelle, part, premiereRonde, restreindre, viser } from '../../page/src/donnees/periode.ts';
 
 const ANNEES = { ancienne: 1550, derniere: 2026 }, LIBRE = { de: null, a: null };
 const TOUT = lireEchelle(LIBRE, ANNEES), SIECLES = lireEchelle({ de: 1700, a: 1850 }, ANNEES);

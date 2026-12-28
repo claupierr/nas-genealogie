@@ -9,17 +9,17 @@ use std::path::Path;
 use std::sync::Arc;
 use std::{future, thread};
 
-use axum::extract::Request;
+use axum::extract::{RawQuery, Request};
 use axum::http::{HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
-use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::response::{IntoResponse, Redirect, Response};
+use axum::routing::{get, get_service};
 use axum::{Router, serve};
 use tokio::net::TcpListener;
 use tower_http::CompressionLevel;
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove};
-use tower_http::services::ServeDir;
+use tower_http::services::{ServeDir, ServeFile};
 
 use crate::api::commun::{Application, preparer};
 use crate::api::memoire::Memoire;
@@ -41,6 +41,8 @@ const SECURITE: [(HeaderName, &str); 3] = [
 const FOND: &str = "application/vnd.pmtiles";
 /// Octets : en deçà, compresser ne gagne rien.
 const COMPRESSER_AU_DELA: u64 = 1024;
+/// Écrans de la page, une adresse chacun : la page elle-même (`page/src/pages/Application.tsx`) montre celui qui est demandé.
+const ECRANS: [&str; 6] = ["constellation", "carte", "statistiques", "donnees", "lieux", "regroupements"];
 /// Demandes traitées à la fois ; les suivantes attendent leur tour.
 const DEMANDES_MAX: usize = 32;
 
@@ -87,9 +89,18 @@ fn demarrer(emplacements: Arc<Emplacements>) -> Resultat<Arc<Application>> {
     Ok(Arc::new(Application { moteur: Moteur::demarrer(emplacements.clone(), calculer)?, memoire, emplacements }))
 }
 
-/// Pages de l'application.
+/// Page de l'application, et fichiers qu'elle charge.
 fn pages(web: &Path) -> Router {
-    Router::new().fallback_service(ServeDir::new(web).redirect_to_trailing_slash(false)).layer(middleware::from_fn(presenter))
+    let page = || get_service(ServeFile::new(web.join("index.html")));
+    let ecrans = ECRANS.iter().fold(Router::new().route("/index.html", get(|RawQuery(q)| rediriger("", q))), |routeur, ecran| {
+        routeur.route(&format!("/{ecran}"), page()).route(&format!("/{ecran}.html"), get(move |RawQuery(q)| rediriger(ecran, q)))
+    });
+    ecrans.fallback_service(ServeDir::new(web).redirect_to_trailing_slash(false)).layer(middleware::from_fn(presenter))
+}
+
+/// Adresses d'avant la v2 (`carte.html?…`), gardées dans des favoris : le même écran, avec ce qu'elles demandaient.
+async fn rediriger(ecran: &str, demande: Option<String>) -> Redirect {
+    Redirect::temporary(&format!("/{ecran}{}", demande.map(|d| format!("?{d}")).unwrap_or_default()))
 }
 
 /// Nature des fichiers que le serveur ne connaît pas, et refus dits comme ceux de l'API.

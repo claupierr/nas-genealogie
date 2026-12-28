@@ -1,6 +1,6 @@
-// Dessin du lien entre deux personnes (donnees/liaison.js).
+// Dessin du lien entre deux personnes (donnees/liaison.ts).
 import assert from 'node:assert/strict';
-import { disposerLiaison, lireLiaison, placeLaPlusProche } from '../../web/js/donnees/liaison.js';
+import { disposerLiaison, lireLiaison, placeLaPlusProche } from '../../page/src/donnees/liaison.ts';
 
 const carte = { l: 100, h: 60, ecart: 10 }, options = { carte, pas: 110 };
 const de = (d, ref) => d.cartes.find((c) => c.personne?.ref === ref);
