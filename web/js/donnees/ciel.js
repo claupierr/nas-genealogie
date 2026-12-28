@@ -7,7 +7,8 @@ const PAS = 62;  // entre deux générations montrées, au départ
 // (référence → k), generations (nombre de celles montrées) } ; sautees : pour chaque enfant, générations écartées entre lui et ce couple, 0 pour un lien
 // direct. Une personne y est une fois, même ancêtre par plusieurs chemins ; elle porte k, generation, cran (générations montrées jusqu'à elle), `vers`
 // (celle qui la relie au centre, null pour lui), parents, enfants, conjoints (des k), et sa place de départ x, y ; donnees/tailles.js donne les tailles.
-export function lireCiel(centre, sens) {
+// directions : celles de la lignée entière, pour qu'un filtre laisse chaque branche de son côté.
+export function lireCiel(centre, sens, directions = null) {
   const personnes = [], rang = new Map(), couples = new Map(), suite = [], relayes = new Set();
   const placer = (p, generation, vers, conjoint = false) => {
     if (!rang.has(p.ref)) {
@@ -49,25 +50,29 @@ export function lireCiel(centre, sens) {
     }
     for (const e of enfants) personnes[e].parents.push(...parents);
   }
-  etoiler(personnes);
+  etoiler(personnes, directions);
   return { personnes, couples: [...couples.values()], rang, racine: centre.ref, sens, generations: new Set(personnes.map((p) => p.generation)).size - 1 };
 }
 
 // Place de départ : le centre au milieu, chaque génération sur un cercle, chaque famille dans un secteur à la mesure de ses extrémités. Les forces
 // n'ont plus qu'à détendre ce dessin sans croisement ; parti du hasard, il resterait emmêlé.
-function etoiler(personnes) {
+function etoiler(personnes, directions) {
   const suites = personnes.map(() => []), poids = personnes.map(() => 0);
   for (const { k, vers } of personnes) if (vers !== null) suites[vers].push(k);
   for (const { k } of personnes.toReversed()) poids[k] = suites[k].reduce((s, j) => s + poids[j], 0) || 1;
   const secteurs = [[0, 2 * Math.PI]];
   for (const p of personnes) {
-    const [debut, fin] = secteurs[p.k], angle = (debut + fin) / 2 + Math.PI / 2, distance = PAS * (p.cran - (p.conjoint ? 0.5 : 0));
-    p.x = distance * Math.cos(angle);
-    p.y = distance * Math.sin(angle);
+    const [debut, fin] = secteurs[p.k], distance = PAS * (p.cran - (p.conjoint ? 0.5 : 0));
+    p.direction = directions?.get(p.ref) ?? (debut + fin) / 2 + Math.PI / 2;
+    p.x = distance * Math.cos(p.direction);
+    p.y = distance * Math.sin(p.direction);
     let a = debut;
     for (const j of suites[p.k]) secteurs[j] = [a, a += (fin - debut) * poids[j] / poids[p.k]];
   }
 }
+
+// Direction de chacun autour du centre, dans la lignée entière.
+export const orientations = (centre, sens) => new Map(lireCiel(centre, sens).personnes.map((p) => [p.ref, p.direction]));
 
 // La personne et ses proches présents dans le dessin.
 export function famille(ciel, k) {

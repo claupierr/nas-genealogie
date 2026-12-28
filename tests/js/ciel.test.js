@@ -1,7 +1,7 @@
 // Constellation (donnees/ciel.js), filtres (donnees/filtres.js) et phrase du lien (donnees/parente.js).
 import assert from 'node:assert/strict';
 import { Attraction } from '../../web/js/donnees/attraction.js';
-import { bulleSous, famille, fil, lienSuivi, lireCiel } from '../../web/js/donnees/ciel.js';
+import { bulleSous, famille, fil, lienSuivi, lireCiel, orientations } from '../../web/js/donnees/ciel.js';
 import { sansCollision } from '../../web/js/donnees/etiquettes.js';
 import { lireFiltres, retenue } from '../../web/js/donnees/filtres.js';
 import { dimensionner } from '../../web/js/donnees/tailles.js';
@@ -51,6 +51,25 @@ Deno.test('forces : aucune bulle superposée, centre immobile, même dessin quel
   assert.deepEqual(places(former(0)), places(ciel));
   assert.equal(bulleSous(ciel, ps[5].x + ps[5].r - 1, ps[5].y, 0), 5);
   assert.equal(bulleSous(ciel, 1e6, 0, 10), null);
+});
+
+Deno.test('filtre : chaque branche reste de son côté, même si une autre se vide', () => {
+  const lignee = (ref, n) => personne(ref, n > 0 ? { parents: [lignee(`${ref}p`, n - 1), lignee(`${ref}m`, n - 1)] } : {});
+  const entier = personne('', { parents: [lignee('p', 6), lignee('m', 3)] }), reduit = personne('', { parents: [lignee('p', 1), lignee('m', 3)] }), directions = orientations(entier, 'ascendants');
+  const former = (centre, ...reste) => {
+    const ciel = lireCiel(centre, 'ascendants', ...reste);
+    dimensionner(ciel, { bulle: [8, 80], trait: [1, 12] });
+    new Attraction(ciel).avancer(Infinity);
+    return new Map(ciel.personnes.map((p) => [p.ref, p]));
+  };
+  const [avant, apres, neuf] = [former(entier, directions), former(reduit, directions), former(reduit)];
+  // De combien une bulle a tourné autour du centre, en degrés : la médiane, car une branche presque seule finit toujours par s'étaler.
+  const tour = (dessin) => {
+    const ecarts = [...dessin.values()].slice(1).map((b) => { const a = avant.get(b.ref); return Math.acos(Math.min(1, (a.x * b.x + a.y * b.y) / Math.hypot(a.x, a.y) / Math.hypot(b.x, b.y))) * 180 / Math.PI; });
+    return ecarts.sort((x, y) => x - y)[Math.floor(ecarts.length / 2)];
+  };
+  assert.ok(tour(apres) < 20 && tour(neuf) > 90, `${tour(apres)}° ; sans les directions : ${tour(neuf)}°`);
+  assert.deepEqual([...former(entier, directions).values()].map((p) => p.x), [...former(entier).values()].map((p) => p.x));  // sans filtre, le même dessin
 });
 
 Deno.test('prénoms : aucun chevauchement, une autre place est essayée', () => {

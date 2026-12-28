@@ -8,7 +8,7 @@ import { changerAdresse, lireAdresse, reprendreSession, suivreRetour } from '../
 import { nomComplet, pluriel, prenom, vie } from '../noyau/format.js';
 import { retenir, session } from '../noyau/session.js';
 import { Attraction } from '../donnees/attraction.js';
-import { bulleSous, famille, fil, lireCiel } from '../donnees/ciel.js';
+import { bulleSous, famille, fil, lireCiel, orientations } from '../donnees/ciel.js';
 import { colorer } from '../donnees/coloration.js';
 import { SENS, lireFiltres, lireSens, retenue } from '../donnees/filtres.js';
 import { restreindre } from '../donnees/restriction.js';
@@ -33,9 +33,9 @@ const DEGRE = Math.PI / 180, DROIT = 1;  // à un degré près, le dessin est dr
 const TAILLES = { bulle: { nom: 'Bulles', cles: ['bulle_min', 'bulle_max'], bornes: [[2, 60], [8, 240]], pas: 1, defaut: [8, 80] },
   trait: { nom: 'Traits', cles: ['trait_min', 'trait_max'], bornes: [[0.5, 10], [1, 25]], pas: 0.5, defaut: [1, 12] } };  // comme stockage/session.py
 const cadre = $('#ciel');
-let etat, centre, ciel, forces, fiche, panneau, couleurs, coloration, demande = 0;  // centre : personne au milieu, avec toute sa lignée ; ciel : ce qu'en gardent les filtres
+let etat, centre, directions, ciel, forces, fiche, panneau, couleurs, coloration, demande = 0;  // centre : personne au milieu, avec toute sa lignée ; directions : où va chaque branche ; ciel : ce qu'en gardent les filtres
 let survolee = null, appuyee = false, lien = null;  // lien : celui demandé dans la fiche, les personnes dans l'ordre
-let pose = null;            // vue posée par la page : tant qu'elle n'a pas bougé, elle suit le dessin qui se forme
+let pose = null;            // vue posée à l'ouverture d'un dessin : tant qu'elle n'a pas bougé, elle le suit pendant qu'il se forme ; un filtre la fige
 
 const vue = new Vue(cadre, () => { dessin.demander(); orienter(); }, { min: 0.02, max: 4 }, { selecteur: '#dessin', visible: (v) => dessin.visible(v) }, true);
 const dessin = new DessinCiel($('#dessin'), vue);
@@ -62,7 +62,7 @@ function montrer() {
 
 // Le dessin de ce qui est à montrer, à ses tailles.
 function composer(sens) {
-  const compose = lireCiel(restreindre(centre, garder()), sens);
+  const compose = lireCiel(restreindre(centre, garder()), sens, directions);
   dimensionner(compose, tailles());
   return compose;
 }
@@ -75,13 +75,15 @@ function choisirCouleurs(sens) {
 }
 
 // Refait le dessin si les filtres, ou le lien demandé, y changent quelqu'un. Un geste sur la frise ne fait que cacher : le dessin se refait au relâchement.
-function filtrer() {
+// Un filtre ne touche pas à la vue ; un lien demandé la recadre, pour se voir en entier.
+function filtrer(recadrer = false) {
   if (!ciel) return;  // la frise est là avant le dessin
   const nouveau = composer(ciel.sens);
   if (nouveau.personnes.length !== ciel.personnes.length || nouveau.personnes.some((p) => !ciel.rang.has(p.ref))) {
     ciel = nouveau;
+    if (!recadrer) pose = null;
     survolee = null;
-    former();
+    former(recadrer);
   }
   montrerCommandes();
   montrer();
@@ -151,9 +153,9 @@ function choisir(ref, relire = false) {
   suivreAdresse(relire);
 }
 
-// Relit l'adresse : dessin (seulement s'il change, ou si `relire`), personne, filtres.
-async function suivreAdresse(relire = false) {
-  const numero = ++demande, adresse = lireAdresse(), ref = adresse.get('personne') ?? etat.centrale, sens = lireSens(adresse);
+// Relit l'adresse : dessin (seulement s'il change, ou si `relire`), personne, filtres. `retour` : par Précédent, qui ne vise que si la personne change.
+async function suivreAdresse(relire = false, retour = false) {
+  const numero = ++demande, avant = fiche?.ref, adresse = lireAdresse(), ref = adresse.get('personne') ?? etat.centrale, sens = lireSens(adresse);
   const autour = adresse.get('autour') ?? ref, connu = !relire && ciel?.racine === autour && ciel.sens === sens && ciel.rang.has(ref);
   cadre.classList.toggle('calcul', !connu);
   try {
@@ -163,6 +165,7 @@ async function suivreAdresse(relire = false) {
     fiche = lue;
     if (!connu) {
       centre = lignee;
+      directions = orientations(centre, sens);
       lien = null;
       ciel = composer(sens);
       choisirCouleurs(sens);
@@ -175,12 +178,12 @@ async function suivreAdresse(relire = false) {
     montrer();
     panneau.montrer(fiche);
     document.title = `${nomComplet(fiche)}, ${sens} — Généalogie`;
-    if (connu) viser(ciel.personnes[choisie()]);
+    if (connu && !(retour && fiche.ref === avant)) viser(ciel.personnes[choisie()]);
   } catch (erreur) { signaler(erreur.message, true); } finally { if (numero === demande) cadre.classList.remove('calcul'); }
 }
 
 function montrerChemin(personnes) {
-  if (personnes || lien) { lien = personnes; filtrer(); } else montrer();
+  if (personnes || lien) { lien = personnes; filtrer(!!personnes); } else montrer();
   const dehors = (personnes ?? []).filter((p) => !ciel.rang.has(p.ref)).length;
   if (dehors) signaler(`${pluriel(dehors, 'personne')} du chemin ${dehors > 1 ? 'ne figurent' : 'ne figure'} pas dans ce dessin.`);
 }
@@ -260,8 +263,8 @@ try {
     montrerTailles();
     vue.angle = (session.rotation ?? 0) * DEGRE;
     panneau = new Panneau(etat, { surChoix: choisir, surChemin: montrerChemin, surCentrale: () => suivreAdresse() });
-    const montrerFiltres = preparerFiltres(etat, filtrer, { surApercu: () => { if (ciel) montrer(); } });
-    suivreRetour(() => { montrerFiltres(); filtrer(); suivreAdresse(); });
+    const montrerFiltres = preparerFiltres(etat, () => filtrer(), { surApercu: () => { if (ciel) montrer(); } });
+    suivreRetour(() => { montrerFiltres(); filtrer(); suivreAdresse(false, true); });
     $('#ecran').hidden = false;
     let largeur = 0, hauteur = 0;
     new ResizeObserver(() => {

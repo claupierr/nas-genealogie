@@ -488,6 +488,26 @@ class Pages(unittest.TestCase):
         n.toucher(*self.bulle(n, "1-I1"))
         n.attendre(f"location.search.includes('personne=1-I1') && {qui} !== '{personne}'")
 
+    def test_constellation_filtre_sans_recadrer(self):
+        """Une période ou une branche refait le dessin sans toucher à la vue, ni déplacer les branches ; Précédent non plus."""
+        n = self.ouvrir_ciel("?personne=1-I3")
+        x, y = self.bulle(n, "1-I1")
+        n.evaluer("document.querySelector('#ciel').dispatchEvent(new WheelEvent('wheel', { deltaY: 0, cancelable: true }))")
+        vue, depart = "[vueCiel.x, vueCiel.y, vueCiel.echelle, vueCiel.angle]", n.evaluer(COMPTE)
+        avant = n.evaluer(vue)
+        n.evaluer(self.CHAMP % ("#filtres [name=branche]", "1"))
+        n.attendre(f"{COMPTE} !== '{depart}' && {CIEL_PRET}")
+        self.assertEqual(n.evaluer(vue), avant)
+        n.pointer(x, y)
+        n.attendre("document.querySelector('#qui b').textContent.includes('Henri')")  # toujours sous la souris
+        n.evaluer("history.back()")
+        n.attendre(f"{COMPTE} === '{depart}' && {CIEL_PRET} && !document.querySelector('#ciel').classList.contains('calcul')")
+        self.image(n)
+        self.assertEqual(n.evaluer(vue), avant)
+        n.glisser_doigt(*self.piste(n, "de"), *self.piste(n, "a"))
+        n.attendre(f"{COMPTE} !== '{depart}' && {CIEL_PRET}")
+        self.assertEqual(n.evaluer(vue), avant)
+
     def test_constellation_telephone(self):
         n = self.ouvrir_ciel("?personne=1-I3&autour=1-I3", 390, 844)
         self.assertEqual(n.evaluer("[document.documentElement.scrollWidth, document.documentElement.scrollHeight]"), [390, 844])
