@@ -5,9 +5,11 @@ le disque système : ≈ 19 ms par validation, soit 0,8 s pour la suite). Repli 
 habituel si /dev/shm manque.
 """
 import atexit
+import os
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 _MEMOIRE = Path("/dev/shm")
@@ -26,6 +28,18 @@ def preparer(prefixe: str = "genealogie-test-") -> tuple[Path, Path]:
     source = racine / "source"
     source.mkdir()
     return source, racine / "donnees"
+
+
+def insister(action) -> None:
+    """Remplacer ou effacer une base : Windows le refuse tant qu'une lecture dure, l'application réessaie de même (`stockage/bascule.rs`)."""
+    limite = time.monotonic() + 30
+    while True:
+        try:
+            return action()
+        except PermissionError:
+            if os.name != "nt" or time.monotonic() > limite:
+                raise
+            time.sleep(0.02)
 
 
 sys.dont_write_bytecode = True

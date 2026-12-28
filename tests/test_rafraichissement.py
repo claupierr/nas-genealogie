@@ -36,8 +36,8 @@ class Rafraichissement(unittest.TestCase):
                 f.unlink()
         for f, octets in self.reference.items():
             (DONNEES / f"{f}.essai").write_bytes(octets)
-            (DONNEES / f"{f}.essai").replace(DONNEES / f)  # d'un coup, comme l'application : une préparation de dessin peut être en cours
-        (DONNEES / "arbre-precedente.sqlite").unlink(missing_ok=True)
+            socle.insister(lambda: (DONNEES / f"{f}.essai").replace(DONNEES / f))  # d'un coup, comme l'application : une préparation de dessin peut être en cours
+        socle.insister(lambda: (DONNEES / "arbre-precedente.sqlite").unlink(missing_ok=True))
         if self.lire("/api/etat")["tache"]["phase"] == "confirmation":  # laissée par un essai interrompu
             self.client.post("/api/donnees/confirmer", json={"accepter": False})
 
