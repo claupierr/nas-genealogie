@@ -1,16 +1,16 @@
 // Écran Lieux à vérifier : communes sans position, ou dont la position contredit le département. Une correction vaut pour toutes leurs occurrences.
-import { $, $$, creer } from '../noyau/dom.js';
+import { $, creer, enfoncer, surAppui } from '../noyau/dom.js';
 import { envoyer, lire } from '../noyau/api.js';
-import { signaler } from '../noyau/message.js';
-import { activerOndulations } from '../noyau/mouvement.js';
-import { poserPictos } from '../noyau/pictos.js';
+import { signaler, tenter } from '../noyau/message.js';
 import { nombre, pluriel } from '../noyau/format.js';
-import { activerReplis } from '../rendu/animation.js';
+import { suivreFrappe } from '../gestes/frappe.js';
+import { bouton } from '../rendu/elements.js';
 import { creerFond } from '../rendu/fond.js';
 import { Marker } from '../../vendor/maplibre/maplibre-gl.mjs';
+import { preparer } from './demarrage.js';
 
 const ETATS = { absent: 'sans position', douteux: 'position contraire au département', corrige: 'corrigé', ecarte: 'laissé hors de la carte' };
-let lieux = [], choisi = null, corriges = false, carte, reperes = [], repere = null, attente;
+let lieux = [], choisi = null, corriges = false, carte, reperes = [], repere = null;
 
 const precision = (l) => [l.code, l.departement, l.pays].filter(Boolean).join(', ');
 const aVerifier = (l) => l.etat === 'absent' || l.etat === 'douteux';
@@ -21,10 +21,10 @@ const visibles = () => lieux.filter((l) => aVerifier(l) !== corriges);
 function montrerListe() {
   const liste = visibles(), propositions = lieux.filter((l) => l.proposition).length;
   $('#resume').textContent = `${nombre(lieux.filter(aVerifier).length)} à vérifier, ${pluriel(lieux.filter((l) => !aVerifier(l)).length, 'traité')}`;
-  for (const b of $$('[data-corriges]')) b.setAttribute('aria-pressed', (b.dataset.corriges === '1') === corriges);
+  enfoncer('corriges', (v) => (v === '1') === corriges);
   $('#tout-accepter').hidden = corriges || !propositions;
   $('#tout-accepter').textContent = `Accepter les ${nombre(propositions)} propositions`;
-  $('#lieux').replaceChildren(...liste.map((l) => creer('li', {}, creer('button', { type: 'button', className: 'lieu', ariaPressed: l === choisi, onclick: () => choisir(l) },
+  $('#lieux').replaceChildren(...liste.map((l) => creer('li', {}, bouton({ className: 'lieu', ariaPressed: l === choisi, onclick: () => choisir(l) },
     creer('b', { textContent: l.commune }), creer('small', { textContent: precision(l) }),
     creer('small', { textContent: `${pluriel(l.personnes, 'personne')} · ${ETATS[l.etat]}${l.proposition ? ` · proposé : ${l.proposition.motif}` : ''}` })))));
   if (!liste.length) $('#lieux').append(creer('li', { className: 'discret', textContent: corriges ? 'Aucune correction.' : 'Tous les lieux sont situés.' }));
@@ -71,13 +71,13 @@ function choisir(l) {
 }
 
 async function corriger(corrections, message) {
-  try {
+  await tenter(async () => {
     await envoyer('PUT', '/api/lieux', { corrections });
     signaler(message);
     const rang = visibles().indexOf(choisi);
     lieux = await lire('/api/lieux');
     choisir(visibles()[Math.max(0, rang)] ?? null);  // le suivant prend sa place dans la liste
-  } catch (erreur) { signaler(erreur.message, true); }
+  });
 }
 
 $('#accepter').onclick = () => corriger([{ cle: choisi.cle, point: choisi.proposition.point }], 'Position enregistrée');
@@ -86,28 +86,21 @@ $('#enregistrer').onclick = () => corriger([{ cle: choisi.cle, point: repere.poi
 $('#ecarter').onclick = () => corriger([{ cle: choisi.cle, point: 'ecarte' }], 'Lieu laissé hors de la carte');
 $('#annuler').onclick = () => corriger([{ cle: choisi.cle, point: null }], 'Correction retirée');
 $('#tout-accepter').onclick = () => corriger(lieux.filter((l) => l.proposition).map((l) => ({ cle: l.cle, point: l.proposition.point })), 'Propositions acceptées : elles sont dans « Traités »');
-for (const b of $$('[data-corriges]')) b.onclick = () => { corriges = b.dataset.corriges === '1'; choisir(null); };
+surAppui('corriges', (v) => { corriges = v === '1'; choisir(null); });
 
-$('#trouver').oninput = (e) => {
-  clearTimeout(attente);
-  attente = setTimeout(async () => {
-    try {
-      const texte = e.target.value, trouves = texte.trim() ? await lire(`/api/lieux/recherche?q=${encodeURIComponent(texte)}`) : [];
-      if (texte !== e.target.value) return;  // une frappe plus récente
-      $('#trouves').replaceChildren(...trouves.map((t) => creer('li', {}, creer('button', { type: 'button', className: 'lieu',
-        onclick: () => { $('#trouves').replaceChildren(); placer(t.point); viser(t.point, 9); } }, creer('b', { textContent: t.nom }), creer('small', { textContent: t.precision })))));
-    } catch (erreur) { signaler(erreur.message, true); }
-  }, 150);
-};
+suivreFrappe($('#trouver'), () => tenter(async () => {
+  const texte = $('#trouver').value, trouves = texte.trim() ? await lire(`/api/lieux/recherche?q=${encodeURIComponent(texte)}`) : [];
+  if (texte !== $('#trouver').value) return;  // une frappe plus récente
+  $('#trouves').replaceChildren(...trouves.map((t) => creer('li', {}, bouton({ className: 'lieu', onclick: () => { $('#trouves').replaceChildren(); placer(t.point); viser(t.point, 9); } },
+    creer('b', { textContent: t.nom }), creer('small', { textContent: t.precision })))));
+}));
 
 // --- Démarrage ---
 
-poserPictos();
-activerOndulations();
-activerReplis();
+preparer();
 carte = creerFond($('#fond'), { villes: true });
 carte.on('click', (e) => { if (choisi) placer([e.lngLat.lat, e.lngLat.lng]); });
-try {
+tenter(async () => {
   lieux = await lire('/api/lieux');
   montrerListe();
-} catch (erreur) { signaler(erreur.message, true); }
+});

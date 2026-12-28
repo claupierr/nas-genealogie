@@ -38,8 +38,8 @@ function suivre() {
 }
 
 // recue : la session du serveur. À appeler avant toute lecture de l'adresse.
-export function reprendreSession(recue, signalerErreur) {
-  ouvrirSession(recue, signalerErreur);
+export function reprendreSession(recue) {
+  ouvrirSession(recue);
   const actuels = lireAdresse();
   changerAdresse(Object.fromEntries(RETENUS.filter((c) => !actuels.has(c)).map((c) => [c, session[c] ?? null])), true);
   suivre();

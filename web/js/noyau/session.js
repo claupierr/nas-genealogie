@@ -1,18 +1,18 @@
 // Session : ce que l'on regarde et comment, gardé sur le serveur, donc commun à tous les appareils. Un changement vaut aussitôt ; il est envoyé
 // peu après, et au plus tard quand la page se ferme.
 import { envoyer } from './api.js';
+import { signaler } from './message.js';
 
 const DELAI = 500;                      // ms : les gestes continus (frise, réglettes) ne font qu'un envoi
 const CLE = 'genealogie-session', PASSAGE = 10_000;  // ms : d'un écran au suivant
 
 export const session = {};
-let ouverte = false, aEnvoyer = {}, minuterie = null, surErreur;
+let ouverte = false, aEnvoyer = {}, minuterie = null;
 
 // recue : celle du serveur (/api/etat). L'écran quitté à l'instant a pu envoyer des choix que le serveur n'avait pas encore reçus : ils passent devant.
-export function ouvrirSession(recue, signalerErreur) {
+export function ouvrirSession(recue) {
   const { heure = 0, choix = {} } = JSON.parse(sessionStorage.getItem(CLE) ?? '{}');
   sessionStorage.removeItem(CLE);
-  surErreur = signalerErreur;
   ouverte = true;
   Object.assign(session, recue, Date.now() - heure < PASSAGE ? choix : {});
 }
@@ -31,7 +31,7 @@ async function transmettre() {
   aEnvoyer = {};
   if (!Object.keys(choix).length) return;
   try { await envoyer('PATCH', '/api/session', choix, { keepalive: true }); }  // achevé même si la page se ferme
-  catch (erreur) { surErreur(`Choix non enregistrés : ${erreur.message}`, true); }
+  catch (erreur) { signaler(`Choix non enregistrés : ${erreur.message}`, true); }
 }
 
 addEventListener('pagehide', () => {

@@ -7,6 +7,7 @@ import { distinguer, mesureDe, periode, phraseMoitie } from '../donnees/statisti
 import { animerHauteur } from './animation.js';
 import { ligneBarre } from './barres.js';
 import { Legende } from './couleurs.js';
+import { bouton, discret } from './elements.js';
 import { aires, courbe } from './evolution.js';
 import { suivreTheme } from './toile.js';
 
@@ -19,11 +20,11 @@ export class Carte {
   // carte : voir donnees/statistiques.js ; ouvrir(criteres) : liste demandée ; surOption() : « Tous les prénoms » basculé
   constructor(carte, { ouvrir, surOption }) {
     Object.assign(this, { carte, ouvrir, vue: carte.vues[0], etendue: false });
-    this.phrase = creer('p', { className: 'discret' });
+    this.phrase = discret('');
     this.contenu = creer('div', { className: 'blocs' });
-    this.choix = carte.vues.length > 1 && creer('div', { className: 'vues', role: 'group', ariaLabel: `${carte.titre} : vues` }, carte.vues.map((v) => creer('button', { type: 'button', textContent: v.nom,
+    this.choix = carte.vues.length > 1 && creer('div', { className: 'vues', role: 'group', ariaLabel: `${carte.titre} : vues` }, carte.vues.map((v) => bouton({ textContent: v.nom,
       onclick: () => { Object.assign(this, { vue: v, etendue: false }); this.dessiner(); } })));
-    this.note = creer('p', { className: 'discret' });
+    this.note = discret('');
     this.option = carte.option && creer('label', { className: 'option' }, creer('input', { type: 'checkbox', onchange: surOption }), 'Compter tous les prénoms, pas seulement le premier');
     if (carte.vues.some((v) => v.blocs[0].forme === 'aires')) {
       this.legende = new Legende(() => this.dessiner());
@@ -72,27 +73,27 @@ export class Carte {
     this.contenu.replaceChildren(...parties.map((p) => creer('div', {}, p.titre && creer('h3', { textContent: p.titre }), creer('ul', {}, p.visibles.map((l) => {
       const detail = p.forme === 'periodes' ? periode(l.tranche) : p.forme === 'anciennete' ? l.depuis && `dès ${court(...l.depuis)}` : l.complement;
       return ligneBarre(l, maximum, detail, () => this.ouvrir({ mesure: p.mesure, cle: l.cle, tranche: l.tranche, sexe: p.sexe }));
-    })))), ...[parties.every((p) => !p.lignes.length) && creer('p', { className: 'discret', textContent: VIDE }),
-      (restent || this.etendue) && creer('button', { type: 'button', className: 'lien voir-plus', textContent: this.etendue ? 'Voir moins' : 'Voir plus', onclick: () => animerHauteur(this.element, () => { this.etendue = !this.etendue; this.dessiner(); }) }),
+    })))), ...[parties.every((p) => !p.lignes.length) && discret(VIDE),
+      (restent || this.etendue) && bouton({ className: 'lien voir-plus', textContent: this.etendue ? 'Voir moins' : 'Voir plus', onclick: () => animerHauteur(this.element, () => { this.etendue = !this.etendue; this.dessiner(); }) }),
       moitie && creer('p', { textContent: moitie })].filter(Boolean));
   }
 
   #tracer(points, { mesure, mots }) {
-    this.contenu.replaceChildren(...(points.length ? [courbe(points, mots, (tranche) => this.ouvrir({ mesure, tranche })), creer('p', { className: 'discret', textContent: mots.taux ? LECTURE_TAUX : LECTURE })]
-      : [creer('p', { className: 'discret', textContent: VIDE })]));
+    this.contenu.replaceChildren(...(points.length ? [courbe(points, mots, (tranche) => this.ouvrir({ mesure, tranche })), discret(mots.taux ? LECTURE_TAUX : LECTURE)]
+      : [discret(VIDE)]));
   }
 
   // Valeurs dans l'ordre du serveur ; les personnes sans date de naissance n'ont pas de période.
   #empiler({ evolution: points, sections: [{ lignes }] }, { mesure, mots }) {
     const presentes = lignes.map((l) => l.cle).filter((v) => points.some((p) => p.parts[v]));
-    if (!points.length) { this.contenu.replaceChildren(creer('p', { className: 'discret', textContent: VIDE })); return; }
+    if (!points.length) { this.contenu.replaceChildren(discret(VIDE)); return; }
     this.legende.montrer({ classes: presentes.map((v) => [couleurDomaine(v), v]) }, this.carte.titre);
     this.contenu.replaceChildren(aires(points, presentes, mots, couleurDomaine, (tranche, cle) => this.ouvrir({ mesure, cle, tranche })), ...this.legende.elements,
-      creer('p', { className: 'discret', textContent: LECTURE_PARTS }));
+      discret(LECTURE_PARTS));
   }
 
   #nombre(nom, mesure, donnees) {
     const criteres = { differents: { valeurs: mesure, tri: this.vue.blocs[0].forme === 'anciennete' ? 'anciennete' : undefined }, connus: { mesure }, base: { mesure, ensemble: 1 } }[nom];
-    return creer('button', { type: 'button', className: 'nombre', textContent: nombre(donnees[nom]), onclick: () => this.ouvrir(criteres) });
+    return bouton({ className: 'nombre', textContent: nombre(donnees[nom]), onclick: () => this.ouvrir(criteres) });
   }
 }

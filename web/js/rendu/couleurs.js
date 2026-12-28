@@ -1,8 +1,10 @@
 // Couleurs d'une lignée (donnees/coloration.js) à l'écran : couleur CSS de chaque nom, légende où se choisit la palette, choix de la variable.
+import { limiter } from '../noyau/calcul.js';
 import { creer } from '../noyau/dom.js';
 import { retenir, session } from '../noyau/session.js';
 import { RANGS, VARIABLES } from '../donnees/coloration.js';
 import { CATEGORIES, DEGRADES, categorie, degrade, enCss } from '../donnees/palettes.js';
+import { bouton } from './elements.js';
 import { couleur, suivreTheme } from './toile.js';
 
 export const INCONNUE = 'gris';  // traits d'une valeur inconnue ; sa bulle est en creux
@@ -46,19 +48,19 @@ export class Legende {
   }
 
   #bouton(proprietes, ...contenu) {
-    const bouton = creer('button', { type: 'button', title: 'Changer les couleurs', popoverTargetElement: this.boite, ...proprietes }, ...contenu);
-    bouton.addEventListener('click', () => { this.touche = bouton; });
-    return bouton;
+    const touche = bouton({ title: 'Changer les couleurs', popoverTargetElement: this.boite, ...proprietes }, ...contenu);
+    touche.addEventListener('click', () => { this.touche = touche; });
+    return touche;
   }
 
   // Sous la légende, ou au-dessus si elle est en bas de l'écran.
   #ouvrir() {
     const { classes, gradient } = this.legende, cle = classes ? 'palette' : 'degrade', palettes = classes ? CATEGORIES : DEGRADES, actuelle = choisie(cle, palettes);
-    this.boite.replaceChildren(...palettes.map(([valeur, nom], k) => creer('button', { type: 'button', ariaPressed: valeur === actuelle, dataset: { palette: valeur },
+    this.boite.replaceChildren(...palettes.map(([valeur, nom], k) => bouton({ ariaPressed: valeur === actuelle, dataset: { palette: valeur },
       onclick: () => { this.boite.hidePopover(); retenir({ [cle]: k ? valeur : null }); this.montrer(this.legende, this.nom); this.surPalette(); } },
       creer('span', {}, nom), classes ? creer('span', { className: 'puces' }, classes.filter(([c]) => c && c !== INCONNUE).map(([c]) => puce(c, { palette: valeur }))) : bande(gradient, { degrade: valeur }))));
     const { left, top, bottom } = this.touche.getBoundingClientRect(), dessous = bottom < innerHeight / 2;
-    Object.assign(this.boite.style, { left: `${Math.max(8, Math.min(left, innerWidth - LARGEUR - 8))}px`, top: dessous ? `${bottom + 8}px` : 'auto', bottom: dessous ? 'auto' : `${innerHeight - top + 8}px` });
+    Object.assign(this.boite.style, { left: `${limiter(left, 8, innerWidth - LARGEUR - 8)}px`, top: dessous ? `${bottom + 8}px` : 'auto', bottom: dessous ? 'auto' : `${innerHeight - top + 8}px` });
   }
 }
 

@@ -230,9 +230,8 @@ summary { min-height: 32px; line-height: 32px; color: var(--texte-2); cursor: po
 #ciel-carte { position: relative; flex: 1; min-height: 0; gap: 6px; padding: 14px 0 0; overflow: hidden; }
 .entete-ciel { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding: 0 14px; }
 .place-legende:has(> select), #legende { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-width: 0; }
-.entete-ciel .legende, #legende .legende { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .entete-ciel .legende :is(li, button) { gap: 7px; }
-.blocs .legende { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.blocs .legende { font-size: 13px; }
 .entete-ciel #qui { margin-left: auto; }
 #ciel { position: relative; flex: 1; min-height: 0; touch-action: none; cursor: grab; user-select: none; }
 #ciel.sur-bulle { cursor: pointer; }
@@ -359,7 +358,7 @@ input[type="range"] { width: 100%; height: 40px; margin: 0; accent-color: var(--
 .resume { display: grid; gap: 14px; }
 .resume dt { font-size: 13px; color: var(--texte-2); }
 .resume dd { margin-top: -14px; }
-.legende { display: grid; gap: 8px; font-size: 14px; }
+.legende { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
 .legende li, .legende button { display: flex; align-items: center; gap: 10px; }
 .legende button { padding: 0; border: 0; border-radius: 6px; background: none; text-align: left; white-space: nowrap; }
 .legende button:hover { color: var(--focus); }

@@ -3,8 +3,8 @@ import { departs, lienSuivi } from '../donnees/ciel.js';
 import { sansCollision } from '../donnees/etiquettes.js';
 import { versEcran } from '../noyau/repere.js';
 import { dates, enTitre, nom, pluriel, prenom } from '../noyau/format.js';
-import { INCONNUE, cssDe } from './couleurs.js';
-import { Toile, couleur } from './toile.js';
+import { INCONNUE } from './couleurs.js';
+import { ToileLignee } from './lignee.js';
 
 const RAYON_NOM = 5;        // pixels : en deçà, une bulle ne porte pas de nom
 const RAYON_DETAIL = 2;     // en deçà : pas de contour
@@ -13,14 +13,13 @@ const LETTRES = 30;         // d'une profession, au plus
 const ESTOMPE = 0.13;
 const LONGUEUR_PONT = 110;  // pixels
 const LIGNE = 13;           // d'une ligne de texte à la suivante
-const POINTILLE = [2, 7];   // pixels : lien par-dessus des générations écartées
 const SUIVI = { trait: 4, rayon: 4 };  // au moins, en pixels : le lien suivi se voit de loin
 const CENTRE = { rayon: 11, halo: 8 };  // en pixels, au moins ; et place que prend son double anneau
 const PAS_TRAIT = 0.5;      // pixels : les traits d'épaisseurs voisines se tracent ensemble
 
 const couper = (texte) => (texte.length > LETTRES ? `${texte.slice(0, LETTRES - 1).trimEnd()}…` : texte);
 
-export class DessinCiel extends Toile {
+export class DessinCiel extends ToileLignee {
   constructor(canvas, vue) {
     super(canvas);
     this.vue = vue;
@@ -32,7 +31,7 @@ export class DessinCiel extends Toile {
   montrer(etat) {
     if (etat.ciel !== this.etat?.ciel || etat.coloration !== this.etat.coloration) {
       this.noms = etat.ciel.personnes.map(etat.coloration.de);
-      this.teintes = new Map();  // la palette a pu changer
+      this.oublierTeintes();
     }
     this.etat = etat;
     this.suivis = new Set(etat.suite);
@@ -45,17 +44,9 @@ export class DessinCiel extends Toile {
     return !!this.etat?.ciel.personnes.some((p) => this.dedans(...versEcran(vue, p.x, p.y)));
   }
 
-  #teinte(nomCouleur) {
-    if (!this.teintes.has(nomCouleur)) this.teintes.set(nomCouleur, cssDe(nomCouleur));
-    return this.teintes.get(nomCouleur);
-  }
-
   dessiner() {
     if (!this.etat || !this.canvas.width) return;
-    if (!this.couleurs) {
-      this.couleurs = { texte: couleur('texte'), fond: couleur('surface'), discret: couleur('texte-2'), centre: couleur('or') };
-      this.teintes = new Map();
-    }
+    this.lireCouleurs();
     const { ctx, vue, l, h } = this, { ciel, accent, garde } = this.etat;
     this.places = ciel.personnes.map((p) => versEcran(vue, p.x, p.y));
     this.rayons = ciel.personnes.map((p) => Math.max(p.r * vue.echelle, p.k === 0 ? CENTRE.rayon : this.suivis.has(p.k) ? SUIVI.rayon : 0));
@@ -80,16 +71,15 @@ export class DessinCiel extends Toile {
     return Math.max(0.5, Math.min(trait, 1.6 * this.rayons[k]));
   }
 
-  // Un seul tracé par couleur et épaisseur : bien plus rapide que des milliers de petits.
   #liens(montrees, actives) {
-    const { ctx, l, h } = this, { ciel } = this.etat, { personnes, couples } = ciel, traces = new Map();
+    const { l, h } = this, { ciel } = this.etat, { personnes, couples } = ciel, traces = new Map();
     this.ponts = [];  // milieux des pointillés assez longs pour porter leur nombre de générations
     const tracer = ([x1, y1], [x2, y2], nomCouleur, large, actif, sautees = 0) => {
       if (Math.max(x1, x2) < 0 || Math.min(x1, x2) > l || Math.max(y1, y2) < 0 || Math.min(y1, y2) > h) return;
       const pointille = sautees > 0, epaisseur = pointille ? 1.5 : Math.ceil(large / PAS_TRAIT) * PAS_TRAIT, cle = `${nomCouleur} ${epaisseur} ${actif} ${pointille}`;
       if (pointille && actif && Math.hypot(x2 - x1, y2 - y1) > LONGUEUR_PONT) this.ponts.push({ x: (x1 + x2) / 2, y: (y1 + y2) / 2, sautees });
       let trace = traces.get(cle);
-      if (!trace) traces.set(cle, trace = { chemin: new Path2D(), nomCouleur, epaisseur, actif, pointille });
+      if (!trace) traces.set(cle, trace = { chemin: new Path2D(), nomCouleur, epaisseur, opacite: actif ? 0.7 : ESTOMPE, pointille, devant: actif });
       trace.chemin.moveTo(x1, y1);
       trace.chemin.lineTo(x2, y2);
     };
@@ -106,15 +96,7 @@ export class DessinCiel extends Toile {
         }
       }
     }
-    for (const { chemin, nomCouleur, epaisseur, actif, pointille } of [...traces.values()].sort((a, b) => a.actif - b.actif)) {
-      ctx.globalAlpha = actif ? 0.7 : ESTOMPE;
-      ctx.lineWidth = epaisseur;
-      ctx.strokeStyle = this.#teinte(nomCouleur);
-      ctx.setLineDash(pointille ? POINTILLE : []);
-      ctx.stroke(chemin);
-    }
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 1;
+    this.tracer(traces);
   }
 
   #milieu([a, b = a]) {
@@ -130,7 +112,7 @@ export class DessinCiel extends Toile {
       const loin = personnes[b].generation > personnes[a].generation ? b : a;
       ctx.setLineDash(sautees ? [3, 9] : []);
       ctx.lineWidth = Math.max(SUIVI.trait, sautees ? 0 : this.#epaisseur(personnes[loin]) + 1);
-      ctx.strokeStyle = this.#teinte(this.noms[loin]);
+      ctx.strokeStyle = this.teinte(this.noms[loin]);
       ctx.beginPath();
       ctx.moveTo(...this.places[a]);
       ctx.lineTo(...this.#milieu(parents));
@@ -159,11 +141,11 @@ export class DessinCiel extends Toile {
   #bulles(personnes) {
     const { ctx, couleurs, vue: { echelle: e } } = this, ks = personnes.map((p) => p.k).filter((k) => k), epaisseur = Math.min(2.5, 2.4 * e);
     for (const [nomCouleur, siens] of Map.groupBy(ks, (k) => this.noms[k])) {
-      ctx.fillStyle = nomCouleur === null ? couleurs.fond : this.#teinte(nomCouleur);
+      ctx.fillStyle = nomCouleur === null ? couleurs.fond : this.teinte(nomCouleur);
       ctx.beginPath();
       for (const k of siens) this.#cercle(k);
       ctx.fill();
-      if (nomCouleur === null) this.#cerner(siens, Math.min(2, epaisseur), this.#teinte(INCONNUE), -1);
+      if (nomCouleur === null) this.#cerner(siens, Math.min(2, epaisseur), this.teinte(INCONNUE), -1);
     }
     this.#cerner(personnes.filter((p) => p.k && p.vivant && this.rayons[p.k] >= RAYON_DETAIL).map((p) => p.k), epaisseur, couleurs.texte, -epaisseur / 2);
     const { choisie } = this.etat;

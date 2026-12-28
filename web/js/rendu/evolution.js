@@ -5,6 +5,7 @@ import { ANS_PAR_TRANCHE, ASSEZ, dire, direParts, disposer, empiler, reperes, to
 import { periode } from '../donnees/statistiques.js';
 import { annoncer } from './bulle.js';
 import { cssDe } from './couleurs.js';
+import { bouton } from './elements.js';
 
 const [L, H] = [340, 190], MARGES = { gauche: 32, droite: 10, haut: 10, bas: 24 }, SEULE = 6;  // SEULE : demi-largeur d'une bande sans voisine
 const HAUTEUR = H - MARGES.haut - MARGES.bas;
@@ -30,10 +31,10 @@ function contour(suite, x, y, bornesDe) {
 
 // Un bouton par période, sur toute la hauteur. textesDe(p) ; surClic(p, e)
 const poser = (nom, cadre, points, x, textesDe, surClic) => creer('div', { className: 'evolution', role: 'group', ariaLabel: nom }, cadre, points.map((p) => {
-  const textes = textesDe(p), bouton = creer('button', { type: 'button', dataset: { tranche: p.tranche }, ariaLabel: `${periode(p.tranche)} : ${textes.join(', ')}`,
+  const textes = textesDe(p), touche = bouton({ dataset: { tranche: p.tranche }, ariaLabel: `${periode(p.tranche)} : ${textes.join(', ')}`,
     style: `left: ${100 * x(p.tranche) / L}%; width: ${100 * (x(p.tranche + ANS_PAR_TRANCHE) - x(p.tranche)) / L}%`, onclick: (e) => surClic(p, e) });
-  annoncer(bouton, periode(p.tranche), textes);
-  return bouton;
+  annoncer(touche, periode(p.tranche), textes);
+  return touche;
 }));
 
 // mots : voir donnees/evolution.js ; surPeriode(tranche)
@@ -54,7 +55,7 @@ export function aires(points, ordre, { qui }, couleurDe, surPart) {
   }
   return poser('Parts, par 25 ans', cadre, points, x, (p) => direParts(p, qui), (p, e) => {
     const suite = suites.find((s) => s.some((q) => q.tranche === p.tranche)), k = suite.findIndex((q) => q.tranche === p.tranche);
-    const bouton = e.currentTarget.getBoundingClientRect(), graphe = cadre.getBoundingClientRect(), hauteur = (e.clientY - graphe.top) / graphe.height * H;
-    surPart(p.tranche, e.detail ? toucher(suite, k, (e.clientX - bouton.left) / bouton.width, 100 * (H - MARGES.bas - hauteur) / HAUTEUR) : undefined);  // detail nul : au clavier
+    const colonne = e.currentTarget.getBoundingClientRect(), graphe = cadre.getBoundingClientRect(), hauteur = (e.clientY - graphe.top) / graphe.height * H;
+    surPart(p.tranche, e.detail ? toucher(suite, k, (e.clientX - colonne.left) / colonne.width, 100 * (H - MARGES.bas - hauteur) / HAUTEUR) : undefined);  // detail nul : au clavier
   });
 }

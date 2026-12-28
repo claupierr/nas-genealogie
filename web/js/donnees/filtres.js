@@ -3,15 +3,18 @@
 // Lignée d'une personne : ses ascendants, sauf demande contraire.
 export const SENS = ['ascendants', 'descendants'];
 export const lireSens = (adresse) => (adresse.get('sens') === SENS[1] ? SENS[1] : SENS[0]);
+export const ecrireSens = (sens) => (sens === SENS[0] ? null : sens);
 
-const entier = (texte) => (/^\d{1,4}$/.test(texte ?? '') ? Number(texte) : null);
+// Personne dont on montre la lignée : ouvrir la fiche d'une autre ne la change pas.
+export const lireFocus = (adresse, centrale) => adresse.get('autour') ?? adresse.get('personne') ?? centrale;
 
-// Année dans l'adresse ou la session : « tout » s'il n'y a pas de limite.
-export const lireAnnee = entier;
+// Année ou branche ; null pour « tout », ou rien.
+export const lireEntier = (texte) => (/^\d{1,4}$/.test(texte ?? '') ? Number(texte) : null);
+
 export const ecrireAnnee = (annee) => (annee === null ? 'tout' : String(annee));
 
 export function lireFiltres(adresse) {
-  return { branche: entier(adresse.get('branche')), de: lireAnnee(adresse.get('de')), a: lireAnnee(adresse.get('a')) };
+  return { branche: lireEntier(adresse.get('branche')), de: lireEntier(adresse.get('de')), a: lireEntier(adresse.get('a')) };
 }
 
 // Fait daté d'une personne de cette branche : la période porte sur l'année du fait.

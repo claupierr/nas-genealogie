@@ -1,8 +1,9 @@
 // Frise de la période : années ↔ places sur la piste, étendue de la barre, période choisie dedans.
 // Barre et période : { de, a }, des années, ou null pour « aucune limite ». Une borne de la période posée au bout de la piste limite à ce bout, sauf si
 // la barre n'a elle-même pas de limite de ce côté : les personnes plus anciennes que la piste sont alors comprises.
-export const PAS_BARRE = 50;
-const limiter = (v, min, max) => Math.max(min, Math.min(max, v));
+import { limiter } from '../noyau/calcul.js';
+
+const PAS_BARRE = 50;
 
 // Années de la piste : { min, max, libre: { de, a } } (pas de limite de ce côté). ancienne : première année proposée ; derniere : cette année.
 export function lireEchelle(barre, { ancienne, derniere }) {

@@ -1,10 +1,11 @@
 // Déplacement et zoom d'une surface : souris (glisser, molette), doigt (un pour déplacer, deux pour zoomer). En option, comme sur une carte
 // routière : élan au lâcher, double appui pour rapprocher, second appui maintenu puis glissé pour régler le zoom d'un doigt, et rotation (deux
 // doigts, ou clic droit ou Ctrl et glisser).
+import { limiter } from '../noyau/calcul.js';
 import { calme } from '../noyau/mouvement.js';
+import { auPlusCourt, placeDans, tourner, versSurface, vueSur } from '../noyau/repere.js';
 import { DoubleAppui } from './appui.js';
 import { course, vitesse } from './elan.js';
-import { auPlusCourt, tourner, versSurface, vueSur } from '../noyau/repere.js';
 
 const SEUIL = 6;           // pixels : en deçà, l'appui est un clic sur la carte
 const CRAN = 2;            // facteur d'un double appui
@@ -41,8 +42,7 @@ export class Vue {
     }, true);
     cadre.addEventListener('wheel', (e) => {
       e.preventDefault();
-      const b = cadre.getBoundingClientRect();
-      this.zoomer(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)), e.clientX - b.left, e.clientY - b.top);
+      this.zoomer(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)), ...placeDans(cadre, e));
     }, { passive: false });
     if (tournante) cadre.addEventListener('contextmenu', (e) => e.preventDefault());  // le clic droit fait tourner
   }
@@ -99,7 +99,7 @@ export class Vue {
 
   // Vue à cette échelle, le point (cx, cy) du cadre restant sous le doigt.
   #autour(facteur, cx, cy) {
-    const echelle = Math.min(this.zoom.max, Math.max(this.zoom.min, this.echelle * facteur)), k = echelle / this.echelle;
+    const echelle = limiter(this.echelle * facteur, this.zoom.min, this.zoom.max), k = echelle / this.echelle;
     return { x: cx - (cx - this.x) * k, y: cy - (cy - this.y) * k, echelle };
   }
 
@@ -143,13 +143,12 @@ export class Vue {
   #poser(e) {
     if (e.button && !(this.tournante && e.button === 2)) return;
     if (!this.pointeurs.size) {
-      const b = this.cadre.getBoundingClientRect();
       this.glisse = false;
       this.rattrape = this.reste > RATTRAPAGE && !!e.target.closest(this.contenu.selecteur);  // un bouton posé dessus agit, lui
       if (this.reste) this.#arreter();
       this.depart = [e.clientX, e.clientY];
       this.traces = [[e.timeStamp, ...this.depart]];
-      this.loupe = this.appui?.suit(e) ? [e.clientX - b.left, e.clientY - b.top] : null;  // second appui : point autour duquel zoomer
+      this.loupe = this.appui?.suit(e) ? placeDans(this.cadre, e) : null;  // second appui : point autour duquel zoomer
       this.pivote = this.tournante && e.pointerType === 'mouse' && (e.button === 2 || e.ctrlKey);
       if (this.pivote) this.traces = this.loupe = null;
     } else {

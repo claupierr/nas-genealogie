@@ -1,4 +1,4 @@
-// Graphe de la constellation, sans dessin : les ascendants ou les descendants d'une personne, leur place de départ, la bulle sous le doigt.
+// Graphe de la constellation, sans dessin : les ascendants ou les descendants d'une personne, leur place de départ, les liens à suivre.
 import { SENS } from './filtres.js';
 
 const PAS = 62;  // entre deux générations montrées, au départ
@@ -103,14 +103,4 @@ export function lienSuivi(ciel, suite) {
     } else if (ciel.personnes[a].conjoints.includes(b)) liens.push([a, [a, b], b, 0]);
   }
   return liens;
-}
-
-// Bulle la plus proche du point, à `tolerance` près autour d'elle, ou null.
-export function bulleSous(ciel, x, y, tolerance) {
-  let choisie = null, mieux = Infinity;
-  for (const p of ciel.personnes) {
-    const ecart = Math.hypot(p.x - x, p.y - y) - p.r;
-    if (ecart < tolerance && ecart < mieux) { mieux = ecart; choisie = p.k; }
-  }
-  return choisie;
 }

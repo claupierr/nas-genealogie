@@ -1,11 +1,13 @@
 // Panneau ouvert par un nombre : personnes comptées (avec leur évolution), ou toutes les valeurs d'une mesure. Le reste se charge à la demande.
 import { $, creer } from '../noyau/dom.js';
 import { lire } from '../noyau/api.js';
-import { signaler } from '../noyau/message.js';
+import { tenter } from '../noyau/message.js';
 import { court, enTitre, nombre, nomComplet, pluriel, vie } from '../noyau/format.js';
 import { periode, titreListe, titrePeriodes, titreValeurs } from '../donnees/statistiques.js';
+import { objet } from '../donnees/listes.js';
+import { suivreFrappe } from '../gestes/frappe.js';
 import { histogramme, ligneBarre } from './barres.js';
-import { ligne } from './liste.js';
+import { bouton, discret, ligne } from './elements.js';
 
 const requete = (filtres, criteres) => new URLSearchParams({ ...filtres, ...criteres });
 
@@ -13,17 +15,18 @@ const requete = (filtres, criteres) => new URLSearchParams({ ...filtres, ...crit
 function paginer(ul, reponse, enLigne, suite) {
   ul.append(...reponse.lignes.map(enLigne));
   if (ul.childElementCount >= reponse.total) return [];
-  const bouton = creer('button', { type: 'button', className: 'contour suite-liste' });
-  const dire = () => { bouton.textContent = `Afficher la suite (${nombre(ul.childElementCount)} sur ${nombre(reponse.total)})`; };
-  bouton.onclick = async () => {
-    bouton.disabled = true;
-    try {
+  const plus = bouton({ className: 'contour suite-liste' });
+  const dire = () => { plus.textContent = `Afficher la suite (${nombre(ul.childElementCount)} sur ${nombre(reponse.total)})`; };
+  plus.onclick = async () => {
+    plus.disabled = true;
+    await tenter(async () => {
       ul.append(...(await suite(ul.childElementCount)).lignes.map(enLigne));
-      if (ul.childElementCount >= reponse.total) bouton.remove(); else dire();
-    } catch (erreur) { signaler(erreur.message, true); } finally { bouton.disabled = false; }
+      if (ul.childElementCount >= reponse.total) plus.remove(); else dire();
+    });
+    plus.disabled = false;
   };
   dire();
-  return [bouton];
+  return [plus];
 }
 
 function montrer(titre, sousTitre, ...contenu) {
@@ -38,17 +41,16 @@ function montrer(titre, sousTitre, ...contenu) {
 export async function montrerPersonnes(criteres, filtres, { changer, surPersonne }) {
   const chemin = (plus) => lire(`/api/statistiques/liste?${requete(filtres, { ...criteres, ...plus })}`), reponse = await chemin({});
   return () => {
-    const personne = (valeurs) => Object.fromEntries(reponse.champs_personne.map((c, k) => [c, valeurs[k]]));
-    const enLigne = (membres) => creer('li', { className: membres.length > 1 ? 'couple' : '' }, membres.map(personne).map((p) => ligne(nomComplet(p), vie(p), () => surPersonne(p.ref)).firstChild));
+    const enLigne = (membres) => creer('li', { className: membres.length > 1 ? 'couple' : '' }, membres.map((m) => objet(reponse.champs_personne, m)).map((p) => ligne(nomComplet(p), vie(p), () => surPersonne(p.ref)).firstChild));
     const tranche = criteres.tranche === undefined ? null : Number(criteres.tranche), unite = criteres.mesure === 'enfants' ? 'couple' : 'personne';
     const { titre, sousTitre } = titreListe(criteres, reponse.libelle), datees = reponse.evolution.reduce((total, [, n]) => total + n, 0), ul = creer('ul', { className: 'comptees' });
-    const restriction = (texte, cle) => creer('button', { type: 'button', className: 'jeton', title: 'Retirer cette restriction', onclick: () => changer({ [cle]: undefined }) }, texte, ' ×');
+    const restriction = (texte, cle) => bouton({ className: 'jeton', title: 'Retirer cette restriction', onclick: () => changer({ [cle]: undefined }) }, texte, ' ×');
     const maximum = Math.max(...(reponse.communes ?? []).map((c) => c.n));
     montrer(titre, [pluriel(reponse.total, unite), sousTitre, reponse.precision].filter(Boolean).join(' · '),
       (tranche !== null || criteres.commune) && creer('p', { className: 'restrictions' }, tranche !== null && restriction(periode(tranche), 'tranche'), criteres.commune && restriction(reponse.commune, 'commune')),
-      reponse.variantes?.length > 0 && creer('p', { className: 'discret', textContent: `Avec ${reponse.variantes.map(enTitre).join(', ')}.` }),
+      reponse.variantes?.length > 0 && discret(`Avec ${reponse.variantes.map(enTitre).join(', ')}.`),
       reponse.evolution.length > 0 && [creer('h3', { textContent: titrePeriodes(criteres.mesure) }), histogramme(reponse.evolution, tranche, (t) => changer({ tranche: t ?? undefined })),
-        creer('p', { className: 'discret', textContent: `Une colonne pour 25 ans. ${pluriel(datees, unite)} avec une date connue.` })],
+        discret(`Une colonne pour 25 ans. ${pluriel(datees, unite)} avec une date connue.`)],
       reponse.communes?.length > 0 && !criteres.commune && [creer('h3', { textContent: 'Communes de naissance' }),
         creer('ul', {}, reponse.communes.map((c) => ligneBarre(c, maximum, '', () => changer({ commune: c.cle }))))],
       creer('h3', { textContent: enTitre(`${unite}s`) }), ul, paginer(ul, reponse, enLigne, (debut) => chemin({ debut })));
@@ -56,7 +58,7 @@ export async function montrerPersonnes(criteres, filtres, { changer, surPersonne
 }
 
 export async function montrerValeurs({ valeurs: mesure, tri = 'nombre' }, filtres, { ouvrir }) {
-  let q = '', attente;
+  let q = '';
   const chemin = (debut) => lire(`/api/statistiques/valeurs?${requete(filtres, { mesure, tri, q, debut })}`), premiere = await chemin(0);
   return () => {
     const ul = creer('ul', {}), suite = creer('div', {}), champ = creer('input', { type: 'search', placeholder: 'Chercher', ariaLabel: 'Chercher dans la liste', autocomplete: 'off', maxLength: 60 });
@@ -66,16 +68,11 @@ export async function montrerValeurs({ valeurs: mesure, tri = 'nombre' }, filtre
       $('#sous-titre').textContent = nombre(reponse.total) + (reponse.total > 1 ? ' différents' : ' seul');
       suite.replaceChildren(...paginer(ul, reponse, (l) => ligneBarre(l, maximum, [l.precision, l.depuis && `dès ${court(...l.depuis)}`].filter(Boolean).join(', '), () => ouvrir({ mesure, cle: l.cle })), chemin));
     };
-    champ.oninput = () => {
-      clearTimeout(attente);
-      attente = setTimeout(async () => {
-        q = champ.value.trim();
-        try {
-          const reponse = await chemin(0);
-          if (q === champ.value.trim()) remplir(reponse);  // sinon, une frappe plus récente
-        } catch (erreur) { signaler(erreur.message, true); }
-      }, 150);
-    };
+    suivreFrappe(champ, () => tenter(async () => {
+      q = champ.value.trim();
+      const reponse = await chemin(0);
+      if (q === champ.value.trim()) remplir(reponse);  // sinon, une frappe plus récente
+    }));
     montrer(titreValeurs(mesure), '', champ, ul, suite);
     remplir(premiere);
   };

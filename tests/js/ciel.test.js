@@ -1,7 +1,8 @@
 // Constellation (donnees/ciel.js), filtres (donnees/filtres.js) et phrase du lien (donnees/parente.js).
 import assert from 'node:assert/strict';
 import { Attraction } from '../../web/js/donnees/attraction.js';
-import { bulleSous, famille, fil, lienSuivi, lireCiel, orientations } from '../../web/js/donnees/ciel.js';
+import { cercleSous } from '../../web/js/noyau/repere.js';
+import { famille, fil, lienSuivi, lireCiel, orientations } from '../../web/js/donnees/ciel.js';
 import { sansCollision } from '../../web/js/donnees/etiquettes.js';
 import { lireFiltres, retenue } from '../../web/js/donnees/filtres.js';
 import { dimensionner } from '../../web/js/donnees/tailles.js';
@@ -49,8 +50,8 @@ Deno.test('forces : aucune bulle superposée, centre immobile, même dessin quel
   assert.deepEqual([ps[0].x, ps[0].y], [0, 0]);
   for (const a of ps) for (const b of ps) if (a.k < b.k) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > a.r + b.r - 1, `${a.ref} et ${b.ref}`);
   assert.deepEqual(places(former(0)), places(ciel));
-  assert.equal(bulleSous(ciel, ps[5].x + ps[5].r - 1, ps[5].y, 0), 5);
-  assert.equal(bulleSous(ciel, 1e6, 0, 10), null);
+  assert.equal(cercleSous(ps, ps[5].x + ps[5].r - 1, ps[5].y, 0), ps[5]);
+  assert.equal(cercleSous(ps, 1e6, 0, 10), null);
 });
 
 Deno.test('filtre : chaque branche reste de son côté, même si une autre se vide', () => {

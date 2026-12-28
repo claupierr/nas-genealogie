@@ -1,5 +1,6 @@
 // Coloration des personnes d'une lignée selon une variable, sans page. Une couleur est un nom : une teinte de css/app.css ou d'une palette choisie,
 // `rang` et un numéro pour un nombre (donnees/palettes.js), ou null si la valeur est inconnue.
+import { limiter } from '../noyau/calcul.js';
 import { prenom } from '../noyau/format.js';
 import { SENS } from './filtres.js';
 import { ENFANTS } from './palettes.js';
@@ -12,7 +13,7 @@ const NEUTRE = 'gris';
 
 // Père, mère, puis leurs parents. La lignée du père par les hommes garde sa couleur, celle de la mère par les femmes la sienne ; les deux autres ont la leur.
 const LIGNEES = [['pere', 'Père'], ['mere', 'Mère'], ['pere', 'Grand-père paternel'], ['branche-1', 'Grand-mère paternelle'], ['branche-2', 'Grand-père maternel'], ['mere', 'Grand-mère maternelle']];
-// Domaines d'activité, dans l'ordre et sous les noms du serveur (ACTIVITES, calculs/statistiques.py). Au-delà de sept, les couleurs ne se distinguent plus.
+// Domaines d'activité, dans l'ordre et sous les noms du serveur (ACTIVITES, calculs/mesures.py). Au-delà de sept, les couleurs ne se distinguent plus.
 const DOMAINES = ['Terre et élevage', 'Artisanat, industrie', 'Commerce, transport', 'Mer et pêche', 'Service', 'Administration, école, santé', 'Armée'];
 const NOMBRES = { duree: { unite: 'ans', inconnu: 'Inconnue' }, mariage: { unite: 'ans', inconnu: 'Inconnu' }, enfants: { unite: 'enfants', inconnu: 'Aucun connu' } };
 
@@ -62,7 +63,7 @@ function parCote([un, deux]) {
 // --- Nombres ---
 
 function graduer(valeur, [min, max], { unite, inconnu }) {
-  const part = (v) => Math.max(0, Math.min(1, (v - min) / (max - min))), pas = [1, 2, 5, 10, 20, 25, 50, 100].find((x) => (max - min) / x <= 5) ?? max - min;
+  const part = (v) => limiter((v - min) / (max - min), 0, 1), pas = [1, 2, 5, 10, 20, 25, 50, 100].find((x) => (max - min) / x <= 5) ?? max - min;
   const graduations = [];
   for (let v = Math.ceil(min / pas) * pas; v <= max; v += pas) graduations.push([part(v), String(v)]);
   if (unite) graduations.at(-1)[1] += ` ${unite}`;

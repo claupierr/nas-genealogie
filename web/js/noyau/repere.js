@@ -14,5 +14,23 @@ export function vueSur([px, py], [ex, ey], echelle, angle) {
   return { x: ex - dx * echelle, y: ey - dy * echelle, echelle, angle };
 }
 
+// Où se trouve un pointeur dans un cadre de la page.
+export function placeDans(cadre, { clientX, clientY }) {
+  const { left, top } = cadre.getBoundingClientRect();
+  return [clientX - left, clientY - top];
+}
+
+export const DOIGT = 14;  // pixels autour d'un cercle qui répondent encore à l'appui
+
+// Cercle { x, y, r } le plus proche du point, à `tolerance` près autour de lui, ou null.
+export function cercleSous(cercles, x, y, tolerance) {
+  let choisi = null, mieux = tolerance;
+  for (const c of cercles) {
+    const ecart = Math.hypot(c.x - x, c.y - y) - c.r;
+    if (ecart < mieux) { mieux = ecart; choisi = c; }
+  }
+  return choisi;
+}
+
 // Le même angle, entre -π et π : le plus court chemin d'un angle à l'autre.
 export const auPlusCourt = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));

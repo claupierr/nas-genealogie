@@ -1,11 +1,12 @@
 // Panneau de la personne choisie, le même sur chaque écran : résumé ou fiche complète, lien de parenté, actions.
 import { $, creer } from '../noyau/dom.js';
-import { envoyer, lire } from '../noyau/api.js';
-import { signaler } from '../noyau/message.js';
+import { envoyer } from '../noyau/api.js';
+import { signaler, tenter } from '../noyau/message.js';
 import { changerAdresse, lireAdresse } from '../noyau/adresse.js';
 import { nomComplet, nomCourt } from '../noyau/format.js';
-import { phraseDuLien } from '../donnees/parente.js';
+import { chargerParente, phraseDuLien } from '../donnees/parente.js';
 import { refermer } from './animation.js';
+import { bouton, discret } from './elements.js';
 import { chercherPersonne } from './entete.js';
 import { ficheComplete, resume, tete } from './fiche.js';
 
@@ -16,15 +17,16 @@ export class Panneau {
     Object.assign(this, { etat, surChoix, surChemin, surLien });
     $('#voir-fiche').onclick = () => { changerAdresse({ fiche: 1 }); this.montrer(this.fiche); };
     $('#fermer-fiche').onclick = () => refermer($('#panneau'), () => { changerAdresse({ fiche: null }); this.montrer(this.fiche); });
-    $('#centrale').onclick = async ({ currentTarget: bouton }) => {
-      bouton.disabled = true;
-      try {
+    $('#centrale').onclick = async ({ currentTarget: touche }) => {
+      touche.disabled = true;
+      await tenter(async () => {
         await envoyer('PUT', '/api/centrale', { ref: this.fiche.ref });
         etat.centrale = this.fiche.ref;
         this.montrer(this.fiche);
         signaler(`${nomComplet(this.fiche)} est la personne centrale par défaut`);
         surCentrale();
-      } catch (erreur) { signaler(erreur.message, true); } finally { bouton.disabled = false; }
+      });
+      touche.disabled = false;
     };
   }
 
@@ -44,28 +46,29 @@ export class Panneau {
 
   async #retenir(champ, fichier) {
     const { ref } = this.fiche;
-    try {
+    const retenue = await tenter(async () => {
       await envoyer('PUT', `/api/personnes/${encodeURIComponent(ref)}/valeurs`, { champ, fichier });
       this.surChoix(ref, true);
-    } catch (erreur) { signaler(erreur.message, true); this.montrer(this.fiche); }
+    });
+    if (!retenue) this.montrer(this.fiche);
   }
 
   // Lien avec la personne demandée (paramètre `lien`), sinon avec la personne centrale par défaut.
   async #montrerLien() {
     const { fiche } = this, demandee = lireAdresse().get('lien'), autre = demandee ?? this.etat.centrale, bloc = $('#parente');
-    const choisir = creer('button', { type: 'button', className: 'lien', textContent: demandee ? 'Changer' : 'Lien avec une autre personne',
+    const choisir = bouton({ className: 'lien', textContent: demandee ? 'Changer' : 'Lien avec une autre personne',
       onclick: () => chercherPersonne((ref) => { changerAdresse({ lien: ref }); this.surLien(); }) });
-    const effacer = demandee && creer('button', { type: 'button', className: 'lien', textContent: 'Effacer', onclick: () => { changerAdresse({ lien: null }); this.surLien(); } });
+    const effacer = demandee && bouton({ className: 'lien', textContent: 'Effacer', onclick: () => { changerAdresse({ lien: null }); this.surLien(); } });
     const actions = creer('p', { className: 'choix-lien' }, choisir, effacer);
     if (!demandee) this.surChemin(null);
     if (autre === fiche.ref) { bloc.replaceChildren(actions); this.surChemin(null); return; }
-    try {
-      const lien = await lire(`/api/parente?de=${encodeURIComponent(fiche.ref)}&a=${encodeURIComponent(autre)}`);
+    await tenter(async () => {
+      const lien = await chargerParente(fiche.ref, autre);
       if (fiche !== this.fiche || demandee !== lireAdresse().get('lien')) return;  // une autre personne a été choisie entre-temps
       const cible = lien.chemin.at(-1);
-      bloc.replaceChildren(creer('p', { className: 'discret', textContent: cible ? `Lien avec ${nomCourt(cible)}` : 'Lien de parenté' }),
+      bloc.replaceChildren(discret(cible ? `Lien avec ${nomCourt(cible)}` : 'Lien de parenté'),
         creer('p', { id: 'phrase', textContent: phraseDuLien(fiche, lien) }), actions);
       if (demandee) this.surChemin(lien.chemin);
-    } catch (erreur) { signaler(erreur.message, true); }
+    });
   }
 }

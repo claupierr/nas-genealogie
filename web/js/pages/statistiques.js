@@ -1,26 +1,23 @@
 // Écran Statistiques : les ascendants ou les descendants d'une personne, une carte par thème. Tout nombre ouvre la liste de ce qu'il compte, puis la fiche d'une personne.
-import { $, $$ } from '../noyau/dom.js';
+import { $, enfoncer, surAppui } from '../noyau/dom.js';
 import { lire } from '../noyau/api.js';
-import { signaler } from '../noyau/message.js';
-import { activerOndulations } from '../noyau/mouvement.js';
-import { poserPictos } from '../noyau/pictos.js';
-import { changerAdresse, lireAdresse, reprendreSession, suivreRetour } from '../noyau/adresse.js';
+import { signaler, tenter } from '../noyau/message.js';
+import { changerAdresse, lireAdresse, suivreRetour } from '../noyau/adresse.js';
 import { nomComplet, pluriel, prenom } from '../noyau/format.js';
-import { SENS, lireSens } from '../donnees/filtres.js';
+import { chargerFiche } from '../donnees/fiche.js';
+import { ecrireSens, lireFocus, lireSens } from '../donnees/filtres.js';
 import { CARTES, ecrireListe, lireListe } from '../donnees/statistiques.js';
-import { activerBalayage } from '../gestes/balayage.js';
-import { activerReplis, refermer } from '../rendu/animation.js';
-import { definirBranches } from '../rendu/branches.js';
+import { refermer } from '../rendu/animation.js';
 import { Carte } from '../rendu/cartes.js';
 import { montrerPersonnes, montrerValeurs } from '../rendu/decompte.js';
-import { montrerEtat, preparerFiltres, preparerRecherche } from '../rendu/entete.js';
+import { preparerFiltres } from '../rendu/entete.js';
 import { Panneau } from '../rendu/panneau.js';
+import { demarrer } from './demarrage.js';
 
 const FILTRES = ['de', 'a', 'sexe'];
 let etat, cartes, panneau, centre = null, filtresLus = null, demande, listeLue = null, numero = 0;
 
-// Personne dont on compte la lignée : ouvrir une fiche depuis une liste ne la change pas.
-const autour = () => { const adresse = lireAdresse(); return adresse.get('autour') ?? adresse.get('personne') ?? etat.centrale; };
+const autour = () => lireFocus(lireAdresse(), etat.centrale);
 function filtres() {
   const adresse = lireAdresse();
   return { focus: autour(), sens: lireSens(adresse), ...Object.fromEntries(FILTRES.filter((c) => adresse.has(c) && adresse.get(c) !== 'tout').map((c) => [c, adresse.get(c)])) };
@@ -69,8 +66,8 @@ function montrerCentre(personnes) {
 }
 
 function montrerCommandes() {
-  const sens = lireSens(lireAdresse());
-  for (const b of $$('[data-sens]')) b.setAttribute('aria-pressed', b.dataset.sens === sens);
+  const choisi = lireSens(lireAdresse());
+  enfoncer('sens', (sens) => sens === choisi);
 }
 
 // --- Liste et fiche ---
@@ -95,26 +92,26 @@ async function suivreListe() {
   const criteres = lireListe(lireAdresse().get('liste')), cle = JSON.stringify([criteres, filtres()]), n = ++numero;
   if (!criteres) { $('#liste').hidden = true; listeLue = null; return; }
   if (cle === listeLue) return;
-  try {
+  await tenter(async () => {
     const peindre = criteres.valeurs ? await montrerValeurs(criteres, filtres(), { ouvrir })
       : await montrerPersonnes(criteres, filtres(), { changer: (plus) => ouvrir({ ...criteres, ...plus }), surPersonne });
     if (n !== numero) return;  // une autre liste a été demandée entre-temps
     listeLue = cle;
     peindre();
-  } catch (erreur) { signaler(erreur.message, true); }
+  });
 }
 
 async function suivreFiche() {
   const adresse = lireAdresse(), ref = adresse.get('personne');
   if (!adresse.has('fiche') || !ref) { $('#panneau').classList.remove('ouvert'); return; }
-  try {
-    const fiche = await lire(`/api/personnes/${encodeURIComponent(ref)}`);
+  await tenter(async () => {
+    const fiche = await chargerFiche(ref);
     if (lireAdresse().get('personne') !== ref) return;
     panneau.montrer(fiche);
     $('#centrer').hidden = ref === autour();
     $('#centrer').textContent = `Statistiques de ${prenom(fiche)}`;
     $('#centrer').onclick = () => centrer(ref);
-  } catch (erreur) { signaler(erreur.message, true); }
+  });
 }
 
 async function suivreAdresse() {
@@ -124,28 +121,19 @@ async function suivreAdresse() {
 }
 
 $('#fermer-liste').onclick = () => refermer($('#liste'), () => { changerAdresse({ liste: null }); return suivreListe(); });
-for (const b of $$('[data-sens]')) b.onclick = () => { changerAdresse({ sens: b.dataset.sens === SENS[0] ? null : b.dataset.sens, liste: null }); suivreAdresse(); };
+surAppui('sens', (sens) => { changerAdresse({ sens: ecrireSens(sens), liste: null }); suivreAdresse(); });
 
 // --- Démarrage ---
 
-poserPictos();
-activerOndulations();
-activerReplis();
-activerBalayage();
-preparerRecherche(centrer);
-try {
-  etat = await lire('/api/etat');
-  reprendreSession(etat.session, signaler);
-  montrerEtat(etat);
-  if (etat.base) {
-    definirBranches(etat.branches);
-    cartes = CARTES.map((c) => new Carte(c, { ouvrir, surOption: (e) => { changerAdresse({ prenoms: e.target.checked ? 'tous' : null }); suivreAdresse(); } }));
-    $('#cartes').replaceChildren(...cartes.map((c) => c.element));
-    $('#ecran').hidden = false;
-    panneau = new Panneau(etat, { surChoix: surPersonne, surCentrale: () => { filtresLus = listeLue = null; suivreAdresse(); } });
-    const montrerFiltres = preparerFiltres(etat, suivreAdresse);  // pas d'aperçu : chaque période demande ses nombres au serveur
-    suivreRetour(() => { montrerFiltres(); suivreFiche(); suivreAdresse(); });
-    suivreFiche();
-    await suivreAdresse();
-  } else $('#sans-donnees').hidden = false;
-} catch (erreur) { signaler(erreur.message, true); }
+async function preparerCartes(recu) {
+  etat = recu;
+  cartes = CARTES.map((c) => new Carte(c, { ouvrir, surOption: (e) => { changerAdresse({ prenoms: e.target.checked ? 'tous' : null }); suivreAdresse(); } }));
+  $('#cartes').replaceChildren(...cartes.map((c) => c.element));
+  panneau = new Panneau(etat, { surChoix: surPersonne, surCentrale: () => { filtresLus = listeLue = null; suivreAdresse(); } });
+  const montrerFiltres = preparerFiltres(etat, suivreAdresse);  // pas d'aperçu : chaque période demande ses nombres au serveur
+  suivreRetour(() => { montrerFiltres(); suivreFiche(); suivreAdresse(); });
+  suivreFiche();
+  await suivreAdresse();
+}
+
+demarrer({ surPersonne: centrer, ouvrir: preparerCartes });

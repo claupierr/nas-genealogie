@@ -3,6 +3,11 @@ import { $ } from '../noyau/dom.js';
 
 const DUREE_ANNONCE = 5000;
 
+function intituler(element, titre) {
+  element.title = titre;
+  element.setAttribute('aria-label', titre);
+}
+
 export class PastilleLien {
   #fin;
 
@@ -22,19 +27,15 @@ export class PastilleLien {
     $('#places').hidden = !ouvert;
     $('#lien-deux').classList.toggle('ouvert', ouvert);
     bouton.setAttribute('aria-pressed', ouvert);
-    bouton.title = ouvert ? 'Quitter le lien' : 'Lien entre deux personnes';
-    bouton.setAttribute('aria-label', bouton.title);
+    intituler(bouton, ouvert ? 'Quitter le lien' : 'Lien entre deux personnes');
     if (!ouvert) return;
     for (const [i, nom] of noms.entries()) {
       const place = $(`#place-${i + 1}`);
       place.setAttribute('aria-pressed', active === i + 1);
-      place.title = nom ? `Personne ${i + 1} : ${nom.complet}. Toucher pour la changer` : `Personne ${i + 1} : à choisir`;
-      place.setAttribute('aria-label', place.title);
+      intituler(place, nom ? `Personne ${i + 1} : ${nom.complet}. Toucher pour la changer` : `Personne ${i + 1} : à choisir`);
       $('b', place).textContent = nom ? nom.prenom : 'à choisir';
     }
-    const poubelle = $('#vider-place');
-    poubelle.title = active && noms.every(Boolean) ? `Retirer ${noms[active - 1].complet}` : 'Quitter le lien';
-    poubelle.setAttribute('aria-label', poubelle.title);
+    intituler($('#vider-place'), active && noms.every(Boolean) ? `Retirer ${noms[active - 1].complet}` : 'Quitter le lien');
     this.#consigner(active ? 'Touchez quelqu’un, ou' : '', !!active);
   }
 

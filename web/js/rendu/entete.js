@@ -4,8 +4,10 @@ import { lire } from '../noyau/api.js';
 import { nomComplet, vie } from '../noyau/format.js';
 import { apercevoir, changerAdresse, lireAdresse } from '../noyau/adresse.js';
 import { retenir, session } from '../noyau/session.js';
-import { ecrireAnnee, lireAnnee, lireFiltres } from '../donnees/filtres.js';
+import { ecrireAnnee, lireEntier, lireFiltres } from '../donnees/filtres.js';
+import { suivreFrappe } from '../gestes/frappe.js';
 import { nomBranche } from './branches.js';
+import { bouton, titreEtDetail } from './elements.js';
 import { Frise } from './frise.js';
 
 export function montrerEtat(etat) {
@@ -41,7 +43,7 @@ export function preparerFiltres(etat, surFiltre, { surApercu = null } = {}) {
     $('#filtrer').classList.toggle('actif', champs.some((c) => c.value !== ''));
   };
   const changer = (valeurs) => { changerAdresse(valeurs); montrer(); surFiltre(); };
-  const frise = new Frise($('#frise'), { annees: etat.annees, barre: { de: lireAnnee(session.barre_de), a: lireAnnee(session.barre_a) },
+  const frise = new Frise($('#frise'), { annees: etat.annees, barre: { de: lireEntier(session.barre_de), a: lireEntier(session.barre_a) },
     surBarre: ({ de, a }) => retenir({ barre_de: ecrireAnnee(de), barre_a: ecrireAnnee(a) }), surPeriode: (periode) => changer(ecrire(periode)),
     surApercu: (periode) => { apercevoir(periode && ecrire(periode)); if (periode) surApercu?.(); else surFiltre(); } });
   for (const c of champs) c.onchange = () => changer({ [c.name]: c.value });
@@ -52,14 +54,14 @@ export function preparerFiltres(etat, surFiltre, { surApercu = null } = {}) {
 
 // Panneau de recherche : `surChoix(ref)` reçoit la personne choisie ; `pourQui()` : début de l'intitulé, à chaque ouverture.
 export function preparerRecherche(surChoix, pourQui = () => '') {
-  const bouton = $('#chercher'), panneau = $('#recherche'), champ = $('input', panneau), liste = $('ul', panneau), vide = $('p', panneau);
+  const loupe = $('#chercher'), panneau = $('#recherche'), champ = $('input', panneau), liste = $('ul', panneau), vide = $('p', panneau);
   const intitule = $('label > span', panneau), consigne = intitule.textContent;
-  let demande, attente;
+  let demande;
 
   const montrer = (ouvrir) => {
     panneau.hidden = !ouvrir;
     choixAttendu = null;
-    bouton.setAttribute('aria-expanded', ouvrir);
+    loupe.setAttribute('aria-expanded', ouvrir);
     if (ouvrir) { intitule.textContent = pourQui() + consigne; champ.value = ''; liste.replaceChildren(); vide.hidden = true; champ.focus(); }
   };
   const chercher = async () => {
@@ -70,18 +72,17 @@ export function preparerRecherche(surChoix, pourQui = () => '') {
       const trouvees = texte ? await lire(`/api/recherche?q=${encodeURIComponent(texte)}`, demande.signal) : [];
       vide.textContent = 'Personne ne correspond.';
       vide.hidden = !texte || trouvees.length > 0;
-      liste.replaceChildren(...trouvees.map((p) => creer('li', {}, creer('button', {
-        type: 'button', onclick: () => { const suite = choixAttendu ?? surChoix; montrer(false); suite(p.ref); } },
-      creer('span', {}, creer('b', { textContent: nomComplet(p) }), creer('small', { textContent: vie(p) }))))));
+      liste.replaceChildren(...trouvees.map((p) => creer('li', {}, bouton({
+        onclick: () => { const suite = choixAttendu ?? surChoix; montrer(false); suite(p.ref); } }, titreEtDetail(nomComplet(p), vie(p))))));
     } catch (erreur) {
       if (erreur.name === 'AbortError') return;  // une frappe plus récente a remplacé cette demande
       vide.textContent = erreur.message;
       vide.hidden = false;
     }
   };
-  bouton.onclick = () => montrer(panneau.hidden);
-  champ.oninput = () => { clearTimeout(attente); attente = setTimeout(chercher, 150); };
+  loupe.onclick = () => montrer(panneau.hidden);
+  suivreFrappe(champ, chercher);
   champ.onkeydown = (e) => { if (e.key === 'Enter') $('button', liste)?.click(); };
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panneau.hidden) { montrer(false); bouton.focus(); } });
-  document.addEventListener('pointerdown', (e) => { if (!panneau.hidden && !panneau.contains(e.target) && !bouton.contains(e.target)) montrer(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panneau.hidden) { montrer(false); loupe.focus(); } });
+  document.addEventListener('pointerdown', (e) => { if (!panneau.hidden && !panneau.contains(e.target) && !loupe.contains(e.target)) montrer(false); });
 }

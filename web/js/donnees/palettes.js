@@ -1,8 +1,10 @@
 // Palettes au choix, sans page : un dégradé pour les nombres, des couleurs distinctes pour les catégories. Celles qui se perdraient sur le fond, clair ou
 // sombre, sont écartées (bout pâle ou sombre d'un dégradé) ou bien foncées, ou éclaircies, juste assez pour s'en détacher. Une couleur : [rouge, vert, bleu], de 0 à 1.
+import { limiter } from '../noyau/calcul.js';
+
 const FONDS = { clair: [255, 255, 255], sombre: [30, 32, 36] };  // --surface (css/app.css)
 const CONTRASTE = { jet: 2, autres: 1.4 };  // au moins, avec le fond ; davantage effacerait les jaunes, qui font ces palettes
-const borner = (v) => Math.max(0, Math.min(1, v));
+const borner = (v) => limiter(v, 0, 1);
 const lire = (suite) => suite.split(' ').map((hexa) => [0, 2, 4].map((k) => parseInt(hexa.slice(k, k + 2), 16) / 255));
 
 // ColorBrewer (Cynthia Brewer, licence Apache 2.0), comme dans matplotlib ; « jet » se calcule.

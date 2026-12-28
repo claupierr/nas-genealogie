@@ -3,16 +3,16 @@
 import { creer } from '../noyau/dom.js';
 import { annees, nom, nomComplet, pluriel, prenom, vie } from '../noyau/format.js';
 import { animer, effacer } from './animation.js';
-import { INCONNUE, cssDe } from './couleurs.js';
-import { Toile, couleur } from './toile.js';
+import { INCONNUE } from './couleurs.js';
+import { bouton } from './elements.js';
+import { ToileLignee } from './lignee.js';
 
 export const LISIBLE = 0.3;  // échelle en deçà de laquelle les cartes sont des rectangles
 const MARGE = 150;           // pixels autour de l'écran où les cartes sont déjà prêtes
 const ESTOMPE = 0.25;       // comme .en-retrait (css/app.css)
-const POINTILLE = [2, 7];    // pixels : lien par-dessus des générations écartées
 const REPERE = 9;            // rayon minimal du repère autour d'une personne mise en avant, vue de loin
 
-export class DessinArbre extends Toile {
+export class DessinArbre extends ToileLignee {
   // surChoix(ref) : clic sur une carte
   constructor(canvas, couche, vue, surChoix) {
     super(canvas);
@@ -24,7 +24,7 @@ export class DessinArbre extends Toile {
   // (donnees/liaison.js). `suivre(k)` : avancement (0 à 1) à chaque image, pour animer aussi le cadrage.
   montrer({ cartes, liens }, { coloration, garde, chemin }, suivre) {
     const anciennes = this.places, anciens = new Map(this.liens.map((l) => [l.cle, l]));
-    if (!this.couleurs) this.#lireCouleurs();
+    this.lireCouleurs();
     Object.assign(this, { garde, chemin, coloration });
     this.places = new Map(cartes.map((carte) => {
       const a = anciennes.get(carte.cle);
@@ -59,7 +59,7 @@ export class DessinArbre extends Toile {
   // Autres couleurs, sans rien déplacer.
   colorer(coloration) {
     this.coloration = coloration;
-    this.teintes = new Map();  // la palette a pu changer
+    this.oublierTeintes();
     for (const p of this.places.values()) if (p.element) this.#peindre(p);
     this.demander();
   }
@@ -95,10 +95,7 @@ export class DessinArbre extends Toile {
 
   dessiner() {
     if (!this.places.size || !this.canvas.width) return;
-    if (!this.couleurs) {  // le thème vient de changer
-      this.#lireCouleurs();
-      for (const p of this.places.values()) if (p.element) this.#peindre(p);
-    }
+    if (this.lireCouleurs()) for (const p of this.places.values()) if (p.element) this.#peindre(p);  // le thème vient de changer
     const { vue } = this, e = vue.echelle, lisible = e >= LISIBLE;
     this.couche.style.transform = `translate(${vue.x}px, ${vue.y}px) scale(${e})`;
     const x1 = (-MARGE - vue.x) / e, x2 = (this.l + MARGE - vue.x) / e, y1 = (-MARGE - vue.y) / e, y2 = (this.h + MARGE - vue.y) / e;
@@ -128,7 +125,7 @@ export class DessinArbre extends Toile {
 
   #poser(p) {
     if (!p.element) {
-      p.element = creer('button', { type: 'button' });
+      p.element = bouton({});
       this.#remplir(p);
       this.couche.append(p.element);
     }
@@ -144,7 +141,7 @@ export class DessinArbre extends Toile {
   #peindre({ element, carte: { personne } }) {
     if (!personne) return;
     const nomCouleur = this.coloration.de(personne);
-    element.style.setProperty('--teinte', this.#teinte(nomCouleur));
+    element.style.setProperty('--teinte', this.teinte(nomCouleur));
     element.classList.toggle('sans-valeur', nomCouleur === null);
   }
 
@@ -173,17 +170,6 @@ export class DessinArbre extends Toile {
 
   // --- Canvas ---
 
-  #lireCouleurs() {
-    this.couleurs = { texte: couleur('texte'), discret: couleur('texte-2'), fond: couleur('surface'), centre: couleur('or') };
-    this.teintes = new Map();
-  }
-
-  #teinte(nomCouleur) {
-    if (!this.teintes.has(nomCouleur)) this.teintes.set(nomCouleur, cssDe(nomCouleur));
-    return this.teintes.get(nomCouleur);
-  }
-
-  // Un seul tracé par couleur et opacité : bien plus rapide que des milliers de petits.
   #liens(x1, x2, y1, y2) {
     const { ctx, vue } = this, e = vue.echelle, traces = new Map(), ponts = [], X = (x) => vue.x + x * e, Y = (y) => vue.y + y * e;
     const ajouter = (lien, opacite) => {
@@ -193,7 +179,8 @@ export class DessinArbre extends Toile {
       if (lien.estompe) opacite *= ESTOMPE;
       const pointille = lien.sautees > 0, nomCouleur = lien.de ? this.coloration.de(lien.de) : INCONNUE, cle = `${nomCouleur} ${opacite} ${lien.evident} ${pointille}`, m = Y((yh + yb) / 2);
       let trace = traces.get(cle);
-      if (!trace) traces.set(cle, trace = { chemin: new Path2D(), nomCouleur, opacite, evident: lien.evident, pointille });
+      if (!trace) traces.set(cle, trace = { chemin: new Path2D(), nomCouleur, epaisseur: lien.evident ? Math.max(2.5, 5 * e) : Math.max(0.4, 2 * e),
+        opacite: opacite * (e < LISIBLE && !lien.evident ? 0.6 : 1), pointille, devant: lien.evident });
       if (pointille) ponts.push({ x: X(haut.carte.generation < 0 ? xh : xb), y: haut.carte.generation < 0 ? Y(yh) + 13 : Y(yb) - 13, l: (lien.dx ? 2 : 1) * haut.carte.l * e, sautees: lien.sautees, opacite });
       trace.chemin.moveTo(X(xh), Y(yh));
       trace.chemin.bezierCurveTo(X(xh), m, X(xb), m, X(xb), Y(yb));
@@ -201,14 +188,7 @@ export class DessinArbre extends Toile {
     const k = this.avancement;
     for (const lien of this.liens) ajouter(lien, lien.nouveau ? k : 1);
     if (k < 1 / 3) for (const lien of this.partants) ajouter(lien, 1 - 3 * k);  // effacés avant les cartes : elles ne bougent plus avec eux
-    for (const { chemin, nomCouleur, opacite, evident, pointille } of [...traces.values()].sort((a, b) => a.evident - b.evident)) {  // le chemin par-dessus
-      ctx.lineWidth = evident ? Math.max(2.5, 5 * e) : Math.max(0.4, 2 * e);
-      ctx.globalAlpha = opacite * (e < LISIBLE && !evident ? 0.6 : 1);
-      ctx.strokeStyle = this.#teinte(nomCouleur);
-      ctx.setLineDash(pointille ? POINTILLE : []);
-      ctx.stroke(chemin);
-    }
-    ctx.setLineDash([]);
+    this.tracer(traces);
     for (const { x, y, l, sautees, opacite } of ponts) {
       const texte = pluriel(sautees, 'génération');
       if (this.mesurer(texte) > l) continue;  // de loin, elle déborderait sur la voisine
@@ -224,7 +204,7 @@ export class DessinArbre extends Toile {
     for (const [cle, siennes] of Map.groupBy(connues, cleDe)) {
       const nomCouleur = this.coloration.de(siennes[0].carte.personne);
       ctx.globalAlpha = (cle.endsWith('true') ? ESTOMPE : 1) * (nomCouleur === null ? 0.45 : 1);
-      ctx.fillStyle = cle.startsWith('centre') ? this.couleurs.centre : this.#teinte(nomCouleur);
+      ctx.fillStyle = cle.startsWith('centre') ? this.couleurs.centre : this.teinte(nomCouleur);
       ctx.beginPath();
       for (const { x, y, carte } of siennes) {
         const mini = this.chemin?.cartes.has(carte.cle) ? 5 : 1, l = Math.max(mini, (carte.l - 4) * e), h = Math.max(mini, 2, carte.h * e);

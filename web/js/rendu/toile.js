@@ -1,5 +1,5 @@
 // Canvas d'un écran : taille, densité, couleurs du thème, textes lisibles sur n'importe quel trait. Une classe dérivée fournit `dessiner()`.
-export const POLICE = '500 12.5px Roboto, system-ui, sans-serif';
+const POLICE = '500 12.5px Roboto, system-ui, sans-serif';
 
 export const couleur = (nom) => getComputedStyle(document.documentElement).getPropertyValue(`--${nom}`).trim();
 

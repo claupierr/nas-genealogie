@@ -1,5 +1,6 @@
 // Balayage au doigt entre les onglets, sur le modèle de tracker : le contenu suit le doigt, puis passe à l'écran voisin au-delà d'un seuil
 // de distance ou de vitesse ; aux extrémités, il résiste et revient. Toucher un onglet fait aussi entrer l'écran suivant de son côté.
+import { limiter } from '../noyau/calcul.js';
 import { $, $$ } from '../noyau/dom.js';
 import { calme } from '../noyau/mouvement.js';
 
@@ -68,7 +69,7 @@ export function activerBalayage() {
     parti = true;
     sessionStorage.setItem(CLE, direction);
     if (!calme.matches) {
-      const but = -direction * largeur(), duration = Math.max(90, Math.min(200, Math.abs(but - t) / largeur() * 260));
+      const but = -direction * largeur(), duration = limiter(Math.abs(but - t) / largeur() * 260, 90, 200);
       await Promise.all(animer({ transform: [`translateX(${t}px)`, `translateX(${but}px)`], opacity: [opacite, 0] },
         { duration, easing: 'cubic-bezier(.3, 0, .8, .15)', fill: 'forwards' }).map((a) => a.finished));
     }

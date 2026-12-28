@@ -1,31 +1,28 @@
 // Écran Constellation : les ascendants ou les descendants d'une personne, en graphe libre. Elle est au centre ; choisir une bulle ne change pas le dessin.
-import { $, $$ } from '../noyau/dom.js';
-import { lire } from '../noyau/api.js';
-import { signaler } from '../noyau/message.js';
-import { activerOndulations, calme } from '../noyau/mouvement.js';
-import { poserPictos } from '../noyau/pictos.js';
-import { changerAdresse, lireAdresse, reprendreSession, suivreRetour } from '../noyau/adresse.js';
+import { $, enfoncer, surAppui } from '../noyau/dom.js';
+import { signaler, tenter } from '../noyau/message.js';
+import { calme } from '../noyau/mouvement.js';
+import { changerAdresse, lireAdresse, suivreRetour } from '../noyau/adresse.js';
 import { nomComplet, pluriel, prenom, vie } from '../noyau/format.js';
+import { DOIGT, cercleSous, placeDans, tourner, versSurface, vueSur } from '../noyau/repere.js';
 import { retenir, session } from '../noyau/session.js';
 import { Attraction } from '../donnees/attraction.js';
-import { bulleSous, famille, fil, lireCiel, orientations } from '../donnees/ciel.js';
+import { famille, fil, lireCiel, orientations } from '../donnees/ciel.js';
 import { colorer } from '../donnees/coloration.js';
-import { SENS, lireFiltres, lireSens, retenue } from '../donnees/filtres.js';
+import { chargerFiche } from '../donnees/fiche.js';
+import { SENS, ecrireSens, lireFiltres, lireFocus, lireSens, retenue } from '../donnees/filtres.js';
 import { restreindre } from '../donnees/restriction.js';
 import { charger } from '../donnees/sablier.js';
 import { dimensionner } from '../donnees/tailles.js';
-import { activerBalayage } from '../gestes/balayage.js';
-import { tourner, versSurface, vueSur } from '../noyau/repere.js';
 import { Vue } from '../gestes/vue.js';
-import { activerReplis, animer } from '../rendu/animation.js';
-import { definirBranches } from '../rendu/branches.js';
+import { animer } from '../rendu/animation.js';
 import { DessinCiel } from '../rendu/ciel.js';
 import { ChoixCouleur, variable } from '../rendu/couleurs.js';
-import { montrerEtat, preparerFiltres, preparerRecherche } from '../rendu/entete.js';
+import { preparerFiltres } from '../rendu/entete.js';
 import { Panneau } from '../rendu/panneau.js';
 import { etendue, poserReglettes } from '../rendu/reglettes.js';
+import { demarrer } from './demarrage.js';
 
-const DOIGT = 14;           // pixels autour d'une bulle qui répondent encore à l'appui
 const ECHELLE_MIN = 0.7;    // à l'ouverture : tout le dessin s'il se lit à cette échelle, sinon les générations proches
 const AVANCE = 250;         // ms de calcul avant de montrer le dessin ; la suite se fait sous les yeux
 const PART = 12;            // ms de calcul par image
@@ -91,7 +88,7 @@ function filtrer(recadrer = false) {
 
 function montrerCommandes() {
   const lignee = ciel.personnes.filter((p) => !p.conjoint).length - 1, mot = ciel.sens.slice(0, -1);
-  for (const b of $$('[data-sens]')) b.setAttribute('aria-pressed', b.dataset.sens === ciel.sens);
+  enfoncer('sens', (sens) => sens === ciel.sens);
   $('#compte').textContent = lignee ? `${pluriel(lignee, mot)}, ${pluriel(ciel.generations, 'génération')}` : '';
   $('#vide').hidden = !!lignee;
   const connus = ciel.sens === SENS[0] ? centre.parents?.some(Boolean) : centre.couples?.some((c) => c.enfants.length);
@@ -156,10 +153,10 @@ function choisir(ref, relire = false) {
 // Relit l'adresse : dessin (seulement s'il change, ou si `relire`), personne, filtres. `retour` : par Précédent, qui ne vise que si la personne change.
 async function suivreAdresse(relire = false, retour = false) {
   const numero = ++demande, avant = fiche?.ref, adresse = lireAdresse(), ref = adresse.get('personne') ?? etat.centrale, sens = lireSens(adresse);
-  const autour = adresse.get('autour') ?? ref, connu = !relire && ciel?.racine === autour && ciel.sens === sens && ciel.rang.has(ref);
+  const autour = lireFocus(adresse, etat.centrale), connu = !relire && ciel?.racine === autour && ciel.sens === sens && ciel.rang.has(ref);
   cadre.classList.toggle('calcul', !connu);
-  try {
-    let [lue, lignee] = await Promise.all([lire(`/api/personnes/${encodeURIComponent(ref)}`), connu ? null : charger(autour)]);
+  await tenter(async () => {
+    let [lue, lignee] = await Promise.all([chargerFiche(ref), connu ? null : charger(autour)]);
     if (lignee && ref !== autour && !lireCiel(lignee, sens).rang.has(ref)) lignee = await charger(ref);  // adresse écrite à la main, ou base qui a changé
     if (numero !== demande) return;  // un autre choix a été fait entre-temps
     fiche = lue;
@@ -179,7 +176,8 @@ async function suivreAdresse(relire = false, retour = false) {
     panneau.montrer(fiche);
     document.title = `${nomComplet(fiche)}, ${sens} — Généalogie`;
     if (connu && !(retour && fiche.ref === avant)) viser(ciel.personnes[choisie()]);
-  } catch (erreur) { signaler(erreur.message, true); } finally { if (numero === demande) cadre.classList.remove('calcul'); }
+  });
+  if (numero === demande) cadre.classList.remove('calcul');
 }
 
 function montrerChemin(personnes) {
@@ -190,10 +188,8 @@ function montrerChemin(personnes) {
 
 // --- Gestes ---
 
-function sous(e) {
-  const b = cadre.getBoundingClientRect();
-  return bulleSous(ciel, ...versSurface(vue, e.clientX - b.left, e.clientY - b.top), DOIGT / vue.echelle);
-}
+// Rang de la bulle sous le pointeur, ou null.
+const sous = (e) => cercleSous(ciel.personnes, ...versSurface(vue, ...placeDans(cadre, e)), DOIGT / vue.echelle)?.k ?? null;
 
 cadre.addEventListener('pointermove', (e) => {
   if (!ciel || e.pointerType !== 'mouse' || e.buttons) return;
@@ -223,7 +219,7 @@ function lacher() {
 // --- Commandes ---
 
 // Le sélecteur s'applique à la personne choisie : elle devient le centre.
-for (const b of $$('[data-sens]')) b.onclick = () => { changerAdresse({ sens: b.dataset.sens === SENS[0] ? null : b.dataset.sens, autour: null }); suivreAdresse(); };
+surAppui('sens', (sens) => { changerAdresse({ sens: ecrireSens(sens), autour: null }); suivreAdresse(); });
 $('#autour').onclick = () => { changerAdresse({ autour: null }); suivreAdresse(); };
 $('#boussole').onclick = (e) => { e.stopPropagation(); animer(vue.trajet(vue.droite())); };
 $('#tout-voir').onclick = () => animer(vue.trajet(cadrage(0)));
@@ -248,35 +244,26 @@ $('#tailles-initiales').onclick = () => {
 
 // --- Démarrage ---
 
-poserPictos();
-activerOndulations();
-activerReplis();
-activerBalayage();
-preparerRecherche(choisir);
-try {
-  etat = await lire('/api/etat');
-  reprendreSession(etat.session, signaler);
-  montrerEtat(etat);
-  if (etat.base) {
-    definirBranches(etat.branches);
-    couleurs = new ChoixCouleur($('.entete-ciel > .place-legende'), () => { if (ciel) { choisirCouleurs(ciel.sens); montrer(); } });
-    montrerTailles();
-    vue.angle = (session.rotation ?? 0) * DEGRE;
-    panneau = new Panneau(etat, { surChoix: choisir, surChemin: montrerChemin, surCentrale: () => suivreAdresse() });
-    const montrerFiltres = preparerFiltres(etat, () => filtrer(), { surApercu: () => { if (ciel) montrer(); } });
-    suivreRetour(() => { montrerFiltres(); filtrer(); suivreAdresse(false, true); });
-    $('#ecran').hidden = false;
-    let largeur = 0, hauteur = 0;
-    new ResizeObserver(() => {
-      const { clientWidth: l, clientHeight: h } = cadre;
-      if (largeur) {
-        if (intacte()) poser(cadrage(ECHELLE_MIN));
-        else vue.poser(vue.x + (l - largeur) / 2, vue.y + (h - hauteur) / 2, vue.echelle);
-      }
-      [largeur, hauteur] = [l, h];
-      dessin.dimensionner();
-    }).observe(cadre);
+async function ouvrir(recu) {
+  etat = recu;
+  couleurs = new ChoixCouleur($('.entete-ciel > .place-legende'), () => { if (ciel) { choisirCouleurs(ciel.sens); montrer(); } });
+  montrerTailles();
+  vue.angle = (session.rotation ?? 0) * DEGRE;
+  panneau = new Panneau(etat, { surChoix: choisir, surChemin: montrerChemin, surCentrale: () => suivreAdresse() });
+  const montrerFiltres = preparerFiltres(etat, () => filtrer(), { surApercu: () => { if (ciel) montrer(); } });
+  suivreRetour(() => { montrerFiltres(); filtrer(); suivreAdresse(false, true); });
+  let largeur = 0, hauteur = 0;
+  new ResizeObserver(() => {
+    const { clientWidth: l, clientHeight: h } = cadre;
+    if (largeur) {
+      if (intacte()) poser(cadrage(ECHELLE_MIN));
+      else vue.poser(vue.x + (l - largeur) / 2, vue.y + (h - hauteur) / 2, vue.echelle);
+    }
+    [largeur, hauteur] = [l, h];
     dessin.dimensionner();
-    await suivreAdresse();
-  } else $('#sans-donnees').hidden = false;
-} catch (erreur) { signaler(erreur.message, true); }
+  }).observe(cadre);
+  dessin.dimensionner();
+  await suivreAdresse();
+}
+
+demarrer({ surPersonne: choisir, ouvrir });

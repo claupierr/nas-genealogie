@@ -1,26 +1,26 @@
 // Écran Carte : déplacements attestés pendant la période choisie. Une personne choisie montre son parcours ; un lieu, les personnes concernées.
-import { $, $$, creer } from '../noyau/dom.js';
+import { $, $$, creer, enfoncer, surAppui } from '../noyau/dom.js';
 import { envoyer, lire } from '../noyau/api.js';
-import { signaler } from '../noyau/message.js';
-import { activerOndulations, calme } from '../noyau/mouvement.js';
-import { poserPictos } from '../noyau/pictos.js';
-import { TELEPHONE, changerAdresse, lireAdresse, lirePerimetre, reprendreSession, suivreRetour } from '../noyau/adresse.js';
+import { tenter } from '../noyau/message.js';
+import { calme } from '../noyau/mouvement.js';
+import { TELEPHONE, changerAdresse, lireAdresse, lirePerimetre, suivreRetour } from '../noyau/adresse.js';
 import { nombre } from '../noyau/format.js';
+import { DOIGT, cercleSous } from '../noyau/repere.js';
 import { basculerFait, faitsMontres } from '../donnees/anneaux.js';
-import { SENS, faitRetenu, lireFiltres } from '../donnees/filtres.js';
-import { cercleSous, essentiel, lireMigrations, lirePersonnes, parLieu } from '../donnees/migrations.js';
-import { activerBalayage } from '../gestes/balayage.js';
-import { activerReplis, refermer } from '../rendu/animation.js';
-import { definirBranches } from '../rendu/branches.js';
-import { montrerEtat, preparerFiltres, preparerRecherche } from '../rendu/entete.js';
+import { chargerFiche } from '../donnees/fiche.js';
+import { SENS, faitRetenu, lireFiltres, lireFocus } from '../donnees/filtres.js';
+import { essentiel, lireMigrations, lirePersonnes, parLieu } from '../donnees/migrations.js';
+import { refermer } from '../rendu/animation.js';
+import { bouton } from '../rendu/elements.js';
+import { preparerFiltres } from '../rendu/entete.js';
 import { creerFond } from '../rendu/fond.js';
 import { montrerGroupe, montrerLieu, montrerParcours, montrerTrajets } from '../rendu/liste.js';
 import { COULEURS, DessinMigrations } from '../rendu/migrations.js';
 import { Panneau } from '../rendu/panneau.js';
 import { etendue, poserReglettes } from '../rendu/reglettes.js';
+import { demarrer } from './demarrage.js';
 
 const INTERVALLE_LISTE = 250;    // ms : pendant un geste sur la frise, la liste ne suit pas chaque image
-const DOIGT = 14;
 const CERCLES = { nom: 'Cercles des naissances et décès', cles: ['cercle_min', 'cercle_max'], bornes: [[3, 20], [10, 120]], pas: 1, defaut: [6, 38] };
 const REGROUPEMENT = { nom: 'Réunir les lieux à moins de, en pixels', cles: ['regroupement'], bornes: [[5, 120]], pas: 1, defaut: [40] };  // bornes : comme stockage/session.py
 let etat, carte, dessin, panneau, donnees, demande = 0;
@@ -51,7 +51,7 @@ function montrerListe() {
 }
 
 function montrerCommandes() {
-  for (const b of $$('[data-mode]')) b.setAttribute('aria-pressed', (b.dataset.mode === 'points') === enPoints());
+  enfoncer('mode', (mode) => (mode === 'points') === enPoints());
   $(`[name="perimetre"][value="${lirePerimetre()}"]`).checked = true;
   $('#distance').value = etat.reglages.distance_min;
   montrerLegende();
@@ -65,7 +65,7 @@ function montrerLegende() {
   $('.place-legende').parentElement.hidden = !enPoints();
   if (!enPoints()) return;
   $('.place-legende').replaceChildren(creer('div', { className: 'faits', role: 'group', ariaLabel: 'Événements montrés' }, [['naissance', 'Naissances'], ['deces', 'Décès']].map(([fait, nom]) =>
-    creer('button', { type: 'button', ariaPressed: montres().includes(fait), dataset: { fait }, onclick: () => { changerAdresse({ faits: basculerFait(montres(), fait) }); montrerLegende(); montrer(); } },
+    bouton({ ariaPressed: montres().includes(fait), dataset: { fait }, onclick: () => { changerAdresse({ faits: basculerFait(montres(), fait) }); montrerLegende(); montrer(); } },
       creer('span', { className: 'puce', style: `background: var(--${COULEURS[fait]})` }), nom))));
 }
 
@@ -94,11 +94,11 @@ function ouvrirLieu(cle) {
 async function suivreAdresse(relire = false) {
   const numero = ++demande, adresse = lireAdresse(), perimetre = lirePerimetre(), ref = adresse.get('parcours') === 'non' ? null : adresse.get('personne');
   // une lignée garde sa personne de départ : en choisir une autre sur la carte ne la change pas
-  const autour = SENS.includes(perimetre) ? adresse.get('autour') ?? adresse.get('personne') ?? etat.centrale : null, choix = `perimetre=${perimetre}${autour ? `&autour=${encodeURIComponent(autour)}` : ''}`;
+  const autour = SENS.includes(perimetre) ? lireFocus(adresse, etat.centrale) : null, choix = `perimetre=${perimetre}${autour ? `&autour=${encodeURIComponent(autour)}` : ''}`;
   if (autour !== adresse.get('autour')) changerAdresse({ autour }, true);
   const cle = adresse.get('lieu'), connu = !relire && donnees?.choix === choix;
-  try {
-    const [recu, lue, suite, faits] = await Promise.all([connu ? donnees : lire(`/api/carte?${choix}`), ref && lire(`/api/personnes/${encodeURIComponent(ref)}`),
+  await tenter(async () => {
+    const [recu, lue, suite, faits] = await Promise.all([connu ? donnees : lire(`/api/carte?${choix}`), ref && chargerFiche(ref),
       ref && lire(`/api/parcours/${encodeURIComponent(ref)}`), cle && !ref && lire(`/api/carte/lieu?${choix}&cle=${encodeURIComponent(cle)}`)]);
     if (numero !== demande) return;  // un autre choix a été fait entre-temps
     const premier = !donnees, change = ref !== (personne?.ref ?? null);
@@ -116,55 +116,47 @@ async function suivreAdresse(relire = false) {
     if (etapes?.length && change) cadrer(etapes, 0);
     else if (premier) toutVoir();
     $('#carte').dataset.pret = numero;
-  } catch (erreur) { signaler(erreur.message, true); }
+  });
 }
 
 // --- Commandes ---
 
-for (const b of $$('[data-mode]')) b.onclick = () => { changerAdresse({ mode: b.dataset.mode === 'points' ? 'points' : null }); montrerCommandes(); montrer(); };
+surAppui('mode', (mode) => { changerAdresse({ mode: mode === 'points' ? mode : null }); montrerCommandes(); montrer(); });
 for (const r of $$('[name="perimetre"]')) r.onchange = () => { changerAdresse({ perimetre: r.value, autour: null }); suivreAdresse(); };
 $('#distance').onchange = async (e) => {
-  try {
+  const retenue = await tenter(async () => {
     etat.reglages = await envoyer('PATCH', '/api/reglages', { distance_min: Number(e.target.value) });
     suivreAdresse(true);
-  } catch (erreur) { e.target.value = etat.reglages.distance_min; signaler(erreur.message, true); }
+  });
+  if (!retenue) e.target.value = etat.reglages.distance_min;
 };
 $('#tout-voir').onclick = toutVoir;
 $('#fermer-liste').onclick = () => refermer($('#liste'), () => { changerAdresse({ parcours: 'non', lieu: null }); return suivreAdresse(); });
 
 // --- Démarrage ---
 
-poserPictos();
-activerOndulations();
-activerReplis();
-activerBalayage();
-preparerRecherche(choisir);
-try {
-  etat = await lire('/api/etat');
-  reprendreSession(etat.session, signaler);
-  montrerEtat(etat);
-  if (etat.base) {
-    definirBranches(etat.branches);
-    poserReglettes($('#tailles'), [CERCLES, REGROUPEMENT], () => { groupe = null; montrer(true); });
-    $('#ecran').hidden = false;
-    carte = creerFond($('#fond'));
-    dessin = new DessinMigrations($('#migrations'), carte);
-    new ResizeObserver(() => dessin.dimensionner()).observe($('#carte'));
-    dessin.dimensionner();
-    const sous = (e) => cercleSous(dessin.cercles, e.point.x, e.point.y, DOIGT);
-    carte.on('mousemove', (e) => { carte.getCanvas().style.cursor = sous(e) ? 'pointer' : ''; });
-    carte.on('click', (e) => {
-      const c = sous(e);
-      if (!c) return;
-      if (c.groupe.sites.length === 1) { ouvrirLieu(c.groupe.sites[0].cle); return; }
-      [personne, etapes, lieu, groupe] = [null, null, null, c.groupe];
-      changerAdresse({ parcours: 'non', lieu: null, fiche: null });
-      $('#panneau').classList.remove('ouvert');
-      montrer();
-    });
-    panneau = new Panneau(etat, { surChoix: (ref) => choisir(ref), surCentrale: () => suivreAdresse(true) });
-    const montrerFiltres = preparerFiltres(etat, montrer, { surApercu: () => montrer(true) });
-    suivreRetour(() => { montrerFiltres(); suivreAdresse(); });
-    await suivreAdresse();
-  } else $('#sans-donnees').hidden = false;
-} catch (erreur) { signaler(erreur.message, true); }
+async function ouvrir(recu) {
+  etat = recu;
+  poserReglettes($('#tailles'), [CERCLES, REGROUPEMENT], () => { groupe = null; montrer(true); });
+  carte = creerFond($('#fond'));
+  dessin = new DessinMigrations($('#migrations'), carte);
+  new ResizeObserver(() => dessin.dimensionner()).observe($('#carte'));
+  dessin.dimensionner();
+  const sous = (e) => cercleSous(dessin.cercles, e.point.x, e.point.y, DOIGT);
+  carte.on('mousemove', (e) => { carte.getCanvas().style.cursor = sous(e) ? 'pointer' : ''; });
+  carte.on('click', (e) => {
+    const c = sous(e);
+    if (!c) return;
+    if (c.groupe.sites.length === 1) { ouvrirLieu(c.groupe.sites[0].cle); return; }
+    [personne, etapes, lieu, groupe] = [null, null, null, c.groupe];
+    changerAdresse({ parcours: 'non', lieu: null, fiche: null });
+    $('#panneau').classList.remove('ouvert');
+    montrer();
+  });
+  panneau = new Panneau(etat, { surChoix: (ref) => choisir(ref), surCentrale: () => suivreAdresse(true) });
+  const montrerFiltres = preparerFiltres(etat, montrer, { surApercu: () => montrer(true) });
+  suivreRetour(() => { montrerFiltres(); suivreAdresse(); });
+  await suivreAdresse();
+}
+
+demarrer({ surPersonne: choisir, ouvrir });

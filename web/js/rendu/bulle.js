@@ -1,4 +1,5 @@
 // Info-bulle d'une période, dans un histogramme ou un graphe. Elle redit ce que son bouton annonce déjà aux lecteurs d'écran.
+import { limiter } from '../noyau/calcul.js';
 import { creer } from '../noyau/dom.js';
 
 const bulle = creer('div', { id: 'bulle', hidden: true });
@@ -10,7 +11,7 @@ export function annoncer(element, titre, lignes) {
     bulle.replaceChildren(creer('b', { textContent: titre }), ...lignes.map((texte) => creer('p', { textContent: texte })));
     bulle.hidden = false;
     const cible = element.getBoundingClientRect(), { offsetWidth: l, offsetHeight: h } = bulle;
-    bulle.style.left = `${Math.max(8, Math.min(innerWidth - l - 8, cible.left + cible.width / 2 - l / 2))}px`;
+    bulle.style.left = `${limiter(cible.left + cible.width / 2 - l / 2, 8, innerWidth - l - 8)}px`;
     bulle.style.top = `${cible.top - h - 6 > 0 ? cible.top - h - 6 : cible.bottom + 6}px`;
   };
   const cacher = () => { bulle.hidden = true; };

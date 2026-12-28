@@ -1,12 +1,13 @@
-// Carte des migrations, sans dessin : réponse du serveur, regroupement des lieux et des trajets, courbes, lieu sous le doigt.
+// Carte des migrations, sans dessin : réponse du serveur, regroupement des lieux et des trajets, courbes.
+import { limiter } from '../noyau/calcul.js';
 import { faitRetenu } from './filtres.js';
+import { objet } from './listes.js';
 
-const objet = (champs, valeurs) => Object.fromEntries(champs.map((c, k) => [c, valeurs[k]]));
 export const lirePersonnes = ({ champs_personne: champs, personnes }) => personnes.map((v) => objet(champs, v));
 
 // Position sur la carte du monde (Mercator), de 0 à 1 dans chaque sens.
 export function mercator(latitude, longitude) {
-  const phi = Math.max(-85, Math.min(85, latitude)) * Math.PI / 180;
+  const phi = limiter(latitude, -85, 85) * Math.PI / 180;
   return { x: (longitude + 180) / 360, y: (1 - Math.log(Math.tan(phi) + 1 / Math.cos(phi)) / Math.PI) / 2 };
 }
 
@@ -79,16 +80,6 @@ export function courbe(a, b, rayonB) {
   const dx = b.x - a.x, dy = b.y - a.y, cx = (a.x + b.x) / 2 - dy * 0.16, cy = (a.y + b.y) / 2 + dx * 0.16;
   const fx = b.x - cx, fy = b.y - cy, longueur = Math.hypot(fx, fy) || 1, retrait = Math.min(rayonB + 2, longueur * 0.8);
   return { cx, cy, x: b.x - fx / longueur * retrait, y: b.y - fy / longueur * retrait, angle: Math.atan2(fy, fx) };
-}
-
-// Cercle { x, y, r } le plus proche du point, à `tolerance` pixels près autour de lui, ou null.
-export function cercleSous(cercles, x, y, tolerance) {
-  let choisi = null, mieux = tolerance;
-  for (const c of cercles) {
-    const ecart = Math.hypot(c.x - x, c.y - y) - c.r;
-    if (ecart < mieux) { mieux = ecart; choisi = c; }
-  }
-  return choisi;
 }
 
 // Cadre [[ouest, sud], [est, nord]] où se trouve l'essentiel : quelques lieux lointains ne réduisent pas la carte à un point.

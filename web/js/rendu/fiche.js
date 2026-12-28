@@ -3,15 +3,16 @@ import { creer } from '../noyau/dom.js';
 import { initiales, nomComplet, nomCourt, prenom, vie } from '../noyau/format.js';
 import { desaccords, libelle, lieuDit, metiers, ordonner, reunir, role } from '../donnees/evenements.js';
 import { nomBranche } from './branches.js';
+import { bouton, discret, ligne } from './elements.js';
 
 export function tete(p) {
   return creer('div', { className: 'identite', dataset: { teinte: 'gris' } },
     creer('span', { className: 'pastille', textContent: initiales(p) }),
-    creer('div', {}, creer('h2', { textContent: nomComplet(p) }), creer('p', { className: 'discret', textContent: vie(p) })));
+    creer('div', {}, creer('h2', { textContent: nomComplet(p) }), discret(vie(p))));
 }
 
 const liste = (elements, separateur) => elements.flatMap((e, k) => (k ? [separateur, e] : [e]));
-const proche = (p, surChoix, texte = nomCourt(p)) => creer('button', { type: 'button', className: 'lien', textContent: texte, title: `${nomComplet(p)}, ${vie(p)}`,
+const proche = (p, surChoix, texte = nomCourt(p)) => bouton({ className: 'lien', textContent: texte, title: `${nomComplet(p)}, ${vie(p)}`,
   onclick: () => surChoix(p.ref) });
 
 // Deux fichiers peuvent donner au même enfant un parent commun et un autre qui diffère : le parent commun n'est montré qu'une fois.
@@ -24,21 +25,18 @@ export function resume(fiche, surChoix) {
   const parents = parentsDe(fiche).map(({ p }) => p);
   const conjoints = fiche.unions.map((u) => u.conjoint).filter(Boolean);
   const enfants = fiche.unions.flatMap((u) => u.enfants);
-  const ligne = (titre, contenu) => [creer('dt', { textContent: titre }), creer('dd', {}, contenu)];
+  const rubrique = (titre, contenu) => [creer('dt', { textContent: titre }), creer('dd', {}, contenu)];
   return creer('dl', { className: 'resume' },
-    ligne('Parents', parents.length ? liste(parents.map((p) => proche(p, surChoix)), ' et ') : 'Inconnus'),
-    ligne(conjoints.length > 1 ? 'Unions' : 'Union', conjoints.length ? liste(conjoints.map((p) => proche(p, surChoix)), ', ') : 'Aucune connue'),
-    ligne('Enfants', enfants.length ? liste(enfants.map((p) => proche(p, surChoix, prenom(p))), ', ') : 'Aucun connu'),
-    ligne('Métier', metiers(fiche.evenements).join(', ') || 'Inconnu'));
+    rubrique('Parents', parents.length ? liste(parents.map((p) => proche(p, surChoix)), ' et ') : 'Inconnus'),
+    rubrique(conjoints.length > 1 ? 'Unions' : 'Union', conjoints.length ? liste(conjoints.map((p) => proche(p, surChoix)), ', ') : 'Aucune connue'),
+    rubrique('Enfants', enfants.length ? liste(enfants.map((p) => proche(p, surChoix, prenom(p))), ', ') : 'Aucun connu'),
+    rubrique('Métier', metiers(fiche.evenements).join(', ') || 'Inconnu'));
 }
 
 const section = (titre, ...contenu) => creer('section', {}, creer('h3', { textContent: titre }), ...contenu);
 const origine = (fichiers, plusieurs) => plusieurs && creer('span', { className: 'origine discret', textContent: fichiers.map(nomBranche).join(', '), title: 'D’après ces fichiers' });
 
-function lignePersonne(p, surChoix, precision = '') {
-  return creer('li', {}, creer('button', { type: 'button', className: 'proche', onclick: () => surChoix(p.ref) },
-    creer('span', {}, creer('b', { textContent: nomComplet(p) }), creer('small', { textContent: [vie(p), precision].filter(Boolean).join(' · ') }))));
-}
+const lignePersonne = (p, surChoix, precision = '') => ligne(nomComplet(p), [vie(p), precision].filter(Boolean).join(' · '), () => surChoix(p.ref));
 
 function evenement(e, fiche, surChoix) {
   const union = e.couple && fiche.unions.find((u) => u.id === e.couple);
@@ -47,12 +45,12 @@ function evenement(e, fiche, surChoix) {
   return creer('li', { className: 'evenement' },
     creer('p', {}, creer('b', { textContent: libelle(e) }), union?.conjoint && [' avec ', proche(union.conjoint, surChoix)], origine(e.fichiers, fiche.fiches.length > 1)),
     creer('p', { textContent: [e.date, lieuDit(e.lieu)].filter(Boolean).join(', ') || 'date et lieu inconnus' }),
-    details.length > 0 && creer('p', { className: 'discret', textContent: details.join(' · ') }),
+    details.length > 0 && discret(details.join(' · ')),
     e.temoins.length > 0 && creer('p', { className: 'discret' }, liste(e.temoins.map((t) => creer('span', {}, `${role(t.role)} : `,
       t.personne ? proche(t.personne, surChoix) : 'personne non reliée', t.note && ` (${t.note})`)), ', ')),
     e.notes.map((n) => creer('p', { className: 'note', textContent: n })),
     e.sources.length > 0 && creer('details', {}, creer('summary', { textContent: e.sources.length > 1 ? `${e.sources.length} sources` : 'Source' }),
-      e.sources.map((s) => creer('p', { className: 'discret', textContent: s }))));
+      e.sources.map(discret)));
 }
 
 // surValeur(champ, fichier) : valeur à afficher quand les fichiers se contredisent.
@@ -67,7 +65,7 @@ export function ficheComplete(fiche, { surChoix, surValeur }) {
     autresNoms.length > 0 && creer('p', { textContent: `Autres noms : ${autresNoms.join(', ')}` }),
     filiation.length > 0 && creer('p', { textContent: `Filiation : ${filiation.join(', ')}` }),
     conflits.length > 0 && section('Les fichiers se contredisent', conflits.map((c) => creer('div', { className: 'desaccord' },
-      creer('p', { className: 'discret', textContent: c.libelle }),
+      discret(c.libelle),
       c.valeurs.map((v) => creer('label', {},
         creer('input', { type: 'radio', name: `valeur-${c.champ}`, checked: v.affichee, onchange: () => surValeur(c.champ, v.fichier) }),
         creer('span', { textContent: `${v.texte} (${nomBranche(v.fichier)})` })))))),
@@ -82,5 +80,5 @@ export function ficheComplete(fiche, { surChoix, surValeur }) {
     sources.length > 0 && section('Sources', sources.map((s) => creer('p', { textContent: s }))),
     section('Fichier d’origine', fiche.fiches.map((f) => creer('p', { textContent: `${nomBranche(f.fichier)}, fiche ${f.xref} : ${f.prenoms} ${f.nom}` })),
     divers.length > 0 && creer('details', {}, creer('summary', { textContent: 'Autres étiquettes du logiciel' }),
-      divers.map((d) => creer('p', { className: 'discret', textContent: `${d.etiquette} : ${d.valeur}` })))));
+      divers.map((d) => discret(`${d.etiquette} : ${d.valeur}`)))));
 }

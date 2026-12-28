@@ -103,10 +103,7 @@ export class DessinMigrations extends Toile {
         if (parts.length > 1) this.#cerner(fond);
       }
       if (r > ANNEAU.mini) {
-        ctx.fillStyle = fond;
-        ctx.beginPath();
-        ctx.arc(x, y, r * ANNEAU.trou, 0, 2 * Math.PI);
-        ctx.fill();
+        this.#disque(x, y, r * ANNEAU.trou, fond);
         const total = nombre(n);
         if (r > ANNEAU.chiffres && this.mesurer(total) < 2 * r * ANNEAU.trou - 2) this.ecrire(total, x, y + 1, texte, fond);
       }
@@ -117,6 +114,15 @@ export class DessinMigrations extends Toile {
     ctx.globalAlpha = 1;
   }
 
+  #disque(x, y, r, encre) {
+    const { ctx } = this;
+    ctx.fillStyle = encre;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+
+  // Le tracé en cours.
   #cerner(encre) {
     this.ctx.lineWidth = 2;
     this.ctx.strokeStyle = encre;
@@ -125,17 +131,12 @@ export class DessinMigrations extends Toile {
 
   // Étapes d'une personne, dans l'ordre, même hors du périmètre affiché.
   #parcours(etapes) {
-    const { ctx } = this, vues = new Map();
+    const vues = new Map();
     const lieux = etapes.map((e) => ({ ...this.projeter(mercator(e.latitude, e.longitude)), r: 6, texte: e.commune, rang: 0 }));
     for (let k = 1; k < lieux.length; k++) this.#fleche(lieux[k - 1], lieux[k], 3, 1);
     for (const c of lieux) {
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, c.r, 0, 2 * Math.PI);
-      ctx.fillStyle = this.couleurs.trajet;
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = this.couleurs.fond;
-      ctx.stroke();
+      this.#disque(c.x, c.y, c.r, this.couleurs.trajet);
+      this.#cerner(this.couleurs.fond);
       vues.set(c.texte, c);
     }
     this.#noms([...vues.values()]);

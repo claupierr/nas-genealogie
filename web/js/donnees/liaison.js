@@ -1,14 +1,15 @@
 // Lien entre deux personnes : la ligne qui les joint au milieu, et de part et d'autre le reste des deux ascendances jusqu'aux ancêtres communs.
 import { lire } from '../noyau/api.js';
 import { cadre, feuille } from './disposition.js';
+import { lirePersonnesLiees } from './listes.js';
+import { chargerParente } from './parente.js';
 
 const MONTE = 1, DESCEND = -1, UNION = 0;  // comme calculs/parente.py
 
 /* { chemin: [personnes], pas: [MONTE, DESCEND ou UNION entre deux personnes], sang } ; chemin vide si rien ne les relie.
    Une personne à développer porte `parents` ([père, mère], null si inconnu). */
-export function lireLiaison({ champs, personnes: lignes, chemin, pas, parents, sang }) {
-  const personnes = lignes.map((ligne) => Object.fromEntries(champs.map((c, k) => [c, ligne[k]])));
-  for (const [enfant, ...siens] of parents) personnes[enfant].parents = siens.map((k) => personnes[k] ?? null);
+export function lireLiaison(recu) {
+  const personnes = lirePersonnesLiees(recu), { chemin, pas, sang } = recu;
   return { chemin: chemin.map((k) => personnes[k]), pas, sang };
 }
 
@@ -17,7 +18,7 @@ export function lireLiaison({ champs, personnes: lignes, chemin, pas, parents, s
 export const placeLaPlusProche = (un, deux) => ({ place: un && (!deux || un < deux) ? 1 : 2, proche: un !== deux });
 
 export async function chercherPlace(ref, un, deux) {
-  const longueurs = await Promise.all([un, deux].map((autre) => lire(`/api/parente?de=${encodeURIComponent(ref)}&a=${encodeURIComponent(autre)}`)));
+  const longueurs = await Promise.all([un, deux].map((autre) => chargerParente(ref, autre)));
   return placeLaPlusProche(...longueurs.map((l) => l.chemin.length));
 }
 

@@ -5,6 +5,7 @@ import { TELEPHONE_DROIT } from '../noyau/adresse.js';
 import { picto } from '../noyau/pictos.js';
 import { choixBarre, deplacer, ecrire, etendue, libelle, lireEchelle, part, premiereRonde, restreindre, viser } from '../donnees/periode.js';
 import { suivrePiste } from '../gestes/frise.js';
+import { bouton } from './elements.js';
 
 const MARGE = 14;                            // pixels de la plage qui reviennent encore aux poignées
 const SANS_DATES = { premiere: 1500, debut: 1500 };
@@ -61,8 +62,8 @@ export class Frise {
     } });
     this.menus = { de: menu('de', 'Début de la barre'), a: menu('a', 'Fin de la barre') };
     const boite = creer('div', { className: 'boite', id: 'bornes', popover: 'auto', ariaLabel: 'Étendue de la barre' }, 'Barre de ', this.menus.de, ' à ', this.menus.a);
-    const bouton = creer('button', { type: 'button', className: 'rond', id: 'regler-frise', title: 'Début et fin de la barre', ariaLabel: 'Début et fin de la barre', popoverTargetElement: boite }, picto('bornes'));
-    return [bouton, boite];
+    const regler = bouton({ className: 'rond', id: 'regler-frise', title: 'Début et fin de la barre', ariaLabel: 'Début et fin de la barre', popoverTargetElement: boite }, picto('bornes'));
+    return [regler, boite];
   }
 
   #regler() {

@@ -1,26 +1,25 @@
 // Écran Arbre : personne centrale (portée par l'adresse), cadrage, panneau de la personne, réglages d'affichage.
 import { $ } from '../noyau/dom.js';
-import { envoyer, lire } from '../noyau/api.js';
-import { signaler } from '../noyau/message.js';
-import { activerOndulations } from '../noyau/mouvement.js';
-import { poserPictos } from '../noyau/pictos.js';
-import { TELEPHONE, changerAdresse, lireAdresse, reprendreSession, suivreRetour } from '../noyau/adresse.js';
+import { envoyer } from '../noyau/api.js';
+import { signaler, tenter } from '../noyau/message.js';
+import { TELEPHONE, changerAdresse, lireAdresse, suivreRetour } from '../noyau/adresse.js';
 import { nomComplet, prenom } from '../noyau/format.js';
+import { placeDans, vueSur } from '../noyau/repere.js';
 import { colorer } from '../donnees/coloration.js';
+import { chargerFiche } from '../donnees/fiche.js';
 import { lireFiltres, retenue } from '../donnees/filtres.js';
 import { disposer } from '../donnees/disposition.js';
 import { chargerLiaison, chercherPlace, disposerLiaison } from '../donnees/liaison.js';
 import { restreindre } from '../donnees/restriction.js';
 import { charger } from '../donnees/sablier.js';
-import { activerBalayage } from '../gestes/balayage.js';
 import { Vue } from '../gestes/vue.js';
-import { activerReplis, animer } from '../rendu/animation.js';
+import { animer } from '../rendu/animation.js';
 import { DessinArbre, LISIBLE } from '../rendu/arbre.js';
-import { definirBranches } from '../rendu/branches.js';
 import { ChoixCouleur, variable } from '../rendu/couleurs.js';
-import { chercherPersonne, montrerEtat, preparerFiltres, preparerRecherche } from '../rendu/entete.js';
+import { chercherPersonne, preparerFiltres } from '../rendu/entete.js';
 import { PastilleLien } from '../rendu/lien.js';
 import { Panneau } from '../rendu/panneau.js';
+import { demarrer } from './demarrage.js';
 
 const ECHELLE_MIN = 0.45;  // à l'ouverture, jamais moins : en deçà, les cartes ne se lisent plus
 const ECHELLE_LECTURE = 0.8;
@@ -92,7 +91,7 @@ async function montrerLien() {
   const { actif, un, deux } = lireBouts(), refs = actif ? [un, deux] : attente;
   const inconnue = refs?.find((ref) => ref && !noms.has(ref));
   if (inconnue) {
-    noms.set(inconnue, nommer(await lire(`/api/personnes/${encodeURIComponent(inconnue)}`)));
+    noms.set(inconnue, nommer(await chargerFiche(inconnue)));
     return montrerLien();  // relire l'état : il a pu changer entre-temps
   }
   $('#panneau').classList.toggle('lie', !!actif);
@@ -167,9 +166,9 @@ async function chargerArbre(ref, { actif, un, deux }) {
 async function suivreAdresse(relire = false) {
   const numero = ++demande, ref = lireAdresse().get('personne') ?? etat.centrale, bouts = lireBouts();
   const cle = bouts.actif ? `${bouts.un} ${bouts.deux}` : ref, memeArbre = !relire && cle === arbre?.cle;
-  try {
+  await tenter(async () => {
     const [recu, lue] = await Promise.all([memeArbre ? arbre : chargerArbre(ref, bouts),
-      !relire && ref === fiche?.ref ? fiche : lire(`/api/personnes/${encodeURIComponent(ref)}`)]);
+      !relire && ref === fiche?.ref ? fiche : chargerFiche(ref)]);
     if (numero !== demande) return;  // une autre personne a été choisie entre-temps
     arbre = memeArbre ? recu : { ...recu, cle };
     fiche = lue;
@@ -179,11 +178,11 @@ async function suivreAdresse(relire = false) {
     document.title = `${nomComplet(fiche)} — Généalogie`;
     if (!memeArbre && arbre.avis) signaler(arbre.avis);
     await montrerLien();
-  } catch (erreur) { signaler(erreur.message, true); }
+  });
 }
 
 function choisir(ref, relire = false) {
-  if (!relire && (attente || lireBouts().actif)) { placer(ref).catch((erreur) => signaler(erreur.message, true)); return; }
+  if (!relire && (attente || lireBouts().actif)) { tenter(() => placer(ref)); return; }
   if (!relire) changerAdresse(ref === fiche?.ref ? { personne: ref, fiche: 1 } : { personne: ref });
   suivreAdresse(relire);
 }
@@ -203,26 +202,23 @@ $('#tout-voir').onclick = () => animer(vue.trajet(cadrage(disposition.cadre, 0))
 // Vues de loin, les cartes ne sont pas des boutons : l'appui rapproche de l'endroit touché.
 cadre.addEventListener('click', (e) => {
   if (vue.echelle >= LISIBLE || !disposition || e.target !== $('#dessin')) return;
-  const b = cadre.getBoundingClientRect(), { x, y } = dessin.proche(e.clientX - b.left, e.clientY - b.top), echelle = ECHELLE_LECTURE;
-  animer(vue.trajet({ x: cadre.clientWidth / 2 - x * echelle, y: cadre.clientHeight / 2 - y * echelle, echelle }));
+  const { x, y } = dessin.proche(...placeDans(cadre, e));
+  animer(vue.trajet(vueSur([x, y], [cadre.clientWidth / 2, cadre.clientHeight / 2], ECHELLE_LECTURE, 0)));
 });
 for (const cle of REGLAGES) {
   $(`#${cle}`).onchange = async ({ target: caseACocher }) => {
     caseACocher.disabled = true;  // jusqu'à l'enregistrement, l'arbre suit encore l'ancien réglage
-    try {
+    const retenu = await tenter(async () => {
       etat.reglages = await envoyer('PATCH', '/api/reglages', { [cle]: caseACocher.checked });
       redessiner(true);
-    } catch (erreur) { caseACocher.checked = etat.reglages[cle]; signaler(erreur.message, true); } finally { caseACocher.disabled = false; }
+    });
+    if (!retenu) caseACocher.checked = etat.reglages[cle];
+    caseACocher.disabled = false;
   };
 }
 
 // --- Démarrage ---
 
-poserPictos();
-activerOndulations();
-activerReplis();
-activerBalayage();
-preparerRecherche(choisir, () => (placeAttendue() ? `Personne ${placeAttendue()} : ` : ''));
 let largeur = 0, hauteur = 0;
 new ResizeObserver(() => {
   dessin.dimensionner();
@@ -230,23 +226,20 @@ new ResizeObserver(() => {
   if (l) [largeur, hauteur] = [l, h];
   if (arbre && l && change) redessiner(true);
 }).observe(cadre);
-try {
-  etat = await lire('/api/etat');
-  reprendreSession(etat.session, signaler);
-  montrerEtat(etat);
-  if (etat.base) {
-    definirBranches(etat.branches);
-    couleurs = new ChoixCouleur($('#legende'), () => { if (arbre) dessin.colorer(choisirCouleurs()); });
-    const ranger = () => (TELEPHONE.matches ? $('#affichage') : $('#place-legende')).append($('#legende'));  // au téléphone, le panneau n'a pas la place
-    TELEPHONE.addEventListener('change', ranger);
-    ranger();
-    for (const cle of REGLAGES) $(`#${cle}`).checked = etat.reglages[cle];
-    panneau = new Panneau(etat, { surChoix: choisir, surCentrale: montrerLien, surLien: suivreAdresse });
-    const montrerFiltres = preparerFiltres(etat, () => redessiner(false), { surApercu: () => { if (arbre) dessin.filtrer(selonFiltres()); } });
-    suivreRetour(() => { quitterLien(); montrerFiltres(); redessiner(false); suivreAdresse(); });
-    $('#ecran').hidden = false;
-    dessin.dimensionner();
-    [largeur, hauteur] = [cadre.clientWidth, cadre.clientHeight];
-    suivreAdresse();
-  } else $('#sans-donnees').hidden = false;
-} catch (erreur) { signaler(erreur.message, true); }
+
+function ouvrir(recu) {
+  etat = recu;
+  couleurs = new ChoixCouleur($('#legende'), () => { if (arbre) dessin.colorer(choisirCouleurs()); });
+  const ranger = () => (TELEPHONE.matches ? $('#affichage') : $('#place-legende')).append($('#legende'));  // au téléphone, le panneau n'a pas la place
+  TELEPHONE.addEventListener('change', ranger);
+  ranger();
+  for (const cle of REGLAGES) $(`#${cle}`).checked = etat.reglages[cle];
+  panneau = new Panneau(etat, { surChoix: choisir, surCentrale: montrerLien, surLien: suivreAdresse });
+  const montrerFiltres = preparerFiltres(etat, () => redessiner(false), { surApercu: () => { if (arbre) dessin.filtrer(selonFiltres()); } });
+  suivreRetour(() => { quitterLien(); montrerFiltres(); redessiner(false); suivreAdresse(); });
+  dessin.dimensionner();
+  [largeur, hauteur] = [cadre.clientWidth, cadre.clientHeight];
+  suivreAdresse();
+}
+
+demarrer({ surPersonne: choisir, pourQui: () => (placeAttendue() ? `Personne ${placeAttendue()} : ` : ''), ouvrir });

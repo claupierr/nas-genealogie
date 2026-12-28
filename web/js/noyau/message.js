@@ -11,3 +11,13 @@ export function signaler(texte, erreur = false) {
   minuterie = setTimeout(() => boite.hidePopover(), erreur ? 9000 : 5000);
 }
 
+// Fait cette action ; si elle échoue, dit pourquoi à l'écran. Rend vrai si elle a abouti.
+export async function tenter(action) {
+  try {
+    await action();
+    return true;
+  } catch (erreur) {
+    signaler(erreur.message, true);
+    return false;
+  }
+}

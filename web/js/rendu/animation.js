@@ -1,20 +1,19 @@
 // Mouvements du dessin et des panneaux. Tous immédiats si l'appareil demande de réduire les mouvements.
 import { TELEPHONE } from '../noyau/adresse.js';
+import { limiter } from '../noyau/calcul.js';
 import { calme } from '../noyau/mouvement.js';
 
 const REPLI = { duration: 250, easing: 'cubic-bezier(.2, 0, 0, 1)' };      // --moyen et --standard (css/app.css)
 const SORTIE = { duration: 250, easing: 'cubic-bezier(.3, 0, .8, .15)' };  // --moyen, accélérée
 let image;
 
-// `placer(k)` à chaque image, k allant de 0 à 1 en douceur.
-
-// Une seule à la fois : la suivante part d'où la précédente s'est arrêtée.
+// `placer(k)` à chaque image, k allant de 0 à 1 en douceur. Une seule à la fois : la suivante part d'où la précédente s'est arrêtée.
 export function animer(placer, duree = 450) {
   cancelAnimationFrame(image);
   if (calme.matches || !duree) { placer(1); return; }
   const debut = performance.now();
   const avancer = (t) => {
-    const k = Math.min(1, Math.max(0, (t - debut) / duree));
+    const k = limiter((t - debut) / duree, 0, 1);
     placer(k * k * (3 - 2 * k));
     if (k < 1) image = requestAnimationFrame(avancer);
   };
