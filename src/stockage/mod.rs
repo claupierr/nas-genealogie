@@ -6,8 +6,8 @@
 pub mod arbre;
 pub mod bascule;
 pub mod choix;
-//pub mod consultation;
-//pub mod fiche;
+pub mod consultation;
+pub mod fiche;
 pub mod graphe;
 pub mod referentiels;
 pub mod session;

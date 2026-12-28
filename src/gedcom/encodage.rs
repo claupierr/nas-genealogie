@@ -30,10 +30,41 @@ impl Decode {
 fn ansel_lettre(octet: u8) -> char {
     match octet {
         0..0x80 => octet as char,
-        0xA1 => 'Ł', 0xA2 => 'Ø', 0xA3 => 'Đ', 0xA4 => 'Þ', 0xA5 => 'Æ', 0xA6 => 'Œ', 0xA7 => 'ʹ', 0xA8 => '·', 0xA9 => '♭', 0xAA => '®', 0xAB => '±',
-        0xAC => 'Ơ', 0xAD => 'Ư', 0xAE => 'ʼ', 0xB0 => 'ʻ', 0xB1 => 'ł', 0xB2 => 'ø', 0xB3 => 'đ', 0xB4 => 'þ', 0xB5 => 'æ', 0xB6 => 'œ', 0xB7 => 'ʺ',
-        0xB8 => 'ı', 0xB9 => '£', 0xBA => 'ð', 0xBC => 'ơ', 0xBD => 'ư', 0xC0 => '°', 0xC1 => 'ℓ', 0xC2 => '℗', 0xC3 => '©', 0xC4 => '♯', 0xC5 => '¿',
-        0xC6 => '¡', 0xCF => 'ß',
+        0xA1 => 'Ł',
+        0xA2 => 'Ø',
+        0xA3 => 'Đ',
+        0xA4 => 'Þ',
+        0xA5 => 'Æ',
+        0xA6 => 'Œ',
+        0xA7 => 'ʹ',
+        0xA8 => '·',
+        0xA9 => '♭',
+        0xAA => '®',
+        0xAB => '±',
+        0xAC => 'Ơ',
+        0xAD => 'Ư',
+        0xAE => 'ʼ',
+        0xB0 => 'ʻ',
+        0xB1 => 'ł',
+        0xB2 => 'ø',
+        0xB3 => 'đ',
+        0xB4 => 'þ',
+        0xB5 => 'æ',
+        0xB6 => 'œ',
+        0xB7 => 'ʺ',
+        0xB8 => 'ı',
+        0xB9 => '£',
+        0xBA => 'ð',
+        0xBC => 'ơ',
+        0xBD => 'ư',
+        0xC0 => '°',
+        0xC1 => 'ℓ',
+        0xC2 => '℗',
+        0xC3 => '©',
+        0xC4 => '♯',
+        0xC5 => '¿',
+        0xC6 => '¡',
+        0xCF => 'ß',
         _ => INCONNU,
     }
 }
@@ -41,10 +72,35 @@ fn ansel_lettre(octet: u8) -> char {
 /// Signes diacritiques d'ANSEL, écrits AVANT la lettre qu'ils modifient.
 fn ansel_signe(octet: u8) -> Option<char> {
     Some(match octet {
-        0xE0 => '\u{309}', 0xE1 => '\u{300}', 0xE2 => '\u{301}', 0xE3 => '\u{302}', 0xE4 => '\u{303}', 0xE5 => '\u{304}', 0xE6 => '\u{306}', 0xE7 => '\u{307}',
-        0xE8 => '\u{308}', 0xE9 => '\u{30c}', 0xEA => '\u{30a}', 0xEB => '\u{fe20}', 0xEC => '\u{fe21}', 0xED => '\u{315}', 0xEE => '\u{30b}', 0xEF => '\u{310}',
-        0xF0 => '\u{327}', 0xF1 => '\u{328}', 0xF2 => '\u{323}', 0xF3 => '\u{324}', 0xF4 => '\u{325}', 0xF5 => '\u{333}', 0xF6 => '\u{332}', 0xF7 => '\u{326}',
-        0xF8 => '\u{31c}', 0xF9 => '\u{32e}', 0xFA => '\u{fe22}', 0xFB => '\u{fe23}', 0xFE => '\u{313}',
+        0xE0 => '\u{309}',
+        0xE1 => '\u{300}',
+        0xE2 => '\u{301}',
+        0xE3 => '\u{302}',
+        0xE4 => '\u{303}',
+        0xE5 => '\u{304}',
+        0xE6 => '\u{306}',
+        0xE7 => '\u{307}',
+        0xE8 => '\u{308}',
+        0xE9 => '\u{30c}',
+        0xEA => '\u{30a}',
+        0xEB => '\u{fe20}',
+        0xEC => '\u{fe21}',
+        0xED => '\u{315}',
+        0xEE => '\u{30b}',
+        0xEF => '\u{310}',
+        0xF0 => '\u{327}',
+        0xF1 => '\u{328}',
+        0xF2 => '\u{323}',
+        0xF3 => '\u{324}',
+        0xF4 => '\u{325}',
+        0xF5 => '\u{333}',
+        0xF6 => '\u{332}',
+        0xF7 => '\u{326}',
+        0xF8 => '\u{31c}',
+        0xF9 => '\u{32e}',
+        0xFA => '\u{fe22}',
+        0xFB => '\u{fe23}',
+        0xFE => '\u{313}',
         _ => return None,
     })
 }
@@ -65,8 +121,8 @@ fn decoder_ansel(octets: &[u8]) -> String {
 /// Windows-1252 : comme Latin-1, sauf 0x80 à 0x9F.
 fn cp1252(octet: u8) -> char {
     const HAUTS: [char; 32] = [
-        '€', INCONNU, '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', INCONNU, 'Ž', INCONNU, INCONNU, '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›',
-        'œ', INCONNU, 'ž', 'Ÿ',
+        '€', INCONNU, '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', INCONNU, 'Ž', INCONNU, INCONNU, '‘', '’', '“', '”', '•', '–', '—', '˜',
+        '™', 'š', '›', 'œ', INCONNU, 'ž', 'Ÿ',
     ];
     if (0x80..0xA0).contains(&octet) { HAUTS[usize::from(octet - 0x80)] } else { octet as char }
 }
@@ -76,7 +132,7 @@ fn utf16(octets: &[u8], petit_boutiste: bool) -> Resultat<String> {
     if octets.len() % 2 == 1 {
         return Err(abime());
     }
-    let mots = octets.chunks_exact(2).map(|m| if petit_boutiste { u16::from_le_bytes([m[0], m[1]]) } else { u16::from_be_bytes([m[0], m[1]]) });
+    let mots = octets.as_chunks().0.iter().map(|m| if petit_boutiste { u16::from_le_bytes(*m) } else { u16::from_be_bytes(*m) });
     char::decode_utf16(mots).collect::<Result<_, _>>().map_err(|_| abime())
 }
 

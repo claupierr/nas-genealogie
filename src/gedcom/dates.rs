@@ -82,7 +82,19 @@ const MOIS: [&str; 12] = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG"
 const REPUBLICAINS: [&str; 13] = ["VEND", "BRUM", "FRIM", "NIVO", "PLUV", "VENT", "GERM", "FLOR", "PRAI", "MESS", "THER", "FRUC", "COMP"];
 const MOIS_FR: [&str; 12] = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const REPUBLICAINS_FR: [&str; 13] = [
-    "vendémiaire", "brumaire", "frimaire", "nivôse", "pluviôse", "ventôse", "germinal", "floréal", "prairial", "messidor", "thermidor", "fructidor", "jour complémentaire",
+    "vendémiaire",
+    "brumaire",
+    "frimaire",
+    "nivôse",
+    "pluviôse",
+    "ventôse",
+    "germinal",
+    "floréal",
+    "prairial",
+    "messidor",
+    "thermidor",
+    "fructidor",
+    "jour complémentaire",
 ];
 const ROMAINS: [&str; 14] = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV"];
 
@@ -203,7 +215,9 @@ fn lire_simple(texte: &str, calendrier: Calendrier) -> Option<Simple> {
 /// (qualificatif, dates) : BET a AND b et FROM a TO b donnent deux dates.
 fn decouper(texte: &str) -> (&str, Vec<&str>) {
     for (mot, milieu) in [("BET", " AND "), ("FROM", " TO ")] {
-        if let Some((a, b)) = texte.strip_prefix(mot).and_then(|s| s.strip_prefix(' ')).filter(|_| texte.contains(milieu)).and_then(|s| s.split_once(milieu)) {
+        if let Some((a, b)) =
+            texte.strip_prefix(mot).and_then(|s| s.strip_prefix(' ')).filter(|_| texte.contains(milieu)).and_then(|s| s.split_once(milieu))
+        {
             return (mot, vec![a, b]);
         }
     }
@@ -394,7 +408,9 @@ mod tests {
 
     #[test]
     fn annee_representative() {
-        for (texte, attendue) in [("BEF 1700", Some(1700)), ("AFT 1700", Some(1700)), ("BET 1700 AND 1711", Some(1705)), ("ABT 1730", Some(1730)), ("?", None)] {
+        for (texte, attendue) in
+            [("BEF 1700", Some(1700)), ("AFT 1700", Some(1700)), ("BET 1700 AND 1711", Some(1705)), ("ABT 1730", Some(1730)), ("?", None)]
+        {
             let b = interpreter(texte);
             assert_eq!(annee(b.debut.as_deref(), b.fin.as_deref(), b.precision), attendue, "{texte}");
         }

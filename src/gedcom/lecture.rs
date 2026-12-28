@@ -86,7 +86,9 @@ pub fn enregistrements<'a>(texte: &'a str, mut lire: impl FnMut(Enregistrement<'
         let valeur = if valeur.starts_with("@@") { &valeur[1..] } else { valeur };
         if niveau == 0 {
             // la valeur pouvait encore grandir (CONT, CONC) : l'enregistrement n'est lu qu'à sa fin
-            if let Some(fini) = racine.replace(Enregistrement { xref, noeud: Noeud { etiquette, valeur: Cow::Borrowed(valeur), enfants: Vec::new() } }) {
+            if let Some(fini) =
+                racine.replace(Enregistrement { xref, noeud: Noeud { etiquette, valeur: Cow::Borrowed(valeur), enfants: Vec::new() } })
+            {
                 lire(fini)?;
             }
             if premiere.is_empty() {

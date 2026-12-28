@@ -45,7 +45,11 @@ const NOMBRES: [(&str, f64, f64); 8] = [
 ];
 
 static MOTIFS: LazyLock<Vec<(&str, Regex)>> = LazyLock::new(|| {
-    TEXTES.into_iter().chain([("palette", "jet|paired|set1")]).map(|(cle, motif)| (cle, Regex::new(&format!("^(?:{motif})$")).expect("motif"))).collect()
+    TEXTES
+        .into_iter()
+        .chain([("palette", "jet|paired|set1")])
+        .map(|(cle, motif)| (cle, Regex::new(&format!("^(?:{motif})$")).expect("motif")))
+        .collect()
 });
 
 fn motif(cle: &str) -> Option<&'static Regex> {

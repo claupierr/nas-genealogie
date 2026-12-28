@@ -122,7 +122,13 @@ impl Graphe {
 
     /// De plusieurs personnes, elles-mêmes exclues.
     pub fn freres_et_soeurs(&self, personnes: &Ensemble<Id>) -> Ensemble<Id> {
-        personnes.iter().filter_map(|p| self.origine.get(p)).flat_map(|c| &self.couples[c].enfants).filter(|e| !personnes.contains(*e)).copied().collect()
+        personnes
+            .iter()
+            .filter_map(|p| self.origine.get(p))
+            .flat_map(|c| &self.couples[c].enfants)
+            .filter(|e| !personnes.contains(*e))
+            .copied()
+            .collect()
     }
 
     /// Ses ascendants, ou ses descendants, sans elle.

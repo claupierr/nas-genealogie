@@ -16,7 +16,9 @@ fn insister(action: impl Fn() -> io::Result<()>) -> io::Result<()> {
     loop {
         match action() {
             // 32 : fichier utilisé par un autre programme (Windows), que Rust ne range pas parmi les refus
-            Err(e) if (e.kind() == io::ErrorKind::PermissionDenied || cfg!(windows) && e.raw_os_error() == Some(32)) && debut.elapsed() < DELAI => thread::sleep(PAUSE),
+            Err(e) if (e.kind() == io::ErrorKind::PermissionDenied || cfg!(windows) && e.raw_os_error() == Some(32)) && debut.elapsed() < DELAI => {
+                thread::sleep(PAUSE)
+            }
             resultat => return resultat,
         }
     }

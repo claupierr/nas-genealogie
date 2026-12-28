@@ -55,7 +55,8 @@ impl Estimateur<'_> {
     /// Ramène une estimation dans les limites données par la fiche, les parents et les enfants.
     fn borner(&self, p: Id, annee: i64, connues: &Table<Id, i64>) -> i64 {
         let (fiche, proches) = (&self.personnes[&p], &self.proches[&p]);
-        let mut hautes: Vec<i64> = proches.enfants.iter().filter_map(|e| connues.get(e)).chain(&proches.mariages).map(|a| a - AGE_PARENT_MINIMUM).collect();
+        let mut hautes: Vec<i64> =
+            proches.enfants.iter().filter_map(|e| connues.get(e)).chain(&proches.mariages).map(|a| a - AGE_PARENT_MINIMUM).collect();
         let mut basses: Vec<i64> = proches.parents.iter().filter_map(|x| connues.get(x)).map(|a| a + AGE_PARENT_MINIMUM).collect();
         hautes.extend(fiche.deces.filter(|_| fiche.signe_deces != "ap"));
         match fiche.signe_naissance {
@@ -86,8 +87,11 @@ impl Estimateur<'_> {
 
 /// `enfants` : union → personnes. Année estimée de chaque personne sans date sûre qu'on peut situer.
 pub fn estimer(personnes: &Table<Id, Personne>, unions: &[Union], enfants: &Table<Id, Vec<Id>>) -> Table<Id, i64> {
-    let sures: Table<Id, i64> =
-        personnes.iter().filter(|(_, d)| !matches!(d.signe_naissance, "av" | "ap")).filter_map(|(p, d)| d.naissance.map(|annee| (*p, annee))).collect();
+    let sures: Table<Id, i64> = personnes
+        .iter()
+        .filter(|(_, d)| !matches!(d.signe_naissance, "av" | "ap"))
+        .filter_map(|(p, d)| d.naissance.map(|annee| (*p, annee)))
+        .collect();
     let mut proches: Table<Id, Proches> = personnes.keys().map(|p| (*p, Proches::default())).collect();
     let (mut homme, mut femme) = (Ages::default(), Ages::default());
     for u in unions {
@@ -119,7 +123,8 @@ pub fn estimer(personnes: &Table<Id, Personne>, unions: &[Union], enfants: &Tabl
     let mut a_faire: Vec<Id> = personnes.keys().filter(|p| !connues.contains_key(*p)).copied().collect();
     loop {
         // une vague ne s'appuie que sur les précédentes : le résultat ne dépend pas de l'ordre de lecture
-        let vague: Vec<(Id, i64)> = a_faire.iter().filter_map(|p| estimateur.proposer(*p, &connues).map(|a| (*p, estimateur.borner(*p, a, &connues)))).collect();
+        let vague: Vec<(Id, i64)> =
+            a_faire.iter().filter_map(|p| estimateur.proposer(*p, &connues).map(|a| (*p, estimateur.borner(*p, a, &connues)))).collect();
         if vague.is_empty() {
             break;
         }
@@ -142,7 +147,10 @@ mod tests {
     #[test]
     fn de_proche_en_proche() {
         // 1 et 2 : parents de 3 (né en 1800) et 4 ; 4 : père de 5
-        let personnes = [(1, personne("M", None)), (2, personne("F", None)), (3, personne("M", Some(1800))), (4, personne("M", None)), (5, personne("F", None))].into_iter().collect();
+        let personnes =
+            [(1, personne("M", None)), (2, personne("F", None)), (3, personne("M", Some(1800))), (4, personne("M", None)), (5, personne("F", None))]
+                .into_iter()
+                .collect();
         let unions = [Union { id: 1, pere: Some(1), mere: Some(2), annee: None }, Union { id: 2, pere: Some(4), mere: None, annee: Some(1830) }];
         let enfants = [(1, vec![3, 4]), (2, vec![5])].into_iter().collect();
         let mut estimees: Vec<_> = estimer(&personnes, &unions, &enfants).into_iter().collect();

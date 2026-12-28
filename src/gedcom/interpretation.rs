@@ -11,8 +11,9 @@ use crate::texte::{joindre, mots, resserrer, rogner};
 
 /// Événements et attributs normalisés, gardés même sans date ni lieu.
 const EVENEMENTS: [&str; 38] = [
-    "BIRT", "CHR", "BAPM", "DEAT", "BURI", "CREM", "ADOP", "CONF", "FCOM", "ORDN", "NATU", "EMIG", "IMMI", "CENS", "PROB", "WILL", "GRAD", "RETI", "EVEN", "OCCU", "RESI",
-    "TITL", "EDUC", "RELI", "NATI", "FACT", "DSCR", "PROP", "CAST", "MARR", "DIV", "DIVF", "ENGA", "MARB", "MARC", "MARL", "MARS", "ANUL",
+    "BIRT", "CHR", "BAPM", "DEAT", "BURI", "CREM", "ADOP", "CONF", "FCOM", "ORDN", "NATU", "EMIG", "IMMI", "CENS", "PROB", "WILL", "GRAD", "RETI",
+    "EVEN", "OCCU", "RESI", "TITL", "EDUC", "RELI", "NATI", "FACT", "DSCR", "PROP", "CAST", "MARR", "DIV", "DIVF", "ENGA", "MARB", "MARC", "MARL",
+    "MARS", "ANUL",
 ];
 /// Gestion des fiches : gardées, sans effet sur l'empreinte.
 const ADMIN: [&str; 7] = ["CHAN", "CREA", "_CREA", "RIN", "UID", "REFN", "EXID"];
@@ -227,7 +228,10 @@ impl Interprete {
             joindre([if nom.is_empty() { &s.valeur } else { nom }, valeur(&s.enfants, "VERS")].into_iter().filter(|m| !m.is_empty()), " ")
         });
         let version = enfant(enfants, "GEDC").map_or("", |g| valeur(&g.enfants, "VERS"));
-        self.entete = [("logiciel", logiciel.as_str()), ("version", version), ("date", valeur(enfants, "DATE"))].into_iter().map(|(c, v)| (c.to_owned(), v.into())).collect();
+        self.entete = [("logiciel", logiciel.as_str()), ("version", version), ("date", valeur(enfants, "DATE"))]
+            .into_iter()
+            .map(|(c, v)| (c.to_owned(), v.into()))
+            .collect();
         let forme = enfant(enfants, "PLAC").map_or("", |l| valeur(&l.enfants, "FORM"));
         if !forme.is_empty() {
             self.forme_lieu = forme.split(',').map(|r| role_lieu(&rogner(r).to_lowercase())).collect();
@@ -295,7 +299,13 @@ impl Interprete {
     }
 
     /// Événements d'une personne ou d'une union ; le reste va dans `details`.
-    fn commun<'n, 'a>(&mut self, details: &mut Details<'n, 'a>, chemin: &str, enfants: &'n [Noeud<'a>], traites: &[&str]) -> Resultat<Vec<Evenement>> {
+    fn commun<'n, 'a>(
+        &mut self,
+        details: &mut Details<'n, 'a>,
+        chemin: &str,
+        enfants: &'n [Noeud<'a>],
+        traites: &[&str],
+    ) -> Resultat<Vec<Evenement>> {
         let (mut evenements, mut simples) = (Vec::new(), Vec::new());
         for e in enfants.iter().filter(|e| !traites.contains(&e.etiquette)) {
             let situe = || enfant(&e.enfants, "DATE").is_some() || enfant(&e.enfants, "PLAC").is_some();
@@ -321,7 +331,11 @@ impl Interprete {
             v => v,
         };
         let (prenoms, nom, particule) = (ou("GIVN", avant), ou("SURN", entre), valeur(&noeud.enfants, "SPFX"));
-        let nom = if !particule.is_empty() && !nom.to_lowercase().starts_with(&particule.to_lowercase()) { format!("{particule} {nom}") } else { nom.to_owned() };
+        let nom = if !particule.is_empty() && !nom.to_lowercase().starts_with(&particule.to_lowercase()) {
+            format!("{particule} {nom}")
+        } else {
+            nom.to_owned()
+        };
         self.sans_role("INDI.NAME", &noeud.enfants, &["GIVN", "SURN", "SPFX", "NICK", "NPFX", "NSFX", "TYPE"]);
         Nom { nom: resserrer(&nom), prenoms: joindre(prenoms.split(',').flat_map(mots), " "), surnom: valeur(&noeud.enfants, "NICK") }
     }
@@ -380,7 +394,13 @@ impl Interprete {
     // --- notes, sources, étiquettes sans rôle ---
 
     /// Notes et sources ; une référence « @N1@ » est gardée telle quelle et résolue à la lecture de la fiche.
-    fn annexes<'n, 'a: 'n>(&mut self, details: &mut Details<'n, 'a>, chemin: &str, enfants: impl IntoIterator<Item = &'n Noeud<'a>>, traites: &[&str]) {
+    fn annexes<'n, 'a: 'n>(
+        &mut self,
+        details: &mut Details<'n, 'a>,
+        chemin: &str,
+        enfants: impl IntoIterator<Item = &'n Noeud<'a>>,
+        traites: &[&str],
+    ) {
         let mut reste = Vec::new();
         for e in enfants {
             match e.etiquette {

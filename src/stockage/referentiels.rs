@@ -5,12 +5,18 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
+use super::choix::Point;
 use crate::rapprochement::texte::neutraliser;
 use crate::tables::Table;
 
-/// Nom, pays (code ISO), latitude, longitude.
-#[derive(Deserialize)]
-pub struct Ville(pub String, pub String, pub f64, pub f64);
+pub struct Ville {
+    pub nom: String,
+    /// Sans accents ni majuscules.
+    pub neutre: String,
+    /// Code du pays.
+    pub iso: String,
+    pub point: Point,
+}
 
 #[derive(Deserialize)]
 struct FichePays {
@@ -23,7 +29,10 @@ struct FichierPays {
 }
 
 /// Villes de 5 000 habitants et plus, de la plus peuplée à la moins peuplée.
-pub static VILLES: LazyLock<Vec<Ville>> = LazyLock::new(|| serde_json::from_str(include_str!("../../referentiels/villes.json")).expect("villes.json"));
+pub static VILLES: LazyLock<Vec<Ville>> = LazyLock::new(|| {
+    let lues: Vec<(String, String, f64, f64)> = serde_json::from_str(include_str!("../../referentiels/villes.json")).expect("villes.json");
+    lues.into_iter().map(|(nom, iso, latitude, longitude)| Ville { neutre: neutraliser(&nom), nom, iso, point: (latitude, longitude) }).collect()
+});
 
 /// Code ISO → nom français.
 pub static PAYS: LazyLock<Table<String, String>> = LazyLock::new(|| {
@@ -35,4 +44,5 @@ pub static PAYS: LazyLock<Table<String, String>> = LazyLock::new(|| {
 pub static ISO_DE: LazyLock<Table<String, String>> = LazyLock::new(|| PAYS.iter().map(|(iso, nom)| (neutraliser(nom), iso.clone())).collect());
 
 /// Grand domaine → métiers.
-pub static DOMAINES: LazyLock<Table<String, Vec<String>>> = LazyLock::new(|| serde_json::from_str(include_str!("../../referentiels/domaines.json")).expect("domaines.json"));
+pub static DOMAINES: LazyLock<Table<String, Vec<String>>> =
+    LazyLock::new(|| serde_json::from_str(include_str!("../../referentiels/domaines.json")).expect("domaines.json"));

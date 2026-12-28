@@ -101,7 +101,9 @@ fn annee(principal: Option<&Fait>, substitut: Option<&Fait>, signe_substitut: &'
 }
 
 pub fn composer(membres: &[&Membre], retenues: &Retenues) -> Personne {
-    let texte = |champ, lire: fn(&Membre) -> &String| choisir(membres, retenues, champ, |m| Some(lire(m)).filter(|v| !v.is_empty())).cloned().unwrap_or_default();
+    let texte = |champ, lire: fn(&Membre) -> &String| {
+        choisir(membres, retenues, champ, |m| Some(lire(m)).filter(|v| !v.is_empty())).cloned().unwrap_or_default()
+    };
     let fait = |type_: &str| choisir(membres, retenues, type_, |m| m.faits.get(type_).filter(|f| !f.date.is_empty() || !f.commune.is_empty()));
     let (ne, baptise, mort, inhume) = (fait("BIRT"), fait("BAPM"), fait("DEAT"), fait("BURI"));
     let (naissance, signe_naissance) = annee(ne, baptise, "b");
@@ -125,10 +127,21 @@ pub fn lire_membres(connexion: &Connection, personne: Option<Id>) -> Resultat<Ta
     let filtre = if personne.is_some() { "individus.personne = ?1" } else { "?1 IS NULL" };
     let mut membres: Table<Id, Membre> = Table::default();
     let lire = |l: &Row| {
-        let membre = Membre { individu: l.get(0)?, fichier: l.get(1)?, xref: l.get(2)?, nom: l.get(3)?, prenoms: l.get(4)?, sexe: l.get(5)?, faits: Table::default() };
+        let membre = Membre {
+            individu: l.get(0)?,
+            fichier: l.get(1)?,
+            xref: l.get(2)?,
+            nom: l.get(3)?,
+            prenoms: l.get(4)?,
+            sexe: l.get(5)?,
+            faits: Table::default(),
+        };
         Ok::<_, rusqlite::Error>((membre.individu, membre))
     };
-    for lu in connexion.prepare(&format!("SELECT id, fichier, xref, nom, prenoms, sexe FROM individus WHERE {filtre} ORDER BY id"))?.query_map([personne], lire)? {
+    for lu in connexion
+        .prepare(&format!("SELECT id, fichier, xref, nom, prenoms, sexe FROM individus WHERE {filtre} ORDER BY id"))?
+        .query_map([personne], lire)?
+    {
         let (individu, membre) = lu?;
         membres.insert(individu, membre);
     }
@@ -138,7 +151,8 @@ pub fn lire_membres(connexion: &Connection, personne: Option<Id>) -> Resultat<Ta
     ))?;
     let mut lignes = demande.query([personne])?;
     while let Some(l) = lignes.next()? {
-        let fait = Fait { date: l.get(2)?, debut: l.get(3)?, fin: l.get(4)?, precision: Precision::lire(l.get_ref(5)?.as_str()?), commune: l.get(6)? };
+        let fait =
+            Fait { date: l.get(2)?, debut: l.get(3)?, fin: l.get(4)?, precision: Precision::lire(l.get_ref(5)?.as_str()?), commune: l.get(6)? };
         membres[&l.get::<_, Id>(0)?].faits.entry(l.get(1)?).or_insert(fait);
     }
     Ok(membres)
@@ -154,7 +168,15 @@ mod tests {
             let b = interpreter(date);
             (type_.to_string(), Fait { date: date.to_string(), debut: b.debut, fin: b.fin, precision: b.precision, commune: commune.to_string() })
         });
-        Membre { individu, fichier: individu, xref: format!("@I{individu}@"), nom: "X".into(), prenoms: prenoms.into(), sexe: String::new(), faits: faits.collect() }
+        Membre {
+            individu,
+            fichier: individu,
+            xref: format!("@I{individu}@"),
+            nom: "X".into(),
+            prenoms: prenoms.into(),
+            sexe: String::new(),
+            faits: faits.collect(),
+        }
     }
 
     #[test]

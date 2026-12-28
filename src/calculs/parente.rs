@@ -1,0 +1,176 @@
+//! Lien entre deux personnes : chemin le plus court par les parents, les enfants et les conjoints, puis son nom en français.
+
+use crate::stockage::graphe::Graphe;
+use crate::tables::{Id, Table};
+
+/// Pas entre deux personnes d'un chemin : vers un parent, un enfant ou un conjoint.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pas {
+    Monte,
+    Descend,
+    Union,
+}
+
+impl Pas {
+    /// Tel que la page le lit.
+    pub fn nombre(self) -> i8 {
+        match self {
+            Self::Monte => 1,
+            Self::Descend => -1,
+            Self::Union => 0,
+        }
+    }
+}
+
+pub struct Etape {
+    /// « cousin germain », tel que : la personne précédente est le « lien » de `personne`.
+    pub lien: String,
+    pub personne: Id,
+    pub alliance: bool,
+}
+
+/// Personnes du chemin le plus court, extrémités comprises ; vide si rien ne les relie.
+pub fn chemin(graphe: &Graphe, depart: Id, arrivee: Id) -> Vec<Id> {
+    let mut venu: Table<Id, Option<Id>> = Table::from_iter([(depart, None)]);
+    let mut rang = 0;
+    while let Some((&p, _)) = venu.get_index(rang) {
+        if p == arrivee {
+            break;
+        }
+        for q in graphe.parents(p).chain(graphe.conjoints(p)).chain(graphe.enfants(p)) {
+            venu.entry(q).or_insert(Some(p));
+        }
+        rang += 1;
+    }
+    let Some(mut avant) = venu.get(&arrivee).copied() else { return Vec::new() };
+    let mut suite = vec![arrivee];
+    while let Some(p) = avant {
+        suite.push(p);
+        avant = venu[&p];
+    }
+    suite.reverse();
+    suite
+}
+
+/// « père » (1), « grand-père » (2), « arrière-grand-père » (3)…
+fn prefixer((seul, compose): (&str, &str), generations: i64) -> String {
+    if generations == 1 { seul.to_owned() } else { "arrière-".repeat(generations as usize - 2) + compose }
+}
+
+/// Lien d'une personne à une autre : `montees` générations jusqu'à l'ancêtre commun, puis `descentes` jusqu'à l'autre.
+fn nommer(montees: i64, descentes: i64, femme: bool, demi: bool) -> String {
+    let selon = |f: &'static str, m: &'static str| if femme { f } else { m };
+    let mots = |f: (&'static str, &'static str), m: (&'static str, &'static str)| if femme { f } else { m };
+    match (montees, descentes) {
+        (0, 6..) => format!("ancêtre à la {descentes}e génération"),
+        (0, _) => prefixer(mots(("mère", "grand-mère"), ("père", "grand-père")), descentes),
+        (6.., 0) => format!("{} à la {montees}e génération", selon("descendante", "descendant")),
+        (_, 0) => prefixer(mots(("fille", "petite-fille"), ("fils", "petit-fils")), montees),
+        (1, 1) => format!("{}{}", if demi { "demi-" } else { "" }, selon("sœur", "frère")),
+        (1, 7..) => format!("{} d'un ancêtre à la {}e génération", selon("sœur", "frère"), descentes - 1),
+        (1, _) => prefixer(mots(("tante", "grand-tante"), ("oncle", "grand-oncle")), descentes - 1),
+        (7.., 1) => format!("{} à la {}e génération d'un frère ou d'une sœur", selon("descendante", "descendant"), montees - 1),
+        (_, 1) => prefixer(mots(("nièce", "petite-nièce"), ("neveu", "petit-neveu")), montees - 1),
+        _ => {
+            let cousin = selon("cousine", "cousin");
+            let nom = match montees.min(descentes) - 1 {
+                1 => format!("{cousin} {}", selon("germaine", "germain")),
+                2 => format!("{cousin} {} de germains", selon("issue", "issu")),
+                degre => format!("{cousin} au {degre}e degré"),
+            };
+            match (montees - descentes).abs() {
+                0 => nom,
+                1 => format!("{nom} à 1 génération d'écart"),
+                ecart => format!("{nom} à {ecart} générations d'écart"),
+            }
+        }
+    }
+}
+
+fn pas(graphe: &Graphe, a: Id, b: Id) -> Pas {
+    if graphe.parents(a).any(|p| p == b) {
+        Pas::Monte
+    } else if graphe.parents(b).any(|p| p == a) {
+        Pas::Descend
+    } else {
+        Pas::Union
+    }
+}
+
+/// Découpe le chemin en liens de sang et en unions : « conjoint de Rose, sœur d'Henri ».
+pub fn decrire(graphe: &Graphe, suite: &[Id], femme: impl Fn(Id) -> bool) -> Vec<Etape> {
+    let mut etapes = Vec::new();
+    let Some((mut debut, dernier)) = suite.first().copied().zip(suite.last().copied()) else { return etapes };
+    let (mut montees, mut descentes) = (0, 0);
+    let lien = |debut, fin, montees, descentes| {
+        let lien = || nommer(montees, descentes, femme(debut), !graphe.fratrie_entiere(debut, fin));
+        (montees > 0 || descentes > 0).then(|| Etape { lien: lien(), personne: fin, alliance: false })
+    };
+    for (&a, &b) in suite.iter().zip(&suite[1..]) {
+        let pas = pas(graphe, a, b);
+        if pas == Pas::Union || pas == Pas::Monte && descentes > 0 {
+            etapes.extend(lien(debut, a, montees, descentes)); // les deux parents d'un même enfant n'ont pas de sang commun
+            (debut, montees, descentes) = (a, 0, 0);
+        }
+        match pas {
+            Pas::Union => {
+                etapes.push(Etape { lien: if femme(a) { "conjointe" } else { "conjoint" }.to_owned(), personne: b, alliance: true });
+                debut = b;
+            }
+            Pas::Monte => montees += 1,
+            Pas::Descend => descentes += 1,
+        }
+    }
+    etapes.extend(lien(debut, dernier, montees, descentes));
+    etapes
+}
+
+/// Nom du lien de sang le plus proche de a à b, s'il existe.
+pub fn par_le_sang(graphe: &Graphe, a: Id, b: Id, femme: bool) -> Option<String> {
+    if a == b {
+        return None;
+    }
+    let (de_a, de_b) = (graphe.ascendants(a), graphe.ascendants(b));
+    let (_, montees, descentes) = de_a.iter().filter_map(|(x, n)| de_b.get(x).map(|m| (n + m, *n, *m))).min()?;
+    Some(nommer(montees, descentes, femme, !graphe.fratrie_entiere(a, b)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::stockage::graphe::essais::graphe;
+
+    #[test]
+    fn noms_des_liens() {
+        for (montees, descentes, femme, attendu) in [
+            (0, 1, true, "mère"),
+            (0, 3, false, "arrière-grand-père"),
+            (0, 6, false, "ancêtre à la 6e génération"),
+            (5, 0, true, "arrière-arrière-arrière-petite-fille"),
+            (6, 0, true, "descendante à la 6e génération"),
+            (1, 1, false, "demi-frère"),
+            (1, 2, true, "tante"),
+            (1, 4, false, "arrière-grand-oncle"),
+            (1, 7, true, "sœur d'un ancêtre à la 6e génération"),
+            (3, 1, false, "petit-neveu"),
+            (7, 1, false, "descendant à la 6e génération d'un frère ou d'une sœur"),
+            (2, 2, false, "cousin germain"),
+            (3, 4, true, "cousine issue de germains à 1 génération d'écart"),
+            (4, 6, false, "cousin au 3e degré à 2 générations d'écart"),
+        ] {
+            assert_eq!(nommer(montees, descentes, femme, true), attendu);
+        }
+    }
+
+    /// 1 et 2, parents de 3 et 4 ; 3 et 5, parents de 6.
+    #[test]
+    fn chemin_par_une_union() {
+        let g = graphe(&[(1, 2, &[3, 4]), (3, 5, &[6])]);
+        assert_eq!(chemin(&g, 5, 4), [5, 3, 1, 4]);
+        let dites: Vec<_> = decrire(&g, &[5, 3, 1, 4], |p| p == 5).into_iter().map(|e| (e.lien, e.personne)).collect();
+        assert_eq!(dites, [("conjointe".to_owned(), 3), ("frère".to_owned(), 4)]);
+        assert_eq!(par_le_sang(&g, 5, 4, true), None);
+        assert_eq!(par_le_sang(&g, 6, 4, true).as_deref(), Some("nièce"));
+        assert!(chemin(&g, 1, 9).is_empty());
+    }
+}

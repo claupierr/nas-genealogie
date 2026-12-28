@@ -46,7 +46,12 @@ pub fn boucles(parents: &Parents) -> Vec<Id> {
 }
 
 /// (personne → branche, couple de jonction). Sans couple de jonction, chacun garde la couleur de son premier fichier.
-pub fn repartir(fichiers_de: &Table<Id, Ensemble<i64>>, unions: &[Union], enfants: &Table<Id, Vec<Id>>, parents: &Parents) -> (Table<Id, i64>, Option<(Id, Id)>) {
+pub fn repartir(
+    fichiers_de: &Table<Id, Ensemble<i64>>,
+    unions: &[Union],
+    enfants: &Table<Id, Vec<Id>>,
+    parents: &Parents,
+) -> (Table<Id, i64>, Option<(Id, Id)>) {
     // fichier → nombre d'ancêtres connus de ce seul fichier
     let origines = |p: Id| {
         let mut compte: Table<i64, i64> = Table::default();

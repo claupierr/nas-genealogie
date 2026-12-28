@@ -63,7 +63,18 @@ impl<'c> Ecrivain<'c> {
         for e in liste {
             let bornes = if e.date.is_empty() { Bornes::SANS_DATE } else { interpreter(&e.date) };
             let lieu = e.lieu.as_ref().map(|l| self.lieu(l)).transpose()?;
-            self.ajouter_evenement.execute((individu, union, &e.type_, &e.valeur, &e.date, bornes.debut, bornes.fin, bornes.precision.nom(), lieu, &e.details))?;
+            self.ajouter_evenement.execute((
+                individu,
+                union,
+                &e.type_,
+                &e.valeur,
+                &e.date,
+                bornes.debut,
+                bornes.fin,
+                bornes.precision.nom(),
+                lieu,
+                &e.details,
+            ))?;
         }
         Ok(())
     }
@@ -282,9 +293,16 @@ pub fn importer(connexion: &Connection, fichier: i64, nom: &str, octets: &[u8], 
     }
     let mut etiquettes: Vec<_> = interprete.inconnues.iter().collect();
     etiquettes.sort_by_key(|(_, n)| std::cmp::Reverse(**n)); // à égalité, dans l'ordre du fichier
-    let compte_rendu =
-        CompteRendu { entete: &interprete.entete, encodage: decode.encodage, personnes: lus.individus, unions: lus.familles, avertissements: &avertissements, etiquettes };
-    connexion.execute("INSERT INTO fichiers VALUES (?1, ?2, ?3, ?4)", (fichier, nom, empreinte_fichier(octets), serde_json::to_string(&compte_rendu)?))?;
+    let compte_rendu = CompteRendu {
+        entete: &interprete.entete,
+        encodage: decode.encodage,
+        personnes: lus.individus,
+        unions: lus.familles,
+        avertissements: &avertissements,
+        etiquettes,
+    };
+    connexion
+        .execute("INSERT INTO fichiers VALUES (?1, ?2, ?3, ?4)", (fichier, nom, empreinte_fichier(octets), serde_json::to_string(&compte_rendu)?))?;
     Ok(())
 }
 
@@ -294,7 +312,12 @@ mod tests {
 
     #[test]
     fn citation_a_la_maniere_de_python() {
-        for (texte, attendu) in [("a", "'a'"), ("d'Été", "\"d'Été\""), ("'\"", "'\\'\"'"), ("a\\\n\t\u{1}\u{a0}\u{200b}\u{e000}\u{e0001}", "'a\\\\\\n\\t\\x01\\xa0\\u200b\\ue000\\U000e0001'")] {
+        for (texte, attendu) in [
+            ("a", "'a'"),
+            ("d'Été", "\"d'Été\""),
+            ("'\"", "'\\'\"'"),
+            ("a\\\n\t\u{1}\u{a0}\u{200b}\u{e000}\u{e0001}", "'a\\\\\\n\\t\\x01\\xa0\\u200b\\ue000\\U000e0001'"),
+        ] {
             let mut sortie = String::new();
             citer(texte, &mut sortie);
             assert_eq!(sortie, attendu);

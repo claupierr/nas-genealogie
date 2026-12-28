@@ -117,7 +117,10 @@ mod tests {
     use super::*;
 
     fn fiches(liste: &[(&str, &str, &str)]) -> Table<String, Fiche> {
-        liste.iter().map(|(x, nom, e)| (x.to_string(), Fiche { identite: (nom.to_string(), String::new(), None), empreinte: e.to_string() })).collect()
+        liste
+            .iter()
+            .map(|(x, nom, e)| (x.to_string(), Fiche { identite: (nom.to_string(), String::new(), None), empreinte: e.to_string() }))
+            .collect()
     }
 
     #[test]

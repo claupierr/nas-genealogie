@@ -3,4 +3,5 @@
 pub mod comparaison;
 pub mod construction;
 pub mod dossier;
+pub mod moteur;
 pub mod tache;

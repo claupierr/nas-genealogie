@@ -64,7 +64,8 @@ pub fn retrouver(identites: &Identites, designees: &[Designee]) -> Table<Id, Res
         }
         let xref = d.xref.split(' ').next().unwrap_or_default(); // un choix perdu porte un identifiant marqué (stockage/choix)
         let meme_fiche = par_xref.get(&(d.fichier, xref)).copied();
-        let mut possibles: Ensemble<Id> = par_nom.get(&(d.fichier, d.identite.nom.as_str(), d.identite.prenoms.as_str())).into_iter().flatten().copied().collect();
+        let mut possibles: Ensemble<Id> =
+            par_nom.get(&(d.fichier, d.identite.nom.as_str(), d.identite.prenoms.as_str())).into_iter().flatten().copied().collect();
         possibles.extend(meme_fiche);
         if let Some(naissance) = &d.identite.naissance {
             possibles.extend(par_naissance.get(&(d.fichier, naissance)).into_iter().flatten());

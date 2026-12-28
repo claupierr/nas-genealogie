@@ -52,7 +52,13 @@ pub struct Identites {
 }
 
 /// Lit toute la table, ou seulement les lignes de ces individus.
-fn lire(connexion: &Connection, requete: &str, filtre: &str, individus: Option<&Ensemble<Id>>, mut ligne: impl FnMut(&Row) -> rusqlite::Result<()>) -> Resultat<()> {
+fn lire(
+    connexion: &Connection,
+    requete: &str,
+    filtre: &str,
+    individus: Option<&Ensemble<Id>>,
+    mut ligne: impl FnMut(&Row) -> rusqlite::Result<()>,
+) -> Resultat<()> {
     let (requete, liste) = match individus {
         None => (requete.to_owned(), None),
         Some(i) => (format!("{requete} AND ({})", filtre.replace("{liste}", "(SELECT value FROM json_each(?1))")), Some(serde_json::to_string(i)?)),
@@ -83,16 +89,28 @@ impl Identites {
             dates: Table::default(),
             communes: Table::default(),
         };
-        lire(connexion, "SELECT mari, femme FROM unions WHERE mari IS NOT NULL AND femme IS NOT NULL", "mari IN {liste} OR femme IN {liste}", seuls, |l| {
-            let (mari, femme) = (l.get(0)?, l.get(1)?);
-            i.conjoints.entry(mari).or_default().push(femme);
-            i.conjoints.entry(femme).or_default().push(mari);
-            Ok(())
-        })?;
-        lire(connexion, "SELECT individu, mari, femme FROM enfants JOIN unions ON unions.id = union_id WHERE TRUE", "individu IN {liste}", seuls, |l| {
-            i.parents.entry(l.get(0)?).or_insert((l.get(1)?, l.get(2)?));
-            Ok(())
-        })?;
+        lire(
+            connexion,
+            "SELECT mari, femme FROM unions WHERE mari IS NOT NULL AND femme IS NOT NULL",
+            "mari IN {liste} OR femme IN {liste}",
+            seuls,
+            |l| {
+                let (mari, femme) = (l.get(0)?, l.get(1)?);
+                i.conjoints.entry(mari).or_default().push(femme);
+                i.conjoints.entry(femme).or_default().push(mari);
+                Ok(())
+            },
+        )?;
+        lire(
+            connexion,
+            "SELECT individu, mari, femme FROM enfants JOIN unions ON unions.id = union_id WHERE TRUE",
+            "individu IN {liste}",
+            seuls,
+            |l| {
+                i.parents.entry(l.get(0)?).or_insert((l.get(1)?, l.get(2)?));
+                Ok(())
+            },
+        )?;
         // l'identité cite les parents et les conjoints par leur nom
         let nommes = seuls.map(|s| {
             let mut nommes = s.clone();

@@ -46,7 +46,9 @@ pub fn ouvrir(chemin: &Path) -> Resultat<Connection> {
 
 /// Jusqu'à la version 1.1, chaque fichier avait une couleur, obligatoire : tant que la colonne existe, aucun fichier ne peut plus s'ajouter.
 fn retirer_teintes(connexion: &mut Connection) -> Resultat<()> {
-    let presente = |c: &Connection| c.query_row("SELECT COUNT(*) FROM pragma_table_info('fichiers') WHERE name = 'teinte'", [], |l| l.get::<_, i64>(0)).map(|n| n > 0);
+    let presente = |c: &Connection| {
+        c.query_row("SELECT COUNT(*) FROM pragma_table_info('fichiers') WHERE name = 'teinte'", [], |l| l.get::<_, i64>(0)).map(|n| n > 0)
+    };
     if presente(connexion)? {
         let transaction = ecrire(connexion)?;
         if presente(&transaction)? {
@@ -63,7 +65,12 @@ pub fn ecrire(connexion: &mut Connection) -> Resultat<Transaction<'_>> {
 }
 
 /// Toutes les lignes d'une requête, chacune convertie par `ligne`.
-fn lister<T>(connexion: &Connection, requete: &str, parametres: impl rusqlite::Params, ligne: impl FnMut(&rusqlite::Row) -> rusqlite::Result<T>) -> Resultat<Vec<T>> {
+fn lister<T>(
+    connexion: &Connection,
+    requete: &str,
+    parametres: impl rusqlite::Params,
+    ligne: impl FnMut(&rusqlite::Row) -> rusqlite::Result<T>,
+) -> Resultat<Vec<T>> {
     Ok(connexion.prepare(requete)?.query_map(parametres, ligne)?.collect::<Result<_, _>>()?)
 }
 
@@ -123,7 +130,10 @@ pub fn modifier_fichier(connexion: &mut Connection, fichier: i64, champs: &Map<S
     if ignore == Some(None) {
         return refus("ignore : vrai ou faux");
     }
-    connexion.execute("UPDATE fichiers SET branche = COALESCE(?1, branche), ignore = COALESCE(?2, ignore) WHERE id = ?3", (branche, ignore.flatten(), fichier))?;
+    connexion.execute(
+        "UPDATE fichiers SET branche = COALESCE(?1, branche), ignore = COALESCE(?2, ignore) WHERE id = ?3",
+        (branche, ignore.flatten(), fichier),
+    )?;
     Ok(())
 }
 
@@ -134,7 +144,7 @@ pub fn designer(connexion: &Connection, fichier: i64, xref: &str, identite: &Ide
         "INSERT INTO personnes (fichier, xref, identite) VALUES (?1, ?2, ?3) ON CONFLICT (fichier, xref) DO UPDATE SET identite = excluded.identite",
         (fichier, xref, json::ecrire(identite)?),
     )?;
-    Ok(designee(connexion, fichier, xref)?.ok_or_else(|| Erreur::Panne("désignation perdue".to_owned()))?)
+    designee(connexion, fichier, xref)?.ok_or_else(|| Erreur::Panne("désignation perdue".to_owned()))
 }
 
 /// Choix qui porte sur cette fiche.
@@ -166,7 +176,9 @@ pub fn designees(connexion: &Connection) -> Resultat<Vec<Designee>> {
 fn redesigner(connexion: &Connection, personne: Id, fichier: i64, xref: &str, identite: &Identite) -> Resultat<()> {
     if let Some(autre) = designee(connexion, fichier, xref)?.filter(|a| *a != personne) {
         connexion.execute("UPDATE OR IGNORE valeurs SET personne = ?1 WHERE personne = ?2", (personne, autre))?;
-        let siens = lister(connexion, "SELECT a, b, meme FROM rapprochements WHERE ?1 IN (a, b)", [autre], |l| Ok((l.get(0)?, l.get(1)?, l.get::<_, bool>(2)?)))?;
+        let siens = lister(connexion, "SELECT a, b, meme FROM rapprochements WHERE ?1 IN (a, b)", [autre], |l| {
+            Ok((l.get(0)?, l.get(1)?, l.get::<_, bool>(2)?))
+        })?;
         for (a, b, meme) in siens {
             let [a, b]: [Id; 2] = [a, b].map(|p| if p == autre { personne } else { p });
             if a != b {
@@ -178,7 +190,8 @@ fn redesigner(connexion: &Connection, personne: Id, fichier: i64, xref: &str, id
         }
         oublier(connexion, autre)?;
     }
-    connexion.execute("UPDATE personnes SET fichier = ?1, xref = ?2, identite = ?3 WHERE id = ?4", (fichier, xref, json::ecrire(identite)?, personne))?;
+    connexion
+        .execute("UPDATE personnes SET fichier = ?1, xref = ?2, identite = ?3 WHERE id = ?4", (fichier, xref, json::ecrire(identite)?, personne))?;
     Ok(())
 }
 
@@ -316,7 +329,9 @@ pub fn corriger_lieux(connexion: &mut Connection, corrections: &[(String, Correc
 
 /// Variante → valeur qui la représente ; None si l'utilisateur a décidé de les garder séparées.
 pub fn regroupements(connexion: &Connection, domaine: &str) -> Resultat<Table<String, Option<String>>> {
-    Ok(lister(connexion, "SELECT variante, vers FROM regroupements WHERE domaine = ?1 ORDER BY variante", [domaine], |l| Ok((l.get(0)?, l.get(1)?)))?.into_iter().collect())
+    Ok(lister(connexion, "SELECT variante, vers FROM regroupements WHERE domaine = ?1 ORDER BY variante", [domaine], |l| Ok((l.get(0)?, l.get(1)?)))?
+        .into_iter()
+        .collect())
 }
 
 /// `retenues` : variante → valeur qui la représente, ou None pour les garder séparées ; `retirees` : décisions oubliées.
@@ -356,7 +371,12 @@ pub fn ecrire_reglage(connexion: &Connection, cle: &str, valeur: &impl Serialize
 pub fn reglages(connexion: &Connection) -> Resultat<Reglages> {
     let nombre = |cle, defaut| Ok::<_, Erreur>(lire_reglage(connexion, cle)?.and_then(|v| v.as_i64()).unwrap_or(defaut));
     let choix = |cle, defaut| Ok::<_, Erreur>(lire_reglage(connexion, cle)?.and_then(|v| v.as_bool()).unwrap_or(defaut));
-    Ok(Reglages { seuil_vivant: nombre("seuil_vivant", 105)?, fratries: choix("fratries", false)?, conjoints: choix("conjoints", true)?, distance_min: nombre("distance_min", 10)? })
+    Ok(Reglages {
+        seuil_vivant: nombre("seuil_vivant", 105)?,
+        fratries: choix("fratries", false)?,
+        conjoints: choix("conjoints", true)?,
+        distance_min: nombre("distance_min", 10)?,
+    })
 }
 
 pub fn modifier_reglages(connexion: &mut Connection, champs: &Map<String, Value>) -> Resultat<Reglages> {

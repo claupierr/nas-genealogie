@@ -45,7 +45,8 @@ pub fn deriver(connexion: &mut Connection, choisis: &Connection, mut avancer: im
             retenues.entry(personne_de[&i]).or_default().insert(champ, i);
         }
     }
-    let mut personnes: Table<Id, Personne> = groupes.iter().map(|(p, g)| (*p, reunion::composer(g, retenues.get(p).unwrap_or(&Table::default())))).collect();
+    let mut personnes: Table<Id, Personne> =
+        groupes.iter().map(|(p, g)| (*p, reunion::composer(g, retenues.get(p).unwrap_or(&Table::default())))).collect();
     {
         let mut noter = transaction.prepare("UPDATE individus SET personne = ?1 WHERE id = ?2")?;
         for (i, p) in &personne_de {
@@ -124,7 +125,11 @@ pub fn resoudre(connexion: &Connection, choisis: &Connection, identites: &Identi
 
 /// Unions des fichiers réunies par couple de personnes, et leurs enfants du plus âgé au plus jeune. Une union à un seul conjoint reste
 /// distincte : l'autre parent est inconnu.
-fn reunir_couples(connexion: &Connection, personne_de: &Table<Id, Id>, personnes: &Table<Id, Personne>) -> Resultat<(Vec<Union>, Table<Id, Vec<Id>>)> {
+fn reunir_couples(
+    connexion: &Connection,
+    personne_de: &Table<Id, Id>,
+    personnes: &Table<Id, Personne>,
+) -> Resultat<(Vec<Union>, Table<Id, Vec<Id>>)> {
     let mut annees: Table<Id, i64> = Table::default();
     let mut demande =
         connexion.prepare("SELECT union_id, debut, fin FROM evenements WHERE type = 'MARR' AND union_id IS NOT NULL AND debut IS NOT NULL AND fin IS NOT NULL ORDER BY id")?;

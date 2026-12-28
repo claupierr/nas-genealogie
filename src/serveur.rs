@@ -1,0 +1,154 @@
+//! Serveur web : pages et API JSON.
+//!
+//! L'affichage ne lit que la base ; les .ged ne sont ouverts qu'au rafraîchissement, demandé par un bouton. Sans mot de passe : réservé au réseau
+//! privé Tailscale ; les écritures venues d'un autre site sont refusées.
+
+use std::ffi::OsStr;
+use std::net::{IpAddr, SocketAddr};
+use std::path::Path;
+use std::sync::Arc;
+use std::{future, thread};
+
+use axum::extract::Request;
+use axum::http::{HeaderName, HeaderValue, Method, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::{Router, serve};
+use tokio::net::TcpListener;
+use tower_http::CompressionLevel;
+use tower_http::compression::CompressionLayer;
+use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove};
+use tower_http::services::ServeDir;
+
+use crate::api::commun::{Application, preparer};
+use crate::api::memoire::Memoire;
+use crate::api::{self, expliquer};
+use crate::configuration::Emplacements;
+use crate::erreur::Resultat;
+use crate::importation::moteur::Moteur;
+
+/// Données sur des personnes vivantes : la page ne peut rien charger ni envoyer hors de ce serveur.
+const SECURITE: [(HeaderName, &str); 3] = [
+    (
+        header::CONTENT_SECURITY_POLICY,
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    ),
+    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    (header::REFERRER_POLICY, "no-referrer"),
+];
+/// Fond de carte : lu par morceaux, déjà compressé.
+const FOND: &str = "application/vnd.pmtiles";
+/// Octets : en deçà, compresser ne gagne rien.
+const COMPRESSER_AU_DELA: u64 = 1024;
+/// Demandes traitées à la fois ; les suivantes attendent leur tour.
+const DEMANDES_MAX: usize = 32;
+
+/// Répond jusqu'à l'arrêt du service.
+pub fn servir(emplacements: Emplacements, adresse: IpAddr, port: u16) -> Resultat<()> {
+    let application = demarrer(Arc::new(emplacements))?;
+    let web = pages(&application.emplacements.web);
+    let compression = CompressionLayer::new()
+        .quality(CompressionLevel::Fastest)
+        .compress_when(SizeAbove::new(COMPRESSER_AU_DELA).and(NotForContentType::IMAGES).and(NotForContentType::const_new(FOND)));
+    let routeur = api::routes()
+        .route("/sante", get(|| async { "ok" }))
+        .method_not_allowed_fallback(|| async { expliquer(StatusCode::METHOD_NOT_ALLOWED, "Method Not Allowed") })
+        .route("/api/{*reste}", axum::routing::any(|| async { expliquer(StatusCode::NOT_FOUND, "Not Found") }))
+        .fallback_service(web)
+        .layer(middleware::from_fn(garder))
+        .layer(compression)
+        .with_state(application);
+    let execution = tokio::runtime::Builder::new_multi_thread().worker_threads(2).max_blocking_threads(DEMANDES_MAX).enable_all().build()?;
+    let fait = execution.block_on(async {
+        let ecoute = TcpListener::bind(SocketAddr::new(adresse, port)).await?;
+        println!("Généalogie : http://{}", ecoute.local_addr()?);
+        serve(ecoute, routeur).with_graceful_shutdown(arret()).await
+    });
+    execution.shutdown_background(); // un calcul en cours ne retient pas l'arrêt
+    Ok(fait?)
+}
+
+fn demarrer(emplacements: Arc<Emplacements>) -> Resultat<Arc<Application>> {
+    let memoire = Arc::new(Memoire::default());
+    let (lieux, calculs) = (emplacements.clone(), memoire.clone());
+    let calculer = move || {
+        let (lieux, calculs) = (lieux.clone(), calculs.clone());
+        thread::spawn(move || {
+            if let Err(e) = preparer(&lieux, &calculs) {
+                eprintln!("Calculs d'avance en échec : {e}"); // ils seront refaits, et l'erreur montrée, à la première demande
+            }
+        });
+    };
+    calculer();
+    Ok(Arc::new(Application { moteur: Moteur::demarrer(emplacements.clone(), calculer)?, memoire, emplacements }))
+}
+
+/// Pages de l'application.
+fn pages(web: &Path) -> Router {
+    Router::new().fallback_service(ServeDir::new(web).redirect_to_trailing_slash(false)).layer(middleware::from_fn(presenter))
+}
+
+/// Nature des fichiers que le serveur ne connaît pas, et refus dits comme ceux de l'API.
+async fn presenter(demande: Request, suite: Next) -> Response {
+    let fond = Path::new(demande.uri().path()).extension() == Some(OsStr::new("pmtiles"));
+    let mut reponse = suite.run(demande).await;
+    match reponse.status() {
+        StatusCode::NOT_FOUND => return expliquer(StatusCode::NOT_FOUND, "Not Found"),
+        StatusCode::METHOD_NOT_ALLOWED => {
+            let mut refus = expliquer(StatusCode::METHOD_NOT_ALLOWED, "Method Not Allowed");
+            refus.headers_mut().insert(header::ALLOW, HeaderValue::from_static("GET, HEAD"));
+            return refus;
+        }
+        _ => {}
+    }
+    if let Some(nature) = reponse.headers_mut().get_mut(header::CONTENT_TYPE) {
+        match nature.to_str().unwrap_or_default() {
+            _ if fond => *nature = HeaderValue::from_static(FOND),
+            "text/html" => *nature = HeaderValue::from_static("text/html; charset=utf-8"),
+            "text/javascript" => *nature = HeaderValue::from_static("text/javascript; charset=utf-8"),
+            "text/css" => *nature = HeaderValue::from_static("text/css; charset=utf-8"),
+            _ => {}
+        }
+    }
+    reponse
+}
+
+/// Refuse les écritures venues d'un autre site, et protège chaque réponse.
+async fn garder(demande: Request, suite: Next) -> Response {
+    let origine = demande.headers().get("sec-fetch-site").map(HeaderValue::as_bytes);
+    if ![Method::GET, Method::HEAD].contains(demande.method()) && !matches!(origine, None | Some(b"same-origin" | b"none")) {
+        return (StatusCode::FORBIDDEN, "Requête venue d'un autre site : refusée").into_response();
+    }
+    let garde = if demande.uri().path().starts_with("/api/") { "no-store" } else { "no-cache" };
+    let mut reponse = suite.run(demande).await;
+    let entetes = reponse.headers_mut();
+    for (nom, valeur) in SECURITE {
+        entetes.insert(nom, HeaderValue::from_static(valeur));
+    }
+    entetes.insert(header::CACHE_CONTROL, HeaderValue::from_static(garde));
+    reponse
+}
+
+/// Arrêt demandé : Ctrl-C, ou par systemd.
+async fn arret() {
+    let clavier = async {
+        if tokio::signal::ctrl_c().await.is_err() {
+            future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    let service = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut signal) => signal.recv().await,
+            Err(_) => future::pending().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let service = future::pending::<Option<()>>();
+    let (mut clavier, mut service) = (std::pin::pin!(clavier), std::pin::pin!(service));
+    future::poll_fn(|c| {
+        if clavier.as_mut().poll(c).is_ready() || service.as_mut().poll(c).is_ready() { std::task::Poll::Ready(()) } else { std::task::Poll::Pending }
+    })
+    .await;
+}
