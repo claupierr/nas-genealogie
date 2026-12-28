@@ -13,23 +13,35 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     env:
-      PYTHONUTF8: "1"  # affichage du journal seulement : le Python livré dans le ZIP l'ignore
+      PYTHONUTF8: "1"  # affichage du journal seulement
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
-      - run: python -m pip install --quiet -r requirements.txt httpx websockets
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.7"
+      - name: Page
+        working-directory: page
+        run: deno task construire
+      - name: Programme
+        run: |
+          rustup toolchain install 1.100 --profile minimal --no-self-update
+          rustup override set 1.100
+          cargo build --release --locked
+          cargo test --release --locked 2>&1 | tee journal.txt
       - name: Tests, sans navigateur
         working-directory: tests
         env:
           GENEALOGIE_TESTS_RAPIDES: "1"
-        shell: bash
         run: python -m unittest 2>&1 | tee ../journal.txt
       - name: Fabrication
         run: python windows/fabriquer.py sortie
       - name: Essai du ZIP
-        shell: bash
         run: python -u tests/essai_zip.py sortie/Genealogie-Windows.zip 2>&1 | tee journal.txt
       - uses: actions/upload-artifact@v7
         with:
@@ -38,7 +50,6 @@ jobs:
           if-no-files-found: error
       - name: Fin du journal, lisible sans compte GitHub
         if: failure()
-        shell: bash
         run: test ! -f journal.txt || echo "::error::$(tail -n 80 journal.txt | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
 
   publier:

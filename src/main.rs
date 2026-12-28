@@ -7,6 +7,7 @@ mod erreur;
 mod gedcom;
 mod importation;
 mod json;
+mod lancement;
 mod provenance;
 mod rapprochement;
 mod sauvegarde;
@@ -15,7 +16,7 @@ mod stockage;
 mod tables;
 mod texte;
 
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, TcpListener};
 use std::process::ExitCode;
 
 use configuration::{Emplacements, noms_admis};
@@ -23,6 +24,8 @@ use erreur::{Resultat, refus};
 
 const AIDE: &str = "Usage :
   genealogie servir [--adresse 127.0.0.1] [--port 8103]   l'application
+  genealogie lancer [--sans-navigateur]                   l'application sur un PC : réglages, port libre, navigateur
+  genealogie reglages                                     ouvre les réglages dans le Bloc-notes de Windows
   genealogie sauvegarder                                  copie compressée des choix et réglages
   genealogie construire                                   import, lancé par l'application elle-même";
 
@@ -46,8 +49,13 @@ fn executer(commande: &[String]) -> Resultat<()> {
     match commande {
         [nom, options @ ..] if nom == "servir" => {
             let (adresse, port) = ecoute(options)?;
-            serveur::servir(Emplacements::lire()?, noms_admis()?, adresse, port)
+            let (emplacements, noms, ecoute) = (Emplacements::lire()?, noms_admis()?, TcpListener::bind((adresse, port))?);
+            let ici = ecoute.local_addr()?;
+            serveur::servir(emplacements, noms, ecoute, move || println!("Généalogie : http://{ici}"))
         }
+        [nom] if nom == "lancer" => lancement::lancer(true),
+        [nom, option] if nom == "lancer" && option == "--sans-navigateur" => lancement::lancer(false),
+        [nom] if nom == "reglages" => lancement::regler(),
         [nom] if nom == "sauvegarder" => {
             println!("Sauvegarde : {}", sauvegarde::sauvegarder(&Emplacements::lire()?)?.display());
             Ok(())

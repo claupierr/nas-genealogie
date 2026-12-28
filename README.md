@@ -24,7 +24,8 @@ Windows 10 ou 11 (64 bits). **[Télécharger Genealogie-Windows.zip](https://git
 
 « Windows a protégé votre ordinateur » : l'application n'est pas signée. « Informations complémentaires », puis « Exécuter quand même ».
 Elle n'est visible que depuis ce PC. Vos `.ged` sont ailleurs ? **Changer de dossier** ouvre le réglage (`GENEALOGIE_SOURCE` dans `.env`). Pour
-mettre à jour, fermez l'application et extrayez le nouveau ZIP au même endroit : fichiers, réglages et choix sont gardés.
+mettre à jour, fermez l'application et extrayez le nouveau ZIP au même endroit : fichiers, réglages et choix sont gardés. Après la version 1, les
+dossiers `python`, `serveur` et `windows` ne servent plus : vous pouvez les supprimer.
 
 ## Avec Docker, en cinq minutes
 
@@ -164,7 +165,7 @@ serveur/     principal.py (point d'entrée) · api/ (routes) · gedcom/ (lecture
 web/         pages, css/app.css, js/ : noyau/ · donnees/ (calculs purs) · rendu/ · gestes/ · pages/ ; carte/ ; vendor/
 tests/       unittest (Python) et Deno (js/), sur des familles fictives
 systemd/     service et sauvegarde hebdomadaire
-windows/     lanceur, .bat et fabrication du ZIP (essayé et publié par .github/workflows/windows.yml)
+windows/     .bat, mode d'emploi et fabrication du ZIP (essayé et publié par .github/workflows/windows.yml)
 ```
 
 ```bash

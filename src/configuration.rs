@@ -68,7 +68,7 @@ fn reglages(racine: &Path) -> Resultat<Table<String, String>> {
 }
 
 /// Dossier du projet : celui qui contient les pages, au-dessus du programme ; sinon le dossier courant.
-fn racine() -> io::Result<PathBuf> {
+pub fn racine() -> io::Result<PathBuf> {
     let est_racine = |d: &&Path| d.join("web/index.html").is_file();
     match env::current_exe()?.ancestors().skip(1).find(est_racine) {
         Some(dossier) => Ok(dossier.to_owned()),

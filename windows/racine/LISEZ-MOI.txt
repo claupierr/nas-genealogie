@@ -32,6 +32,10 @@ Ce message vient de ce que l'application n'est pas signée
 (une signature est payante). Ne l'acceptez que si le ZIP vient de
 https://github.com/claupierr/nas-genealogie
 
+Un antivirus bloque ou retire « bin\genealogie.exe » : même raison.
+Restaurez le fichier depuis l'antivirus si le ZIP vient bien de
+cette adresse ; sinon, supprimez tout.
+
 
 ENSUITE
 
@@ -49,6 +53,9 @@ NOUVELLE VERSION
 Fermez l'application, puis décompressez le nouveau ZIP au même
 endroit en acceptant de remplacer les fichiers. Vos .ged, vos
 réglages et vos choix sont gardés.
+
+Vous aviez la version 1 ? Ses dossiers « python », « serveur » et
+« windows » ne servent plus : vous pouvez les supprimer.
 
 
 VIE PRIVÉE

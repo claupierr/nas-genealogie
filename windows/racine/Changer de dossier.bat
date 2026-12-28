@@ -2,8 +2,8 @@
 setlocal
 title Genealogie
 pushd "%~dp0"
-if not exist "python\python.exe" goto absent
-"python\python.exe" "windows\lanceur.py" --reglages
+if not exist "bin\genealogie.exe" goto absent
+"bin\genealogie.exe" reglages
 set CODE=%ERRORLEVEL%
 pause
 exit /b %CODE%
@@ -15,6 +15,9 @@ echo.
 echo   Le ZIP n'est sans doute pas decompresse : fermez cette fenetre,
 echo   faites un clic droit sur le ZIP, puis "Extraire tout...".
 echo   Lancez ensuite le programme depuis le dossier extrait.
+echo.
+echo   Deja extrait ? Un antivirus a pu retirer bin\genealogie.exe :
+echo   voir LISEZ-MOI.txt.
 echo.
 pause
 exit /b 1

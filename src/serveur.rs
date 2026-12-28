@@ -4,7 +4,7 @@
 //! ordinateur ou à un réseau privé ; les noms inconnus et les écritures venues d'un autre site sont refusés.
 
 use std::ffi::OsStr;
-use std::net::{IpAddr, SocketAddr};
+use std::net::TcpListener;
 use std::path::Path;
 use std::sync::Arc;
 use std::{future, thread};
@@ -15,7 +15,6 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, get_service};
 use axum::{Router, serve};
-use tokio::net::TcpListener;
 use tower_http::CompressionLevel;
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove};
@@ -47,8 +46,8 @@ const ECRANS: [&str; 6] = ["constellation", "carte", "statistiques", "donnees", 
 /// Demandes traitées à la fois ; les suivantes attendent leur tour.
 const DEMANDES_MAX: usize = 32;
 
-/// Répond jusqu'à l'arrêt du service.
-pub fn servir(emplacements: Emplacements, noms: Vec<String>, adresse: IpAddr, port: u16) -> Resultat<()> {
+/// Répond jusqu'à l'arrêt du service. `pret` est appelée quand plus rien ne peut empêcher de répondre.
+pub fn servir(emplacements: Emplacements, noms: Vec<String>, ecoute: TcpListener, pret: impl FnOnce()) -> Resultat<()> {
     if !emplacements.web.join("index.html").is_file() {
         return refus(format!("Pages introuvables dans {} : laisser le programme dans le dossier de l'application", emplacements.web.display()));
     }
@@ -67,8 +66,9 @@ pub fn servir(emplacements: Emplacements, noms: Vec<String>, adresse: IpAddr, po
         .with_state(application);
     let execution = tokio::runtime::Builder::new_multi_thread().worker_threads(2).max_blocking_threads(DEMANDES_MAX).enable_all().build()?;
     let fait = execution.block_on(async {
-        let ecoute = TcpListener::bind(SocketAddr::new(adresse, port)).await?;
-        println!("Généalogie : http://{}", ecoute.local_addr()?);
+        ecoute.set_nonblocking(true)?; // exigé par tokio
+        let ecoute = tokio::net::TcpListener::from_std(ecoute)?;
+        pret();
         serve(ecoute, routeur).with_graceful_shutdown(arret()).await
     });
     execution.shutdown_background(); // un calcul en cours ne retient pas l'arrêt

@@ -1,6 +1,6 @@
 """Essai du ZIP Windows comme le ferait un débutant : décompresser, lancer, importer. Usage : python tests/essai_zip.py <Genealogie-Windows.zip>.
 
-Sous Windows, lance le vrai .bat avec le Python livré. Ailleurs, seulement le lanceur, avec le Python courant.
+Sous Windows, lance le vrai .bat. Ailleurs, seulement le programme, s'il est fait pour ce système.
 """
 
 import json
@@ -50,9 +50,12 @@ def verifier(condition, quoi: str) -> None:
     print(f"ok : {quoi}", flush=True)
 
 
+def commande(dossier: Path) -> list[str]:
+    return [*(["cmd", "/c", str(dossier / "Lancer Genealogie.bat")] if WINDOWS else [str(dossier / "bin" / "genealogie"), "lancer"]), "--sans-navigateur"]
+
+
 def lancer(dossier: Path) -> subprocess.Popen:
-    commande = ["cmd", "/c", str(dossier / "Lancer Genealogie.bat")] if WINDOWS else [sys.executable, str(dossier / "windows" / "lanceur.py")]
-    processus = subprocess.Popen([*commande, "--sans-navigateur"], cwd=tempfile.gettempdir(), stdin=subprocess.DEVNULL)
+    processus = subprocess.Popen(commande(dossier), cwd=tempfile.gettempdir(), stdin=subprocess.DEVNULL)
     try:
         attendre(lambda: en_ligne() or processus.poll() is not None, "démarrage", 45)
     except SystemExit:
@@ -64,7 +67,7 @@ def lancer(dossier: Path) -> subprocess.Popen:
 
 def arreter(processus: subprocess.Popen) -> None:
     if WINDOWS:
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(processus.pid)], check=True, capture_output=True)  # le .bat et son Python
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(processus.pid)], check=True, capture_output=True)  # le .bat et son programme
     else:
         processus.terminate()
     processus.wait(30)
@@ -85,8 +88,13 @@ def essayer(dossier: Path) -> None:
     processus = lancer(dossier)
     try:
         verifier("GENEALOGIE_SOURCE=gedcom" in (dossier / ".env").read_text(encoding="utf-8"), "réglages créés")
-        with urllib.request.urlopen(f"{ADRESSE}/js/noyau/api.js") as reponse:
+        with urllib.request.urlopen(f"{ADRESSE}/js/index.js") as reponse:
             verifier(reponse.headers.get_content_type() == "text/javascript", "scripts servis avec le bon type")
+        try:
+            urllib.request.urlopen(urllib.request.Request(f"{ADRESSE}/api/etat", headers={"Host": "piege.example:8103"}), timeout=5).close()
+            raise SystemExit("ÉCHEC : nom d'un site piégé accepté")
+        except urllib.error.HTTPError as erreur:
+            verifier(erreur.code == 403, "nom d'un site piégé refusé")
         for exemple in (dossier / "exemples").glob("*.ged"):
             shutil.copy(exemple, dossier / "gedcom" / exemple.name.replace("exemple", "été"))
         premier = rafraichir()
@@ -116,8 +124,7 @@ def essayer(dossier: Path) -> None:
             lecteur.join(30)
         verifier(not refus, f"aucune lecture refusée {refus[:3]}")
 
-        second = subprocess.run([*(["cmd", "/c", str(dossier / "Lancer Genealogie.bat")] if WINDOWS else [sys.executable, str(dossier / "windows" / "lanceur.py")]),
-                                 "--sans-navigateur"], stdin=subprocess.DEVNULL, timeout=60)
+        second = subprocess.run(commande(dossier), stdin=subprocess.DEVNULL, timeout=60)
         verifier(second.returncode == 0, "un second lancement rejoint le premier")
     finally:
         arreter(processus)
@@ -136,5 +143,7 @@ if __name__ == "__main__":
         raise SystemExit("Une application occupe déjà le port 8103 : l'essai la prendrait pour la sienne")
     with tempfile.TemporaryDirectory(prefix="Essai été ", ignore_cleanup_errors=True) as provisoire:
         zipfile.ZipFile(sys.argv[1]).extractall(provisoire)
+        if not WINDOWS:
+            (Path(provisoire) / "Genealogie" / "bin" / "genealogie").chmod(0o755)  # un ZIP extrait par Python perd ce droit
         essayer(Path(provisoire) / "Genealogie")
     print("ZIP : tout est bon")
