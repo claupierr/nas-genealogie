@@ -1,6 +1,6 @@
 //! Lectures de l'arbre pour l'affichage : personnes, événements de toute la base, recherche. La fiche complète d'une personne : `fiche`.
 
-use chrono::{Datelike, Local};
+use jiff::ZonedDateTime;
 use rusqlite::{Connection, OptionalExtension, Row, params_from_iter};
 use serde::Serialize;
 
@@ -35,7 +35,7 @@ pub struct Carte {
 }
 
 pub fn annee_en_cours() -> i64 {
-    i64::from(Local::now().year())
+    i64::from(ZonedDateTime::now().year())
 }
 
 fn carte(l: &Row, seuil_vivant: i64) -> rusqlite::Result<(Id, Carte)> {
@@ -204,4 +204,41 @@ pub fn rechercher(connexion: &Connection, texte: &str, seuil_vivant: i64) -> Res
     );
     let parametres = std::iter::once(demande).chain(cherches.iter().map(|m| format!("% {m} %")));
     Ok(connexion.prepare(&requete)?.query_map(params_from_iter(parametres), |l| carte(l, seuil_vivant).map(|(_, c)| c))?.collect::<Result<_, _>>()?)
+}
+
+#[cfg(test)]
+pub mod essais {
+    use super::*;
+
+    /// Personne inventée dont seules les années comptent.
+    pub fn carte(naissance: Option<i64>, deces: Option<i64>) -> Carte {
+        Carte {
+            reference: String::new(),
+            nom: String::new(),
+            prenoms: String::new(),
+            sexe: "M".to_owned(),
+            branche: 1,
+            naissance,
+            signe_naissance: String::new(),
+            lieu_naissance: String::new(),
+            deces,
+            signe_deces: String::new(),
+            vivant: false,
+            deces_connu: deces.is_some(),
+        }
+    }
+
+    /// Une personne isolée, trois siècles avant les autres, n'étire pas la frise.
+    #[test]
+    fn debut_de_la_frise() {
+        let base = Connection::open_in_memory().unwrap();
+        base.execute_batch("CREATE TABLE personnes (naissance INTEGER)").unwrap();
+        assert!(annees(&base).unwrap().is_none());
+        let mut ajouter = base.prepare("INSERT INTO personnes VALUES (?1)").unwrap();
+        for naissance in [Some(1418), None].into_iter().chain((0..1000).map(|k| Some(1587 + k / 5))) {
+            ajouter.execute([naissance]).unwrap();
+        }
+        let trouvees = annees(&base).unwrap().unwrap();
+        assert_eq!((trouvees.premiere, trouvees.debut), (1418, 1580));
+    }
 }

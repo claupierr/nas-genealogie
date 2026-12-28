@@ -4,17 +4,13 @@ import contextlib
 import gzip
 import hashlib
 import sqlite3
-import time
+import subprocess
 import unittest
 
 import socle
 SOURCE, DONNEES = socle.preparer()
 import fictif  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-from importation.moteur import moteur  # noqa: E402
-from principal import app  # noqa: E402
-import sauvegarde  # noqa: E402
-from stockage import bascule, choix, consultation  # noqa: E402
+from serveur import Serveur, environnement, programme  # noqa: E402
 
 
 def empreintes() -> dict:
@@ -26,8 +22,7 @@ class Rafraichissement(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        socle.installer(SOURCE, DONNEES)
-        cls.client = cls.enterClassContext(TestClient(app))
+        cls.client = cls.enterClassContext(Serveur(SOURCE, DONNEES))
         fictif.ecrire(SOURCE)
         cls.premier = cls.rafraichir(cls)
         cls.proposees = cls.lire(cls, "/api/rapprochements")["paires"]
@@ -41,9 +36,10 @@ class Rafraichissement(unittest.TestCase):
                 f.unlink()
         for f, octets in self.reference.items():
             (DONNEES / f"{f}.essai").write_bytes(octets)
-            bascule.remplacer(DONNEES / f"{f}.essai", DONNEES / f)  # d'un coup, comme l'application : une préparation de dessin peut être en cours
-        bascule.effacer(DONNEES / "arbre-precedente.sqlite")
-        moteur._poser(phase="repos")
+            (DONNEES / f"{f}.essai").replace(DONNEES / f)  # d'un coup, comme l'application : une préparation de dessin peut être en cours
+        (DONNEES / "arbre-precedente.sqlite").unlink(missing_ok=True)
+        if self.lire("/api/etat")["tache"]["phase"] == "confirmation":  # laissée par un essai interrompu
+            self.client.post("/api/donnees/confirmer", json={"accepter": False})
 
     # --- outils ---
     def lire(self, chemin):
@@ -51,22 +47,15 @@ class Rafraichissement(unittest.TestCase):
         assert reponse.status_code == 200, reponse.text
         return reponse.json()
 
-    def attendre(self):
-        limite = time.monotonic() + 30
-        while (tache := moteur.etat())["phase"] == "construction":
-            assert time.monotonic() < limite, tache
-            time.sleep(0.02)
-        return tache
-
     def rafraichir(self, decisions=None):
         reponse = self.client.post("/api/donnees/rafraichir", json=decisions)
         assert reponse.status_code == 200, reponse.text
-        return Rafraichissement.attendre(self) if reponse.json()["resultat"] == "lance" else reponse.json()
+        return self.client.attendre() if reponse.json()["resultat"] == "lance" else reponse.json()
 
     def valider(self, paires, meme=True):
         self.client.post("/api/rapprochements", json={"decisions": [{"a": p["a"]["individu"], "b": p["b"]["individu"], "meme": meme} for p in paires]})
         self.client.post("/api/rapprochements/appliquer")
-        return Rafraichissement.attendre(self)
+        return self.client.attendre()
 
     def chercher(self, texte):
         return self.lire(f"/api/recherche?q={texte}")
@@ -122,11 +111,6 @@ class Rafraichissement(unittest.TestCase):
         with contextlib.closing(sqlite3.connect(DONNEES / "arbre.sqlite")) as base:
             premiere = base.execute("SELECT min(naissance) FROM personnes").fetchone()[0]
         self.assertEqual(self.lire("/api/etat")["annees"], {"premiere": premiere, "debut": premiere})  # petite base : toutes les années
-        with contextlib.closing(sqlite3.connect(":memory:")) as base:
-            base.execute("CREATE TABLE personnes (naissance INTEGER)")
-            self.assertIsNone(consultation.annees(base))
-            base.executemany("INSERT INTO personnes VALUES (?)", [(1418,), (None,), *((1587 + k // 5,) for k in range(1000))])
-            self.assertEqual(consultation.annees(base), {"premiere": 1418, "debut": 1580})
 
     def test_recherche(self):
         self.assertEqual(self.une("EMILE mor")["prenoms"], "Émile")
@@ -216,7 +200,7 @@ class Rafraichissement(unittest.TestCase):
         noms = lambda paires: sorted((p["a"]["prenoms"], p["b"]["prenoms"], p["meme"]) for p in paires)
         self.assertEqual(noms(self.lire("/api/rapprochements")["paires"]), noms(avant))
         self.client.post("/api/rapprochements/appliquer")  # les choix eux-mêmes, relus depuis leur base
-        self.attendre()
+        self.client.attendre()
         self.assertEqual(noms(self.lire("/api/rapprochements")["paires"]), noms(avant))
 
     def test_choix_orphelin(self):
@@ -225,24 +209,24 @@ class Rafraichissement(unittest.TestCase):
         unions = [("", m, e, d) if p == "paul" else (p, m, e, d) for p, m, e, d in fictif.UNIONS_VASSEUR]
         fictif.ecrire(SOURCE, vasseur=fictif.gedcom(sans_paul, unions, decalage=50))
         self.client.post("/api/donnees/rafraichir", json=None)
-        self.assertEqual(self.attendre()["phase"], "confirmation")  # 1 disparue sur 9 : plus de 10 %
+        self.assertEqual(self.client.attendre()["phase"], "confirmation")  # 1 disparue sur 9 : plus de 10 %
         self.client.post("/api/donnees/confirmer", json={"accepter": True})
-        self.assertEqual(self.attendre()["termine"]["orphelins"], 1)
+        self.assertEqual(self.client.attendre()["termine"]["orphelins"], 1)
         orphelins = self.lire("/api/rapprochements")["orphelins"]
         self.assertEqual([o["identite"]["prenoms"] for o in orphelins], ["paul"])
         self.client.post(f"/api/orphelins/{orphelins[0]['id']}", json={"individu": None})
         self.client.post("/api/rapprochements/appliquer")
-        self.attendre()
+        self.client.attendre()
         self.assertEqual(self.lire("/api/rapprochements")["orphelins"], [])
 
     def test_fichier_abime(self):
         avant = (DONNEES / "arbre.sqlite").read_bytes()
         entier = fictif.gedcom(fictif.MOREL, fictif.UNIONS_MOREL)
         fictif.ecrire(SOURCE, entier[:len(entier) // 2])
-        with self.assertLogs("uvicorn.error", "ERROR"):
-            tache = self.rafraichir()
+        tache = self.rafraichir()
         self.assertEqual(tache["phase"], "echec")
         self.assertRegex(tache["erreur"], "MOREL_export.ged : fichier incomplet")
+        self.assertIn(tache["erreur"], self.client.messages())
         self.assertEqual((DONNEES / "arbre.sqlite").read_bytes(), avant)
         self.assertFalse((DONNEES / "arbre-nouvelle.sqlite").exists())
 
@@ -252,7 +236,7 @@ class Rafraichissement(unittest.TestCase):
         self.assertEqual(self.rafraichir()["phase"], "confirmation")
         self.assertEqual(self.client.post("/api/donnees/rafraichir", json=None).status_code, 409)  # une réponse est attendue
         self.client.post("/api/donnees/confirmer", json={"accepter": False})
-        self.assertEqual((self.attendre()["phase"], self.compter()), ("repos", avant))
+        self.assertEqual((self.client.attendre()["phase"], self.compter()), ("repos", avant))
 
     def test_fichier_renomme_puis_retire(self):
         (SOURCE / "VASSEUR_export.ged").rename(SOURCE / "Vasseur 2027.ged")
@@ -297,18 +281,6 @@ class Rafraichissement(unittest.TestCase):
             self.client.patch(f"/api/donnees/fichiers/{fichier}", json={"ignore": False})
         self.assertEqual(self.client.post("/api/donnees/rafraichir").json(), {"resultat": "inchange"})
 
-    def test_base_d_une_version_precedente(self):
-        """Les choix faits quand chaque fichier avait une couleur sont gardés, sans elle ; un nouveau fichier peut s'ajouter."""
-        chemin = socle.dossier_jetable("genealogie-choix-") / "choix.sqlite"
-        with contextlib.closing(sqlite3.connect(chemin)) as ancienne, ancienne:
-            ancienne.executescript(choix.SCHEMA.replace("branche TEXT NOT NULL,", "branche TEXT NOT NULL, teinte TEXT NOT NULL,"))
-            ancienne.execute("INSERT INTO fichiers (nom, branche, teinte, ignore) VALUES ('MOREL.ged', 'Les Morel', 'violet', 1)")
-        for _ in range(2):  # la seconde ouverture n'a plus rien à faire
-            with contextlib.closing(choix.ouvrir(chemin)) as connexion:
-                self.assertEqual(choix.fichiers(connexion), [{"id": 1, "nom": "MOREL.ged", "branche": "Les Morel", "ignore": 1}])
-        with contextlib.closing(choix.ouvrir(chemin)) as connexion, connexion:
-            self.assertEqual(choix.ajouter_fichier(connexion, "VASSEUR_export.ged"), 2)
-
     # --- protections ---
     def test_dossier_source_jamais_modifie(self):
         avant = empreintes()
@@ -334,7 +306,9 @@ class Rafraichissement(unittest.TestCase):
         dossier.mkdir(exist_ok=True)
         for k in range(1, 7):
             (dossier / f"choix-2020-01-0{k}.sqlite.gz").write_bytes(b"")
-        copie = sauvegarde.sauvegarder()
+        faite = subprocess.run([programme(), "sauvegarder"], env=environnement(SOURCE, DONNEES), capture_output=True, text=True, check=True)
+        copie = max(dossier.iterdir())
+        self.assertEqual(faite.stdout.strip(), f"Sauvegarde : {copie}")
         self.assertEqual(len(list(dossier.iterdir())), 5)
         relue = sqlite3.connect(":memory:")
         self.addCleanup(relue.close)

@@ -9,8 +9,7 @@ User=pc
 Group=pc
 UMask=0077
 WorkingDirectory=/srv/data/server/genealogie
-Environment=PYTHONDONTWRITEBYTECODE=1
-ExecStart=/opt/miniconda3/bin/python /srv/data/server/genealogie/serveur/sauvegarde.py
+ExecStart=/srv/data/server/genealogie/bin/genealogie sauvegarder
 Nice=10
 IOSchedulingClass=idle
 # Durcissement : système en lecture seule sauf data/ du projet, aucun réseau

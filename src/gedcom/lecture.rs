@@ -171,4 +171,18 @@ mod tests {
             assert!(lire(texte).unwrap_err().to_string().contains(message), "{texte}");
         }
     }
+
+    #[test]
+    fn un_export_interrompu_est_refuse() {
+        let entier = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/exemples/MOREL_exemple.ged")).unwrap();
+        assert!(lire(&entier).unwrap().1.is_none());
+        let moitie = entier.char_indices().nth(entier.chars().count() / 2).unwrap().0;
+        for (texte, message) in
+            [(entier[..moitie].to_owned(), "incomplet"), ("bonjour\n".repeat(50), "GEDCOM"), (entier.replace("1 SEX", "§§ SEX"), "abîmé")]
+        {
+            let refus = lire(&texte).unwrap_err().to_string();
+            assert!(refus.contains(message), "{refus}");
+        }
+        assert!(lire(&entier.replace("deuxième ligne,", "deuxième\nligne,")).unwrap().1.is_some()); // une ligne coupée est tolérée, et signalée
+    }
 }

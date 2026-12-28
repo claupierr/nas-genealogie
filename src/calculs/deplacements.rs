@@ -172,4 +172,60 @@ mod tests {
         assert_eq!(trouves, [(0, 2, Some(1820))]);
         assert_eq!(parcours(&faits, &points).len(), 4);
     }
+
+    #[test]
+    fn suite_de_deplacements() {
+        const LIEUX: [Option<Point>; 5] = [Some((45.75, 4.85)), Some((45.77, 4.88)), Some((48.85, 2.35)), Some((50.29, 2.78)), None];
+        let suite =
+            |faits: &[Fait], minimum| deplacements(faits, &LIEUX, minimum).into_iter().map(|(a, b, f)| (a, b, f.annee.unwrap())).collect::<Vec<_>>();
+        let faits = [fait(Type::Naissance, 1800, 0), fait(Type::Union, 1825, 2), fait(Type::Enfant, 1826, 2), fait(Type::Deces, 1870, 0)];
+        assert_eq!(suite(&faits, 10.0), [(0, 2, 1825), (2, 0, 1870)]);
+        let faits = [fait(Type::Naissance, 1800, 0), fait(Type::Union, 1825, 1), fait(Type::Deces, 1870, 2)];
+        assert_eq!(suite(&faits, 10.0), [(0, 2, 1870)]);
+        assert_eq!(suite(&faits, 1.0), [(0, 1, 1825), (1, 2, 1870)]);
+        let sans_lieu = Fait { site: None, ..fait(Type::Union, 1826, 0) };
+        let sans_date = Fait { annee: None, ordre: String::new(), ..fait(Type::Union, 0, 3) };
+        let faits = [fait(Type::Naissance, 1800, 0), fait(Type::Union, 1825, 4), sans_lieu, sans_date, fait(Type::Deces, 1870, 2)];
+        assert_eq!(suite(&faits, 10.0), [(0, 2, 1870)]);
+    }
+
+    /// Faits d'une personne, d'après ses événements (type, début, fin, précision, lieu).
+    fn faits_de(evenements: &[(&str, Option<&str>, Option<&str>, &str, Option<Id>)]) -> Vec<Fait> {
+        let base = Connection::open_in_memory().unwrap();
+        let tables = "CREATE TABLE individus (id, personne); INSERT INTO individus VALUES (1, 1); CREATE TABLE unions (id, couple); \
+                      CREATE TABLE evenements (id INTEGER PRIMARY KEY, individu, union_id, type, debut, fin, precision, lieu)";
+        base.execute_batch(tables).unwrap();
+        for e in evenements {
+            base.execute("INSERT INTO evenements (individu, type, debut, fin, precision, lieu) VALUES (1, ?1, ?2, ?3, ?4, ?5)", *e).unwrap();
+        }
+        let graphe = crate::stockage::graphe::essais::graphe(&[]);
+        rassembler(&base, &Table::from_iter([(1, 0), (2, 1)]), &graphe).unwrap().swap_remove(&1).unwrap()
+    }
+
+    /// La naissance avant le baptême ; l'inhumation seulement parce que le décès n'a pas de lieu.
+    #[test]
+    fn un_seul_fait_par_naissance_ou_deces() {
+        let jour = |type_, date, lieu| (type_, date, date, "jour", lieu);
+        let faits = faits_de(&[
+            jour("BAPM", Some("1800-01-03"), Some(2)),
+            jour("BIRT", Some("1800-01-01"), Some(1)),
+            jour("BURI", Some("1850-01-05"), Some(2)),
+            jour("OCCU", None, None),
+            jour("DEAT", Some("1850-01-02"), None),
+            jour("BIRT", Some("1800-01-01"), Some(1)),
+        ]);
+        assert_eq!(faits.iter().map(|f| (f.type_, f.site)).collect::<Vec<_>>(), [(Type::Naissance, Some(0)), (Type::Deces, Some(1))]);
+    }
+
+    /// « Vers 1768 » : 1768 et non le début de l'intervalle ; la naissance passe avant un fait plus tôt dans l'année.
+    #[test]
+    fn annee_approchee() {
+        let faits = faits_de(&[
+            ("CENS", Some("1767-01-01"), Some("1767-12-31"), "annee", Some(1)),
+            ("BIRT", Some("1763-01-02"), Some("1773-12-30"), "approximative", Some(1)),
+            ("DEAT", None, Some("1799-12-31"), "avant", Some(1)),
+        ]);
+        let lus: Vec<_> = faits.iter().map(|f| (f.type_, f.annee, f.signe, f.mois)).collect();
+        assert_eq!(lus, [(Type::Naissance, Some(1768), "v", None), (Type::Autre, Some(1767), "", None), (Type::Deces, Some(1800), "av", None)]);
+    }
 }

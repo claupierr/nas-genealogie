@@ -25,7 +25,7 @@ use crate::api::commun::{Application, preparer};
 use crate::api::memoire::Memoire;
 use crate::api::{self, expliquer};
 use crate::configuration::Emplacements;
-use crate::erreur::Resultat;
+use crate::erreur::{Resultat, refus};
 use crate::importation::moteur::Moteur;
 
 /// Données sur des personnes vivantes : la page ne peut rien charger ni envoyer hors de ce serveur.
@@ -46,6 +46,9 @@ const DEMANDES_MAX: usize = 32;
 
 /// Répond jusqu'à l'arrêt du service.
 pub fn servir(emplacements: Emplacements, adresse: IpAddr, port: u16) -> Resultat<()> {
+    if !emplacements.web.join("index.html").is_file() {
+        return refus(format!("Pages introuvables dans {} : laisser le programme dans le dossier de l'application", emplacements.web.display()));
+    }
     let application = demarrer(Arc::new(emplacements))?;
     let web = pages(&application.emplacements.web);
     let compression = CompressionLayer::new()

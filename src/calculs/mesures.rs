@@ -488,4 +488,17 @@ mod tests {
         let ecrits = Ecrits::lire([(1, v("Edme")), (2, v("Edmé")), (3, v("Edmé")), (4, Vec::new())].into_iter().collect());
         assert_eq!((ecrits.formes["edme"].as_str(), ecrits.cles.len(), ecrits.effectifs()["edme"]), ("Edmé", 3, 3));
     }
+
+    /// Chaque domaine du référentiel est réuni quelque part, sauf un, laissé à « Autre ». La page nomme les activités dans le même ordre : ses couleurs en dépendent.
+    #[test]
+    fn activites_du_referentiel_et_de_la_page() {
+        let mut reunis: Vec<&str> = ACTIVITES.iter().flat_map(|(_, siens)| *siens).copied().chain(["Propriétaires et rentiers"]).collect();
+        let mut connus: Vec<&str> = crate::stockage::referentiels::DOMAINES.keys().map(String::as_str).collect();
+        reunis.sort_unstable();
+        connus.sort_unstable();
+        assert_eq!(reunis, connus);
+        let page = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/web/js/donnees/coloration.js")).unwrap();
+        let noms: Vec<String> = ACTIVITES.iter().map(|(nom, _)| format!("'{nom}'")).collect();
+        assert!(page.contains(&format!("const DOMAINES = [{}];", noms.join(", "))));
+    }
 }

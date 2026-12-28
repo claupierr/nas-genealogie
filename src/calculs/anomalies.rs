@@ -43,3 +43,28 @@ pub fn relever(personnes: &Table<Id, Personne>, parents: &Parents) -> Vec<Anomal
     }
     trouvees
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates_impossibles_et_boucle() {
+        let personne = |naissance, deces, sexe: &str| Personne { naissance: Some(naissance), deces, sexe: sexe.into(), ..Personne::default() };
+        let avant = Personne { signe_naissance: "av", ..personne(1700, Some(1690), "M") };
+        let personnes = Table::from_iter([
+            (1, personne(1700, Some(1690), "M")),
+            (2, personne(1700, Some(1810), "M")),
+            (3, personne(1705, None, "M")),
+            (4, personne(1640, None, "F")),
+            (5, avant), // « avant 1700 » ne prouve rien
+        ]);
+        let relevees = |parents: &[(Id, &[Id])]| {
+            let parents = parents.iter().map(|(e, p)| (*e, p.iter().copied().collect())).collect();
+            relever(&personnes, &parents).into_iter().map(|a| (a.type_, a.personne)).collect::<Vec<_>>()
+        };
+        let attendues = [("Décès avant la naissance", 1), ("Plus de 105 ans", 2), ("Parent de moins de 12 ans", 2), ("Parent très âgé", 4)];
+        assert_eq!(relevees(&[(3, &[2, 4])]), attendues.map(|(t, p)| (t.to_owned(), p)));
+        assert_eq!(relevees(&[(3, &[4]), (4, &[3])])[..2], [("Boucle".to_owned(), 3), ("Boucle".to_owned(), 4)]);
+    }
+}

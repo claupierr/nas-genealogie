@@ -1,103 +1,24 @@
 """Carte des migrations : lieux douteux signalés, propositions, déplacements attestés, corrections qui survivent à un rafraîchissement."""
 
-import time
 import unittest
 
 import socle
 SOURCE, DONNEES = socle.preparer()
 import fictif  # noqa: E402
-from calculs import deplacements, localisation  # noqa: E402
-from calculs.deplacements import DECES, ENFANT, NAISSANCE, UNION, Fait  # noqa: E402
-from calculs.localisation import ABSENT, CORRIGE, DOUTEUX, ECARTE, FICHIER, Site  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-from importation.moteur import moteur  # noqa: E402
-from principal import app  # noqa: E402
+from serveur import Serveur  # noqa: E402
 
-LYON, VILLEURBANNE, PARIS, ARRAS = (45.75, 4.85), (45.77, 4.88), (48.85, 2.35), (50.29, 2.78)
-
-
-def site(commune, lu=None, code="", departement="Rhône", pays="FRANCE"):
-    return Site(commune.lower(), commune, code, departement, pays, lu)
-
-
-class Localisation(unittest.TestCase):
-    SITES = [site("Lyon", LYON, "69000"), site("Villeurbanne", VILLEURBANNE, "69100"), site("Tarare", (45.9, 4.43), "69170"), site("Bron", PARIS, "69500"),
-             site("Lyon-Saint Jean", None, "69000"), site("Oullins", None, "69600"), site("Vaise", None, "69100")]
-
-    def test_position_contraire_au_departement(self):
-        etats = [s.etat for s in localisation.situer(self.SITES, {})]
-        self.assertEqual(etats, [FICHIER, FICHIER, FICHIER, DOUTEUX, ABSENT, ABSENT, ABSENT])
-        self.assertIsNone(localisation.situer(self.SITES, {})[3].point)  # jamais dessinée avant d'être vérifiée
-        self.assertEqual([s.etat for s in localisation.situer(self.SITES[2:4], {})], [FICHIER, FICHIER])  # département trop peu connu pour trancher
-
-    def test_corrections(self):
-        situations = localisation.situer(self.SITES, {"bron": VILLEURBANNE, "lyon": PARIS, "oullins": None})
-        self.assertEqual((situations[3], situations[0]), ((VILLEURBANNE, CORRIGE), (PARIS, CORRIGE)))
-        self.assertEqual(situations[5], (None, ECARTE))
-
-    def test_propositions(self):
-        villes = [("Rome", "IT", 41.9, 12.5), ("Tripoli", "LY", 32.9, 13.2), ("Tripoli", "LB", 34.4, 35.8), ("Santa Cruz", "ES", 1.0, 1.0), ("Santa Cruz", "ES", 2.0, 2.0)]
-        p = localisation.Propositions(self.SITES, localisation.situer(self.SITES, {}), villes, {"italie": "IT", "liban": "LB", "espagne": "ES"})
-        self.assertEqual(p.pour(self.SITES[4]), (LYON, "comme Lyon"))
-        self.assertEqual(p.pour(self.SITES[6]), (VILLEURBANNE, "près de Villeurbanne, même code postal"))
-        self.assertIsNone(p.pour(self.SITES[5]))
-        self.assertLess(localisation.distance(p.alentours(self.SITES[5]), LYON), 30)
-        self.assertEqual(p.pour(site("ROME", pays="ITALIE", departement=""))[0], (41.9, 12.5))
-        self.assertEqual(p.pour(site("Tripoli", pays="LIBAN", departement=""))[0], (34.4, 35.8))
-        for ambigu in (site("Santa Cruz", pays="ESPAGNE", departement=""), site("Rome", pays="", departement="")):
-            self.assertIsNone(p.pour(ambigu))  # homonymes, ou pays inconnu : rien au hasard
-
-    def test_distance(self):
-        self.assertAlmostEqual(localisation.distance(LYON, PARIS), 392, delta=3)
-        self.assertEqual(localisation.distance(LYON, LYON), 0)
-
-
-class Deplacements(unittest.TestCase):
-    POINTS = [LYON, VILLEURBANNE, PARIS, ARRAS, None]
-
-    def suite(self, *faits, minimum=10):
-        faits = [Fait(t, f"{an}-01-01" if an else "", an, "", s) for t, an, s in faits]
-        return [(de, f.site, f.annee) for de, f in deplacements.deplacements(faits, self.POINTS, minimum)]
-
-    def test_successifs(self):
-        self.assertEqual(self.suite((NAISSANCE, 1800, 0), (UNION, 1825, 2), (ENFANT, 1826, 2), (DECES, 1870, 0)), [(0, 2, 1825), (2, 0, 1870)])
-
-    def test_distance_minimale(self):
-        faits = (NAISSANCE, 1800, 0), (UNION, 1825, 1), (DECES, 1870, 2)
-        self.assertEqual(self.suite(*faits), [(0, 2, 1870)])
-        self.assertEqual(self.suite(*faits, minimum=1), [(0, 1, 1825), (1, 2, 1870)])
-
-    def test_lieu_ou_date_manquants(self):
-        self.assertEqual(self.suite((NAISSANCE, 1800, 0), (UNION, 1825, 4), (UNION, 1826, None), (UNION, None, 3), (DECES, 1870, 2)), [(0, 2, 1870)])
-
-    def test_enfant_posthume(self):
-        self.assertEqual(self.suite((NAISSANCE, 1800, 0), (DECES, 1830, 0), (ENFANT, 1831, 2)), [])
-
-    def test_rassembler(self):
-        class Graphe:
-            couples = {}
-        def e(type_, debut, lieu):
-            return {"personne": 1, "couple": None, "type": type_, "debut": debut, "fin": debut, "precision": "jour", "lieu": lieu}
-        faits = deplacements.rassembler([e("BAPM", "1800-01-03", 2), e("BIRT", "1800-01-01", 1), e("BURI", "1850-01-05", 2), e("OCCU", None, None),
-                                         e("DEAT", "1850-01-02", None), e("BIRT", "1800-01-01", 1)], {1: 0, 2: 1}, Graphe)[1]
-        # la naissance avant le baptême ; l'inhumation seulement parce que le décès n'a pas de lieu
-        self.assertEqual([(f.type, f.site) for f in faits], [(NAISSANCE, 0), (DECES, 1)])
+ABSENT, CORRIGE, DOUTEUX, ECARTE = "absent", "corrige", "douteux", "ecarte"
 
 
 class Routes(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        socle.installer(SOURCE, DONNEES)
-        cls.client = cls.enterClassContext(TestClient(app))
+        cls.client = cls.enterClassContext(Serveur(SOURCE, DONNEES))
         cls.importer(cls)
 
     def importer(self, decalage=0):
         fictif.ecrire(SOURCE, morel=fictif.gedcom(fictif.MOREL + fictif.DISPERSES, fictif.UNIONS_MOREL, decalage))
-        self.client.post("/api/donnees/rafraichir").raise_for_status()
-        limite = time.monotonic() + 30
-        while moteur.etat()["phase"] == "construction":
-            assert time.monotonic() < limite, moteur.etat()
-            time.sleep(0.02)
+        self.client.lancer()
 
     def tearDown(self):
         self.corriger(*({"cle": li["cle"], "point": None} for li in self.lire("/api/lieux")))

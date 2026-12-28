@@ -167,4 +167,28 @@ mod tests {
         let estimees = estimer(&personnes, &unions, &[(1, vec![2])].into_iter().collect());
         assert_eq!(estimees[&2], 1700);
     }
+
+    /// 3 : fils de 1, né en 1725 ; 2 : mère de 1725, fille de 5 ; 4 : fils de 3 ; 6 : seul ; 7 : mort en 1701.
+    #[test]
+    fn mariage_borne_et_deces() {
+        let mut avant_1690 = personne("M", Some(1690));
+        avant_1690.signe_naissance = "av";
+        let mut mort = personne("M", None);
+        mort.deces = Some(1701);
+        let personnes = Table::from_iter([
+            (1, personne("M", None)),
+            (2, personne("F", Some(1700))),
+            (3, personne("M", Some(1725))),
+            (4, personne("M", None)),
+            (5, avant_1690),
+            (6, personne("M", None)),
+            (7, mort),
+        ]);
+        let union = |id, pere, mere, annee| Union { id, pere: Some(pere), mere, annee };
+        let unions = [union(1, 1, Some(2), Some(1722)), union(2, 3, None, None), union(3, 5, None, None), union(4, 7, None, Some(1740))];
+        let estimees = estimer(&personnes, &unions, &Table::from_iter([(1, vec![3]), (2, vec![4]), (3, vec![2])]));
+        assert_eq!((estimees[&1], estimees[&4]), (1722 - 27, 1725 + 32)); // mariage moins l'âge moyen ; père connu
+        assert!(estimees[&5] <= 1700 - 13 && estimees[&7] <= 1701);
+        assert!([2, 3, 6].iter().all(|p| !estimees.contains_key(p))); // une date connue n'est jamais remplacée, rien ne situe 6
+    }
 }

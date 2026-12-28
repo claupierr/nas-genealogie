@@ -136,4 +136,21 @@ mod tests {
         assert_eq!(jonction, Some((1, 2)));
         assert_eq!([1, 2, 3, 4, 5, 6].map(|p| branches[&p]), [1, 2, 1, 2, 0, 0]);
     }
+
+    /// Les enfants d'un premier lit de la jonction gardent leur branche ; sans jonction, chacun garde son fichier.
+    #[test]
+    fn une_ascendance_entiere_garde_sa_branche() {
+        let fichiers = |jonction: &[i64]| -> Table<Id, Ensemble<i64>> {
+            let siens = [(1, jonction), (2, jonction), (3, jonction), (4, &[1][..]), (5, &[2]), (10, &[1]), (20, &[2]), (11, &[1])];
+            siens.into_iter().map(|(p, f)| (p, f.iter().copied().collect())).collect()
+        };
+        let union = |id, pere, mere| Union { id, pere: Some(pere), mere, annee: None };
+        let unions = [union(1, 1, Some(2)), union(2, 3, Some(4)), union(3, 10, None), union(4, 20, None)];
+        let enfants = Table::from_iter([(1, vec![3]), (2, vec![5]), (3, vec![1, 11]), (4, vec![2])]);
+        let parents = parents(&[(3, &[1, 2]), (5, &[3, 4]), (1, &[10]), (11, &[10]), (2, &[20])]);
+        let (branches, jonction) = repartir(&fichiers(&[1, 2]), &unions, &enfants, &parents);
+        assert_eq!(jonction, Some((1, 2)));
+        assert_eq!([1, 2, 3, 4, 5, 10, 20, 11].map(|p| branches[&p]), [1, 2, 0, 0, 0, 1, 2, 1]);
+        assert_eq!(repartir(&fichiers(&[1]), &unions, &enfants, &parents).1, None);
+    }
 }

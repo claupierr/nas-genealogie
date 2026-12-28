@@ -4,7 +4,7 @@
 
 use std::sync::LazyLock;
 
-use chrono::{Datelike, NaiveDate};
+use jiff::{Span, civil::Date};
 use regex::Regex;
 
 use crate::texte::{entier, resserrer, rogner};
@@ -117,13 +117,19 @@ struct Simple {
 
 // --- Calendriers : jour ordinal (1 = 1er janvier de l'an 1) ---
 
-fn ordinal(annee: i64, mois: i64, jour: i64) -> Option<i64> {
-    let annee = i32::try_from(annee).ok().filter(|a| (1..=9999).contains(a))?;
-    NaiveDate::from_ymd_opt(annee, mois.try_into().ok()?, jour.try_into().ok()?).map(|d| i64::from(d.num_days_from_ce()))
+const PREMIER: Date = Date::constant(1, 1, 1);
+
+fn rang(date: Date) -> i64 {
+    1 + i64::from((date - PREMIER).get_days())
 }
 
-fn jour_de(ordinal: i64) -> Option<NaiveDate> {
-    i32::try_from(ordinal).ok().and_then(NaiveDate::from_num_days_from_ce_opt)
+fn ordinal(annee: i64, mois: i64, jour: i64) -> Option<i64> {
+    let annee = i16::try_from(annee).ok().filter(|a| (1..=9999).contains(a))?;
+    Date::new(annee, mois.try_into().ok()?, jour.try_into().ok()?).ok().map(rang)
+}
+
+fn jour_de(ordinal: i64) -> Option<Date> {
+    PREMIER.checked_add(Span::new().try_days(ordinal - 1).ok()?).ok()
 }
 
 fn ordinal_julien(annee: i64, mois: i64, jour: i64) -> i64 {
@@ -281,7 +287,7 @@ pub fn interpreter(texte: &str) -> Bornes {
 
 /// Jour ordinal d'une date de la base.
 pub fn ordinal_iso(date: &str) -> Option<i64> {
-    date.parse::<NaiveDate>().ok().map(|d| i64::from(d.num_days_from_ce()))
+    date.parse().ok().map(rang)
 }
 
 fn annee_iso(date: &str) -> Option<i64> {
@@ -429,5 +435,41 @@ mod tests {
         ] {
             assert_eq!(en_francais(texte), attendu, "{texte}");
         }
+    }
+
+    /// Repères publiés : 9 thermidor an II, 18 brumaire an VIII, 10 nivôse an XIV ; veille du 15 octobre 1582.
+    #[test]
+    fn reperes_des_calendriers() {
+        for (texte, jour) in [
+            ("@#DFRENCH R@ 9 THER 2", "1794-07-27"),
+            ("FRENCH_R 9 THER 2", "1794-07-27"),
+            ("@#DFRENCH R@ 18 BRUM 8", "1799-11-09"),
+            ("@#DFRENCH R@ 1 VEND 4", "1795-09-23"),
+            ("@#DFRENCH R@ 1 VEND 8", "1799-09-23"),
+            ("@#DFRENCH R@ 10 NIVO 14", "1805-12-31"),
+            ("@#DJULIAN@ 4 OCT 1582", "1582-10-14"),
+        ] {
+            assert_eq!(lu(texte), format!("{jour} {jour} jour"), "{texte}");
+        }
+        assert_eq!(lu("BET @#DJULIAN@ 1581 AND 1597").split(' ').nth(1), Some("1598-01-10")); // le calendrier vaut pour les deux
+        for texte in ["31 FEB 1700", "VERS LA TOUSSAINT", "(date inconnue)", "@#DFRENCH R@ 1 VEND 15"] {
+            assert_eq!(lu(texte), "- - texte", "{texte}");
+        }
+    }
+
+    #[test]
+    fn formes_courantes_dites_en_francais() {
+        for (texte, attendu, dit) in [
+            ("8 NOV 1975", "1975-11-08 1975-11-08 jour", "8 novembre 1975"),
+            ("FEB 1704", "1704-02-01 1704-02-29 mois", "février 1704"),
+            ("1691", "1691-01-01 1691-12-31 annee", "1691"),
+            ("BEF 1648", "- 1647-12-31 avant", "avant 1648"),
+            ("AFT 17 JAN 1633", "1633-01-18 - apres", "après 17 janvier 1633"),
+            ("BET 1655 AND 1683", "1655-01-01 1683-12-31 intervalle", "entre 1655 et 1683"),
+            ("11 FEB 1699/00", "1700-02-11 1700-02-11 jour", "11 février 1700"),
+        ] {
+            assert_eq!((lu(texte).as_str(), en_francais(texte).as_str()), (attendu, dit), "{texte}");
+        }
+        assert_eq!(en_francais("@#DFRENCH R@ 21 FRUC 3"), "21 fructidor an III (7 septembre 1795)");
     }
 }

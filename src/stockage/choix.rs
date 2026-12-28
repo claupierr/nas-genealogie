@@ -411,3 +411,22 @@ pub fn designation_centrale(connexion: &Connection) -> Resultat<Option<(i64, Str
 pub fn definir_centrale(connexion: &Connection, personne: Id) -> Resultat<()> {
     ecrire_reglage(connexion, "centrale", &personne)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Les choix faits quand chaque fichier avait une couleur sont gardés, sans elle ; un nouveau fichier peut s'ajouter.
+    #[test]
+    fn base_d_une_version_precedente() {
+        let mut base = Connection::open_in_memory().unwrap();
+        base.execute_batch(&SCHEMA.replace("branche TEXT NOT NULL,", "branche TEXT NOT NULL, teinte TEXT NOT NULL,")).unwrap();
+        base.execute("INSERT INTO fichiers (nom, branche, teinte, ignore) VALUES ('MOREL.ged', 'Les Morel', 'violet', 1)", []).unwrap();
+        for _ in 0..2 {
+            retirer_teintes(&mut base).unwrap(); // la seconde fois, il n'y a plus rien à faire
+            let gardes: Vec<_> = fichiers(&base).unwrap().into_iter().map(|f| (f.id, f.nom, f.branche, f.ignore)).collect();
+            assert_eq!(gardes, [(1, "MOREL.ged".to_owned(), "Les Morel".to_owned(), true)]);
+        }
+        assert_eq!(ajouter_fichier(&base, "VASSEUR.ged", false).unwrap(), 2);
+    }
+}

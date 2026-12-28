@@ -128,4 +128,29 @@ mod tests {
         assert_eq!(sort(None, Some(1800), Some(1810), false), Some(Sort::Survie));
         assert_eq!(sort(None, None, None, true), Some(Sort::Survie));
     }
+
+    #[test]
+    fn centiles_taux_et_parts() {
+        let points = decrire(Table::from_iter([(1825, vec![60, 20, 50, 30, 40]), (1800, vec![7, 9, 8, 30]), (1850, (1..11).collect())]));
+        let etendue = |tranche, n, valeur, bas, haut| Point::Etendue { tranche, n, valeur, bas, haut };
+        assert_eq!(points, [etendue(1800, 4, 9, None, None), etendue(1825, 5, 40, Some(20), Some(60)), etendue(1850, 10, 6, Some(2), Some(9))]);
+        let cles = |valeurs: &[&str]| valeurs.iter().map(|v| Cle::from(*v)).collect::<Vec<_>>();
+        let points = taux(Table::from_iter([(1800, cles(&["mort", "survie", "survie"])), (1825, cles(&["survie"]))]));
+        let taux = |tranche, n, valeur| Point::Taux { tranche, n, valeur, bas: None, haut: None };
+        assert_eq!(points, [taux(1800, 3, 33.3), taux(1825, 1, 0.0)]);
+        let points = repartir(Table::from_iter([(1825, cles(&["b"])), (1800, cles(&["a", "b", "a"]))]));
+        let parts =
+            |tranche, n, parts: &[(&str, usize)]| Point::Parts { tranche, n, parts: parts.iter().map(|(c, n)| (Cle::from(*c), *n)).collect() };
+        assert_eq!(points, [parts(1800, 3, &[("a", 2), ("b", 1)]), parts(1825, 1, &[("b", 1)])]);
+    }
+
+    /// Un sort inconnu ne compte ni d'un côté ni de l'autre.
+    #[test]
+    fn sort_inconnu() {
+        assert_eq!(sort(Some(5), Some(1800), Some(1805), false), Some(Sort::Survie));
+        assert_eq!(sort(Some(0), Some(1800), Some(1800), true), Some(Sort::Mort));
+        for (naissance, deces) in [(Some(1800), Some(1806)), (None, Some(1860)), (None, None)] {
+            assert_eq!(sort(None, naissance, deces, false), None);
+        }
+    }
 }

@@ -5,8 +5,8 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use chrono::Local;
 use flate2::{Compression, write::GzEncoder};
+use jiff::ZonedDateTime;
 use rusqlite::{Connection, OpenFlags, backup::Backup};
 
 use crate::configuration::Emplacements;
@@ -21,7 +21,7 @@ pub fn sauvegarder(emplacements: &Emplacements) -> Resultat<PathBuf> {
     }
     let dossier = &emplacements.sauvegardes;
     fs::create_dir_all(dossier)?;
-    let cible = dossier.join(format!("choix-{}.sqlite.gz", Local::now().format("%Y-%m-%d")));
+    let cible = dossier.join(format!("choix-{}.sqlite.gz", ZonedDateTime::now().date()));
     let provisoires = [dossier.join("en-cours.sqlite"), dossier.join("en-cours.gz")];
     let faite = copier(emplacements, &provisoires, &cible);
     for p in &provisoires {

@@ -1,40 +1,20 @@
 """Routes de la parenté et du lien entre deux personnes, et mémoire du serveur, sur les familles fictives."""
 
-import shutil
-import time
 import unittest
-from contextlib import closing
 
 import socle
 SOURCE, DONNEES = socle.preparer()
-import configuration  # noqa: E402
 import fictif  # noqa: E402
-from api.memoire import memoire  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-from importation.moteur import moteur  # noqa: E402
-from principal import app  # noqa: E402
-from stockage import arbre  # noqa: E402
+from serveur import Serveur  # noqa: E402
 
 
 class Liens(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        socle.installer(SOURCE, DONNEES)
-        cls.client = cls.enterClassContext(TestClient(app))
         fictif.ecrire(SOURCE)
-        cls.lancer(cls, "/api/donnees/rafraichir")
-
-    def lancer(self, chemin):
-        self.client.post(chemin).raise_for_status()
-        limite = time.monotonic() + 30
-        while moteur.etat()["phase"] == "construction":
-            assert time.monotonic() < limite, moteur.etat()
-            time.sleep(0.02)
-
-    def lire(self, chemin):
-        reponse = self.client.get(chemin)
-        self.assertEqual(reponse.status_code, 200, reponse.text)
-        return reponse.json()
+        cls.client = cls.enterClassContext(Serveur(SOURCE, DONNEES))
+        cls.client.lancer()
+        cls.lire = cls.client.lire
 
     def test_liaison(self):
         r = self.lire("/api/liaison?de=1-I4&a=1-I1")
@@ -64,20 +44,16 @@ class Liens(unittest.TestCase):
             self.assertIn(self.client.get(chemin).status_code, (400, 404), chemin)
 
     def test_memoire_suit_la_base(self):
-        """Nouvelle base : nouveaux liens ; une connexion restée sur l'ancienne ne laisse pas les siens aux suivantes."""
-        copie = DONNEES / "ancienne.sqlite"  # la base elle-même, gardée ouverte, ne pourrait pas être remplacée sous Windows
-        shutil.copyfile(configuration.BASE, copie)
-        with closing(arbre.ouvrir(copie)) as ancienne:
-            avant = memoire.graphe(ancienne)
-            fictif.ecrire(SOURCE, morel=fictif.gedcom(fictif.MOREL + [("zoe", "Zoé", "PERRIN", "F", "2 FEB 2004", fictif.LYON, "", "")],
-                                                      [*fictif.UNIONS_MOREL[:2], ("paul", "sophie", ["zoe"], "4 AUG 2001"), *fictif.UNIONS_MOREL[3:]]))
-            self.lancer("/api/donnees/rafraichir")
-            memoire.graphe(ancienne)
-            with closing(arbre.ouvrir(configuration.BASE)) as nouvelle:
-                apres = memoire.graphe(nouvelle)
-        self.assertEqual(sum(len(c.enfants) for c in apres.couples.values()), sum(len(c.enfants) for c in avant.couples.values()) + 1)
-        fictif.ecrire(SOURCE)
-        self.lancer("/api/donnees/rafraichir")
+        """Nouvelle base : nouveaux liens, sans redémarrer ; et de retour à la base précédente, les anciens."""
+        def enfants():
+            return len(self.lire("/api/arbre/1-I4")["personnes"])
+        avant = enfants()
+        fictif.ecrire(SOURCE, morel=fictif.gedcom(fictif.MOREL + [("zoe", "Zoé", "PERRIN", "F", "2 FEB 2004", fictif.LYON, "", "")],
+                                                  [*fictif.UNIONS_MOREL[:2], ("paul", "sophie", ["zoe"], "4 AUG 2001"), *fictif.UNIONS_MOREL[3:]]))
+        self.client.lancer()
+        self.assertEqual(enfants(), avant + 1)
+        self.client.post("/api/donnees/revenir").raise_for_status()
+        self.assertEqual(enfants(), avant)
 
 
 if __name__ == "__main__":

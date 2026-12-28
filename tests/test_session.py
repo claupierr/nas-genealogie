@@ -1,33 +1,25 @@
 """Session gardée par le serveur : valeurs contrôlées, deux appareils à la fois, personne disparue ; fin de vie jointe à chaque personne."""
 
-import time
+import sqlite3
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 
 import socle
 SOURCE, DONNEES = socle.preparer()
-import configuration  # noqa: E402
 import fictif  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-from importation.moteur import moteur  # noqa: E402
-from principal import app  # noqa: E402
-from stockage import choix, session  # noqa: E402
+from serveur import Serveur  # noqa: E402
 
 
 class Session(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        socle.installer(SOURCE, DONNEES)
         fictif.ecrire(SOURCE)
-        cls.client = TestClient(app)
-        cls.client.post("/api/donnees/rafraichir").raise_for_status()
-        limite = time.monotonic() + 30
-        while moteur.etat()["phase"] == "construction":
-            assert time.monotonic() < limite, moteur.etat()
-            time.sleep(0.05)
+        cls.client = cls.enterClassContext(Serveur(SOURCE, DONNEES))
+        cls.client.lancer()
 
     def setUp(self):
-        with closing(choix.ouvrir(configuration.CHOIX)) as connexion, connexion:
+        with closing(sqlite3.connect(DONNEES / "choix.sqlite")) as connexion, connexion:
             connexion.execute("DELETE FROM reglages WHERE cle = 'session'")
 
     def modifier(self, **changements) -> dict:
@@ -50,10 +42,13 @@ class Session(unittest.TestCase):
         self.assertEqual(self.modifier(degrade="paired", palette="ylorrd", coloration="fichier", bulle_max=241, trait_min="2", rotation=True), suite)  # hors bornes, ou d'un autre genre
 
     def test_deux_appareils(self):
-        with closing(choix.ouvrir(configuration.CHOIX)) as un, closing(choix.ouvrir(configuration.CHOIX)) as deux:
-            session.modifier(un, {"barre_de": "1700"})
-            session.modifier(deux, {"barre_a": "1900"})
-            self.assertEqual([session.lire(un)[c] for c in ("barre_de", "barre_a")], ["1700", "1900"])
+        """Chacun ne change que ce qu'il envoie, même au même instant : aucun changement ne se perd."""
+        changements = [{"barre_de": "1700"}, {"barre_a": "1900"}, {"sens": "descendants"}, {"bulle_max": 240}, {"trait_min": 0.5}, {"rotation": -90}]
+        with ThreadPoolExecutor(len(changements)) as appareils:
+            list(appareils.map(lambda c: self.modifier(**c), changements))
+        gardee = self.client.lire("/api/etat")["session"]
+        for c in changements:
+            self.assertLessEqual(c.items(), gardee.items())
 
     def test_personne_disparue(self):
         ref = self.client.get("/api/etat").json()["centrale"]

@@ -14,5 +14,6 @@ __pycache__/
 notes.txt
 *.bak-*
 
-# Compilation
+# Compilation, et programme en service
 target/
+bin/

@@ -36,3 +36,29 @@ pub fn situer(personnes: &Table<Id, Carte>, graphe: &Graphe, annee: i64) -> Tabl
     };
     personnes.iter().filter_map(situer).collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::stockage::consultation::essais::carte;
+    use crate::stockage::graphe::essais::graphe;
+
+    #[test]
+    fn une_vie_sans_deces_connu_est_estimee() {
+        let vivant = |naissance| Carte { vivant: true, ..carte(Some(naissance), None) };
+        let personnes = Table::from_iter([
+            (1, carte(Some(1800), Some(1850))),
+            (2, carte(Some(1700), Some(1770))),
+            (3, carte(Some(1700), None)),
+            (4, carte(None, None)),
+            (5, carte(Some(1765), None)),
+            (6, vivant(1980)),
+            (7, carte(Some(1990), None)),
+            (8, carte(Some(1800), Some(1795))),
+        ]);
+        let vies = situer(&personnes, &graphe(&[(3, 4, &[5])]), 2026);
+        assert!(!vies.contains_key(&4));
+        // 3 vivait encore à la naissance de son enfant, malgré une médiane de 60 ans ; 8, aux dates contradictoires, ne meurt pas avant de naître
+        assert_eq!([3, 5, 6, 7, 8].map(|p| vies[&p].fin), [1765, 1765 + 60, 2026, 2026, 1800]);
+    }
+}

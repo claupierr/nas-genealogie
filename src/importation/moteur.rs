@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::{env, fs, thread};
 
-use chrono::Local;
+use jiff::ZonedDateTime;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -297,7 +297,7 @@ impl Moteur {
 
     fn plan(&self, action: Action, fichiers: Vec<Source>) -> Plan {
         let e = &self.emplacements;
-        let date = Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();
+        let date = ZonedDateTime::now().strftime("%Y-%m-%dT%H:%M:%S").to_string();
         Plan { action, nouvelle: e.base_nouvelle.clone(), actuelle: e.base.clone(), choix: e.choix.clone(), date, fichiers }
     }
 

@@ -215,4 +215,34 @@ mod tests {
         assert_eq!(decoder(&[b"\xfe\xff".as_slice(), &nu].concat()).unwrap().texte, "0 HEAD é");
         assert!(decoder(&nu[..nu.len() - 1]).is_err());
     }
+
+    /// Le même texte, écrit de chaque façon par un logiciel de généalogie.
+    #[test]
+    fn chaque_encodage_rend_le_meme_texte() {
+        let texte = |annonce: &str| format!("0 HEAD\n1 CHAR {annonce}\n0 @I1@ INDI\n1 NAME Élise Noémie/GÜNTHER/\n0 TRLR\n");
+        let latin = |annonce| texte(annonce).chars().map(|c| u8::try_from(u32::from(c)).unwrap()).collect::<Vec<u8>>();
+        let ansel = |t: String| {
+            let signe = |c| match c {
+                'É' => vec![0xe2, b'E'],
+                'é' => vec![0xe2, b'e'],
+                'Ü' => vec![0xe8, b'U'],
+                c => vec![c as u8],
+            };
+            t.chars().flat_map(signe).collect::<Vec<u8>>()
+        };
+        let utf16 = std::iter::once(0xfeff).chain(texte("UNICODE").encode_utf16()).flat_map(u16::to_le_bytes).collect();
+        for (octets, encodage, avertissements) in [
+            (texte("UTF-8").into_bytes(), "UTF-8", 0),
+            (format!("\u{feff}{}", texte("UTF-8")).into_bytes(), "UTF-8", 0),
+            (utf16, "UTF-16", 0),
+            (latin("ANSI"), "ANSI", 0),
+            (ansel(texte("ANSEL")), "ANSEL", 0),
+            (latin("UTF-8"), "ANSI", 1),
+            (texte("ANSI").into_bytes(), "UTF-8", 1),
+        ] {
+            let lu = decoder(&octets).unwrap();
+            assert_eq!((lu.encodage, lu.avertissements.len()), (encodage, avertissements));
+            assert!(lu.texte.contains("Élise Noémie/GÜNTHER/"), "{encodage}");
+        }
+    }
 }

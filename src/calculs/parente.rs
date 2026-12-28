@@ -173,4 +173,33 @@ mod tests {
         assert_eq!(par_le_sang(&g, 6, 4, true).as_deref(), Some("nièce"));
         assert!(chemin(&g, 1, 9).is_empty());
     }
+
+    /// 1 × 2 → 3, 4 ; 1 × 5 → 6 (demi) ; 3 × 7 → 8 ; 4 × 9 → 10 ; 10 × 11 → 12 ; 8 × 13 ; 20 isolé.
+    #[test]
+    fn liens_d_une_famille() {
+        let g = graphe(&[(1, 2, &[3, 4]), (1, 5, &[6]), (3, 7, &[8]), (4, 9, &[10]), (10, 11, &[12]), (8, 13, &[])]);
+        let femme = |p| [2, 4, 5, 7, 11, 12, 13].contains(&p);
+        let dire = |a, b| decrire(&g, &chemin(&g, a, b), femme).into_iter().map(|e| (e.lien, e.personne)).collect::<Vec<_>>();
+        for (a, b, attendu) in [
+            (3, 4, "frère"),
+            (4, 3, "sœur"),
+            (3, 6, "demi-frère"),
+            (1, 3, "père"),
+            (1, 8, "grand-père"),
+            (2, 12, "arrière-grand-mère"),
+            (8, 1, "petit-fils"),
+            (3, 10, "oncle"),
+            (4, 8, "tante"),
+            (3, 12, "grand-oncle"),
+            (12, 3, "petite-nièce"),
+            (10, 8, "cousin germain"),
+            (12, 8, "cousine germaine à 1 génération d'écart"),
+        ] {
+            assert_eq!(dire(a, b), [(attendu.to_owned(), b)], "{a} et {b}");
+        }
+        assert_eq!(dire(7, 4), [("conjointe".to_owned(), 3), ("frère".to_owned(), 4)]);
+        assert_eq!(dire(13, 10), [("conjointe".to_owned(), 8), ("cousin germain".to_owned(), 10)]);
+        assert!(chemin(&g, 1, 20).is_empty() && par_le_sang(&g, 7, 4, true).is_none());
+        assert_eq!(par_le_sang(&g, 10, 8, false).as_deref(), Some("cousin germain"));
+    }
 }

@@ -35,3 +35,38 @@ pub fn rassembler(graphe: &Graphe, centre: Id) -> Sablier {
     personnes.extend(couples.iter().flat_map(|(_, u)| u).flat_map(|(conjoint, enfants)| conjoint.iter().chain(enfants)));
     Sablier { personnes, parents, couples, fratrie }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::stockage::graphe::essais::graphe;
+
+    /// 1 a 39 générations d'ancêtres ; 40 a autant de descendants.
+    #[test]
+    fn toutes_les_generations() {
+        let enfants: Vec<[Id; 1]> = (1..40).map(|k| [k]).collect();
+        let lignee: Vec<(Id, Id, &[Id])> = (1..40).zip(&enfants).map(|(k, e)| (k + 1, k + 101, &e[..])).collect();
+        let s = rassembler(&graphe(&lignee), 1);
+        assert_eq!((s.parents.len(), s.parents[&39], s.couples.len()), (39, (Some(40), Some(140)), 0));
+        let s = rassembler(&graphe(&lignee), 40);
+        assert_eq!((s.personnes[0], s.parents.len(), s.couples.len()), (40, 0, 39));
+        assert_eq!(s.couples.iter().find(|(p, _)| *p == 2), Some(&(2, vec![(Some(102), vec![1])])));
+    }
+
+    /// Ni oncles ni neveux ; la fratrie de la personne centrale, ses demi-frères non ; toutes ses unions.
+    #[test]
+    fn lignee_seule() {
+        let s = rassembler(&graphe(&[(3, 4, &[1, 2]), (3, 5, &[6]), (7, 0, &[3, 8]), (1, 9, &[10]), (1, 0, &[11]), (2, 0, &[12])]), 1);
+        assert_eq!(s.personnes, Ensemble::from_iter([1, 2, 3, 4, 7, 9, 10, 11]));
+        assert_eq!((s.fratrie, s.couples), (vec![2], vec![(1, vec![(Some(9), vec![10]), (None, vec![11])])]));
+        assert_eq!(s.parents, Table::from_iter([(1, (Some(3), Some(4))), (3, (Some(7), None))]));
+    }
+
+    /// Un couple de deux frères et sœurs (implexe), puis une boucle dans les données.
+    #[test]
+    fn implexe_et_boucle() {
+        let s = rassembler(&graphe(&[(2, 3, &[1]), (4, 5, &[2, 3])]), 1);
+        assert_eq!((s.personnes.len(), s.parents[&2], s.parents[&3]), (5, (Some(4), Some(5)), (Some(4), Some(5))));
+        assert_eq!(rassembler(&graphe(&[(2, 0, &[1]), (1, 0, &[2])]), 1).personnes.len(), 2);
+    }
+}

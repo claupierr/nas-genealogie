@@ -188,4 +188,38 @@ mod tests {
             proposer(Domaine::Prenoms, &effectifs, &regroupements(&[]), &sexes).into_iter().map(|p| format!("{} → {}", p.variante, p.vers)).collect();
         assert_eq!(proposees, ["jean baptiste → jean-baptiste"]);
     }
+
+    fn proposees(domaine: Domaine, effectifs: &[(&str, i64)], choix: &[(&str, Option<&str>)], sexes: &[(&str, &str)]) -> Vec<(String, String)> {
+        let effectifs = effectifs.iter().map(|(c, n)| (Cle::from(*c), *n)).collect();
+        let sexes = sexes.iter().map(|(c, s)| (Cle::from(*c), (*s).to_owned())).collect();
+        let mut trouvees: Vec<_> =
+            proposer(domaine, &effectifs, &regroupements(choix), &sexes).into_iter().map(|p| (p.variante.to_string(), p.vers.to_string())).collect();
+        trouvees.sort();
+        trouvees
+    }
+
+    #[test]
+    fn propositions_par_domaine() {
+        let paire = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+        let noms = [("lefebvre", 5), ("lefevre", 3), ("martin", 9), ("de la haye", 1), ("delahaye", 2)];
+        assert_eq!(proposees(Domaine::Noms, &noms, &[], &[]), [paire("de la haye", "delahaye"), paire("lefevre", "lefebvre")]);
+        let metiers = [("cultivateur", 5), ("cultivatrice", 2), ("tailleur de pierre", 1), ("tailleur de pierres", 2)];
+        let attendues = [paire("cultivatrice", "cultivateur"), paire("tailleur de pierre", "tailleur de pierres")];
+        assert_eq!(proposees(Domaine::Metiers, &metiers, &[], &[]), attendues);
+        let prenoms = [("edme", 9), ("edmee", 5), ("magdeleine", 2), ("madeleine", 3)];
+        let sexes = [("edme", "M"), ("edmee", "F"), ("magdeleine", "F"), ("madeleine", "F")];
+        assert_eq!(proposees(Domaine::Prenoms, &prenoms, &[], &sexes), [paire("magdeleine", "madeleine")]);
+        // gardée séparée : ne revient pas
+        assert!(proposees(Domaine::Noms, &[("lefebvre", 5), ("lefevre", 3), ("lefebure", 1)], &[("lefevre", None)], &[]).is_empty());
+    }
+
+    #[test]
+    fn prenoms_en_deux_mots() {
+        let cles = |c: &[&str]| c.iter().map(|c| Cle::from(*c)).collect::<Vec<_>>();
+        let r = regroupements(&[("jean baptiste", Some("jean-baptiste"))]);
+        assert_eq!(r.reunir(&cles(&["jean", "baptiste", "louis"])), cles(&["jean-baptiste", "louis"]));
+        assert_eq!(r.reunir(&cles(&["baptiste", "jean"])), cles(&["baptiste", "jean"]));
+        let portes = Table::from_iter([(1, cles(&["jean", "baptiste"])), (2, cles(&["jean", "louis"])), (3, cles(&["jean-baptiste"]))]);
+        assert_eq!(paires(&portes, &Effectifs::from_iter([("jean-baptiste".into(), 1)])), Effectifs::from_iter([("jean baptiste".into(), 1)]));
+    }
 }

@@ -5,19 +5,16 @@ Un seul Firefox, un onglet par essai. Suite longue : ignorée avec GENEALOGIE_TE
 
 import json
 import os
-import subprocess
-import sys
 import time
 import unittest
 import urllib.request
-from pathlib import Path
 
 import socle
 SOURCE, DONNEES = socle.preparer()
 import fictif  # noqa: E402
 import navigateur  # noqa: E402
+from serveur import Serveur  # noqa: E402
 
-SERVEUR = Path(__file__).resolve().parent.parent / "serveur"
 CARTES = "document.querySelectorAll('.personne:not(.inconnue)').length"
 VUE = "(() => { const m = new DOMMatrix(document.querySelector('#blocs').style.transform); return [m.e, m.f, m.a]; })()"
 IMMOBILE = "[...document.querySelectorAll('.personne')].every((e) => e.style.opacity === '1' && !e.matches('.partante'))"
@@ -40,18 +37,7 @@ class Pages(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         fictif.ecrire(SOURCE, morel=fictif.gedcom(fictif.MOREL + fictif.DISPERSES + fictif.ECRITURES, fictif.UNIONS_MOREL))
-        port = navigateur._port_libre()
-        cls.adresse = f"http://127.0.0.1:{port}/"
-        serveur = subprocess.Popen([sys.executable, "-m", "uvicorn", "principal:app", "--app-dir", str(SERVEUR), "--port", str(port), "--log-level", "warning"],
-                                   env={**os.environ, "GENEALOGIE_SOURCE": str(SOURCE), "GENEALOGIE_DONNEES": str(DONNEES)})  # propres à cette suite
-        cls.addClassCleanup(serveur.wait)
-        cls.addClassCleanup(serveur.terminate)
-        for _ in range(100):
-            try:
-                urllib.request.urlopen(cls.adresse + "sante").close()
-                break
-            except OSError:
-                time.sleep(0.1)
+        cls.adresse = cls.enterClassContext(Serveur(SOURCE, DONNEES)).adresse
         cls.firefox = cls.enterClassContext(navigateur.Firefox())
         cls.importer(cls)
 

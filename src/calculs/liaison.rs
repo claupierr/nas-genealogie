@@ -87,4 +87,34 @@ mod tests {
         assert_eq!((l.chemin, l.sang), (vec![7, 5, 3, 1, 4], false));
         assert_eq!(l.pas, [Pas::Descend, Pas::Union, Pas::Monte, Pas::Descend]);
     }
+
+    /// 1 et 2, cousins par 20 et 21 ; 3, leur autre grand-père ; 2 a épousé 9, dont le frère est 8.
+    #[test]
+    fn cousins_puis_alliance() {
+        let g = graphe(&[(10, 11, &[1]), (12, 13, &[2]), (20, 21, &[10, 13]), (30, 31, &[20]), (40, 0, &[9, 8]), (2, 9, &[50])]);
+        let nombres = |l: &Liaison| l.pas.iter().map(|p| p.nombre()).collect::<Vec<_>>();
+        let l = relier(&g, 1, 2);
+        assert_eq!((nombres(&l), l.sang), (vec![1, 1, -1, -1], true));
+        assert_eq!(l.chemin, [1, 10, 20, 13, 2]);
+        let couple = |pere, mere| (Some(pere), Some(mere));
+        let attendus = Table::from_iter([(1, couple(10, 11)), (10, couple(20, 21)), (2, couple(12, 13)), (13, couple(20, 21))]);
+        assert_eq!(l.parents, attendus); // pas au-delà des ancêtres communs
+        assert_eq!(l.personnes.len(), 8);
+        assert_eq!(relier(&g, 1, 30).chemin, [1, 10, 20, 30]);
+        assert_eq!(nombres(&relier(&g, 30, 1)), [-1, -1, -1]);
+        let l = relier(&g, 1, 8);
+        assert_eq!((nombres(&l), l.sang), (vec![1, 1, -1, -1, 0, 1, -1], false));
+        assert_eq!(l.chemin, [1, 10, 20, 13, 2, 9, 40, 8]);
+        assert_eq!((l.parents[&9], l.parents[&8]), ((Some(40), None), (Some(40), None)));
+        let l = relier(&g, 1, 99);
+        assert!(l.chemin.is_empty() && l.parents.is_empty() && !l.sang);
+    }
+
+    /// Une boucle ne bloque pas ; un fichier donne une autre mère : le chemin par elle reste une descente, avec son couple.
+    #[test]
+    fn donnees_contradictoires() {
+        assert_eq!(relier(&graphe(&[(2, 0, &[1]), (1, 0, &[2])]), 1, 2).chemin, [1, 2]);
+        let l = relier(&graphe(&[(1, 2, &[5]), (1, 3, &[5])]), 3, 5);
+        assert_eq!((l.pas, l.parents[&5]), (vec![Pas::Descend], (Some(1), Some(3))));
+    }
 }

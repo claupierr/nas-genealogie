@@ -11,8 +11,7 @@ User=pc
 Group=pc
 UMask=0077
 WorkingDirectory=/srv/data/server/genealogie
-Environment=PYTHONDONTWRITEBYTECODE=1
-ExecStart=/opt/miniconda3/bin/python -m uvicorn principal:app --app-dir /srv/data/server/genealogie/serveur --host 0.0.0.0 --port 8103 --no-server-header
+ExecStart=/srv/data/server/genealogie/bin/genealogie servir --adresse 0.0.0.0 --port 8103
 Restart=on-failure
 RestartSec=10
 # Un import prend environ 2 min de processeur et 450 Mo : il cède la place aux autres services

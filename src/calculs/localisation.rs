@@ -209,4 +209,57 @@ mod tests {
         assert!((distance((45.76, 4.84), (48.86, 2.35)) - 392.0).abs() < 2.0);
         assert_eq!(distance((45.0, 4.0), (45.0, 4.0)), 0.0);
     }
+
+    const LYON: Point = (45.75, 4.85);
+    const VILLEURBANNE: Point = (45.77, 4.88);
+    const PARIS: Point = (48.85, 2.35);
+
+    fn rhone() -> [Site; 7] {
+        [
+            site("Lyon", "69000", "Rhône", Some(LYON)),
+            site("Villeurbanne", "69100", "Rhône", Some(VILLEURBANNE)),
+            site("Tarare", "69170", "Rhône", Some((45.9, 4.43))),
+            site("Bron", "69500", "Rhône", Some(PARIS)),
+            site("Lyon-Saint Jean", "69000", "Rhône", None),
+            site("Oullins", "69600", "Rhône", None),
+            site("Vaise", "69100", "Rhône", None),
+        ]
+    }
+
+    #[test]
+    fn position_contraire_au_departement() {
+        let situations = situer(&rhone(), &Table::default());
+        let etats: Vec<Etat> = situations.iter().map(|s| s.etat).collect();
+        assert_eq!(etats, [Etat::Fichier, Etat::Fichier, Etat::Fichier, Etat::Douteux, Etat::Absent, Etat::Absent, Etat::Absent]);
+        assert_eq!(situations[3].point, None); // jamais dessinée avant d'être vérifiée
+        assert!(situer(&rhone()[2..4], &Table::default()).iter().all(|s| s.etat == Etat::Fichier)); // département trop peu connu pour trancher
+        let corrections = Table::from_iter([("bron".to_owned(), Some(VILLEURBANNE)), ("lyon".to_owned(), Some(PARIS)), ("oullins".to_owned(), None)]);
+        let situations = situer(&rhone(), &corrections);
+        assert_eq!(
+            [3, 0, 5].map(|k| (situations[k].point, situations[k].etat)),
+            [(Some(VILLEURBANNE), Etat::Corrige), (Some(PARIS), Etat::Corrige), (None, Etat::Ecarte)]
+        );
+    }
+
+    #[test]
+    fn rien_n_est_propose_au_hasard() {
+        let ville = |nom: &str, iso: &str, point| Ville { nom: nom.into(), neutre: neutraliser(nom), iso: iso.into(), point };
+        let villes = [
+            ville("Rome", "IT", (41.9, 12.5)),
+            ville("Tripoli", "LY", (32.9, 13.2)),
+            ville("Tripoli", "LB", (34.4, 35.8)),
+            ville("Santa Cruz", "ES", (1.0, 1.0)),
+            ville("Santa Cruz", "ES", (2.0, 2.0)),
+        ];
+        let iso_de = [("italie", "IT"), ("liban", "LB"), ("espagne", "ES")].into_iter().map(|(p, i)| (p.to_owned(), i.to_owned())).collect();
+        let sites = rhone();
+        let p = Propositions::nouvelles(&sites, &situer(&sites, &Table::default()), &villes, &iso_de);
+        assert_eq!(p.pour(&sites[4]), Some((LYON, "comme Lyon".to_owned())));
+        assert_eq!(p.pour(&sites[6]), Some((VILLEURBANNE, "près de Villeurbanne, même code postal".to_owned())));
+        assert_eq!(p.pour(&sites[5]), None);
+        assert!(distance(p.alentours(&sites[5]).unwrap(), LYON) < 30.0);
+        let ailleurs = |commune: &str, pays: &str| p.pour(&Site { pays: pays.into(), ..site(commune, "", "", None) }).map(|(point, _)| point);
+        assert_eq!((ailleurs("ROME", "ITALIE"), ailleurs("Tripoli", "LIBAN")), (Some((41.9, 12.5)), Some((34.4, 35.8))));
+        assert_eq!((ailleurs("Santa Cruz", "ESPAGNE"), ailleurs("Rome", "")), (None, None)); // homonymes, ou pays inconnu
+    }
 }

@@ -139,4 +139,38 @@ mod tests {
         assert_eq!(domaines.classer("gardes champetres").as_deref(), Some("Loi"));
         assert_eq!(domaines.classer("bon menuisier"), None);
     }
+
+    #[test]
+    fn valeurs_inconnues_et_domaines() {
+        for inconnu in ["", "?", "Enfant Anonyme", "Enfant-Sans-Vie", "x"] {
+            assert!(prenoms(inconnu).is_empty(), "{inconnu}");
+        }
+        let listes =
+            [("Terre", "laboureur"), ("Artisanat", "cordonnier"), ("Justice", "garde champêtre"), ("Autre", "garde"), ("École", "maître d'école")];
+        let domaines = Domaines::nouveaux(&listes.into_iter().map(|(d, m)| (d.to_owned(), vec![m.to_owned()])).collect());
+        for (metier, attendu) in [
+            ("laboureur a bras", Some("Terre")),
+            ("maitre cordonnier", Some("Artisanat")),
+            ("cordonniere", Some("Artisanat")),
+            ("garde champetre", Some("Justice")),
+            ("garde de nuit", Some("Autre")),
+            ("maitre d ecole", Some("École")),
+            ("astronaute", None),
+            ("nuit cordonnier", None),
+        ] {
+            assert_eq!(domaines.classer(metier).as_deref(), attendu, "{metier}");
+        }
+    }
+
+    /// Un métier de la liste n'a qu'un domaine, sauf à rendre le classement dépendant de l'ordre du fichier.
+    #[test]
+    fn le_referentiel_ne_se_contredit_pas() {
+        let mut vus: Table<String, &str> = Table::default();
+        for (domaine, metiers) in crate::stockage::referentiels::DOMAINES.iter() {
+            for m in metiers {
+                let connu = *vus.entry(masculin(&neutraliser(m))).or_insert(domaine);
+                assert_eq!(connu, domaine, "{m}");
+            }
+        }
+    }
 }
