@@ -2,7 +2,7 @@
 import { nombre, pluriel } from '../noyau/format.js';
 
 export const ANS_PAR_TRANCHE = 25;
-export const ASSEZ = 5;  // valeurs dans une période : en dessous, le point est creux et n'a pas de bande (comme calculs/evolutions.py)
+export const ASSEZ = 5;  // valeurs dans une période : en dessous, le point est creux et n'a pas de bande (comme calculs/evolutions.rs)
 const PAS = [1, 2, 5, 10, 20, 25, 50], GRADUATIONS = 4;
 
 // Axe des valeurs, de zéro à un compte rond.

@@ -4,7 +4,7 @@ import { cadre, feuille } from './disposition.js';
 import { lirePersonnesLiees } from './listes.js';
 import { chargerParente } from './parente.js';
 
-const MONTE = 1, DESCEND = -1, UNION = 0;  // comme calculs/parente.py
+const MONTE = 1, DESCEND = -1, UNION = 0;  // comme calculs/parente.rs
 
 /* { chemin: [personnes], pas: [MONTE, DESCEND ou UNION entre deux personnes], sang } ; chemin vide si rien ne les relie.
    Une personne à développer porte `parents` ([père, mère], null si inconnu). */

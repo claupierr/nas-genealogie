@@ -13,7 +13,7 @@ const NEUTRE = 'gris';
 
 // Père, mère, puis leurs parents. La lignée du père par les hommes garde sa couleur, celle de la mère par les femmes la sienne ; les deux autres ont la leur.
 const LIGNEES = [['pere', 'Père'], ['mere', 'Mère'], ['pere', 'Grand-père paternel'], ['branche-1', 'Grand-mère paternelle'], ['branche-2', 'Grand-père maternel'], ['mere', 'Grand-mère maternelle']];
-// Domaines d'activité, dans l'ordre et sous les noms du serveur (ACTIVITES, calculs/mesures.py). Au-delà de sept, les couleurs ne se distinguent plus.
+// Domaines d'activité, dans l'ordre et sous les noms du serveur (ACTIVITES, calculs/mesures.rs). Au-delà de sept, les couleurs ne se distinguent plus.
 const DOMAINES = ['Terre et élevage', 'Artisanat, industrie', 'Commerce, transport', 'Mer et pêche', 'Service', 'Administration, école, santé', 'Armée'];
 const NOMBRES = { duree: { unite: 'ans', inconnu: 'Inconnue' }, mariage: { unite: 'ans', inconnu: 'Inconnu' }, enfants: { unite: 'enfants', inconnu: 'Aucun connu' } };
 

@@ -28,7 +28,7 @@ const AVANCE = 250;         // ms de calcul avant de montrer le dessin ; la suit
 const PART = 12;            // ms de calcul par image
 const DEGRE = Math.PI / 180, DROIT = 1;  // à un degré près, le dessin est droit
 const TAILLES = { bulle: { nom: 'Bulles', cles: ['bulle_min', 'bulle_max'], bornes: [[2, 60], [8, 240]], pas: 1, defaut: [8, 80] },
-  trait: { nom: 'Traits', cles: ['trait_min', 'trait_max'], bornes: [[0.5, 10], [1, 25]], pas: 0.5, defaut: [1, 12] } };  // comme stockage/session.py
+  trait: { nom: 'Traits', cles: ['trait_min', 'trait_max'], bornes: [[0.5, 10], [1, 25]], pas: 0.5, defaut: [1, 12] } };  // comme stockage/session.rs
 const cadre = $('#ciel');
 let etat, centre, directions, ciel, forces, fiche, panneau, couleurs, coloration, demande = 0;  // centre : personne au milieu, avec toute sa lignée ; directions : où va chaque branche ; ciel : ce qu'en gardent les filtres
 let survolee = null, appuyee = false, lien = null;  // lien : celui demandé dans la fiche, les personnes dans l'ordre

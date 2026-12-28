@@ -5,8 +5,6 @@ le disque système : ≈ 19 ms par validation, soit 0,8 s pour la suite). Repli 
 habituel si /dev/shm manque.
 """
 import atexit
-import importlib
-import os
 import shutil
 import sys
 import tempfile
@@ -23,19 +21,11 @@ def dossier_jetable(prefixe: str) -> Path:
 
 
 def preparer(prefixe: str = "genealogie-test-") -> tuple[Path, Path]:
-    """(dossier source, dossier des données) jetables, annoncés à l'application. À appeler avant d'importer un module du serveur."""
+    """(dossier source, dossier des données) jetables, à donner au serveur essayé."""
     racine = dossier_jetable(prefixe)
-    source, donnees = racine / "source", racine / "donnees"
+    source = racine / "source"
     source.mkdir()
-    os.environ.update(GENEALOGIE_SOURCE=str(source), GENEALOGIE_DONNEES=str(donnees), PYTHONDONTWRITEBYTECODE="1")
-    return source, donnees
+    return source, racine / "donnees"
 
 
-def installer(source: Path, donnees: Path) -> None:
-    """Remet l'application de ce processus sur les dossiers d'une suite : une autre a pu annoncer les siens entre-temps."""
-    os.environ.update(GENEALOGIE_SOURCE=str(source), GENEALOGIE_DONNEES=str(donnees))
-    importlib.reload(importlib.import_module("configuration"))
-
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "serveur"))
 sys.dont_write_bytecode = True

@@ -22,7 +22,7 @@ import { demarrer } from './demarrage.js';
 
 const INTERVALLE_LISTE = 250;    // ms : pendant un geste sur la frise, la liste ne suit pas chaque image
 const CERCLES = { nom: 'Cercles des naissances et décès', cles: ['cercle_min', 'cercle_max'], bornes: [[3, 20], [10, 120]], pas: 1, defaut: [6, 38] };
-const REGROUPEMENT = { nom: 'Réunir les lieux à moins de, en pixels', cles: ['regroupement'], bornes: [[5, 120]], pas: 1, defaut: [40] };  // bornes : comme stockage/session.py
+const REGROUPEMENT = { nom: 'Réunir les lieux à moins de, en pixels', cles: ['regroupement'], bornes: [[5, 120]], pas: 1, defaut: [40] };  // bornes : comme stockage/session.rs
 let etat, carte, dessin, panneau, donnees, demande = 0;
 let listeDue = 0;
 let personne = null, etapes = null, lieu = null, groupe = null;
