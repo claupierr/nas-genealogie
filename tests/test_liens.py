@@ -48,7 +48,7 @@ class Liens(unittest.TestCase):
         """De quoi colorer chaque personne : métier et domaine, âges, enfants ; None pour l'inconnu."""
         r = self.lire("/api/arbre/1-I1")
         lues = {p["ref"]: [p[c] for c in ("metier", "domaine", "duree", "mariage", "enfants")] for p in (dict(zip(r["champs"], ligne)) for ligne in r["personnes"])}
-        self.assertEqual(lues["1-I1"], ["Instituteur", "Église, école et santé", 75, 28, 1])
+        self.assertEqual(lues["1-I1"], ["Instituteur", "Administration, école, santé", 75, 28, 1])
         self.assertEqual(lues["1-I10"], [None, None, None, None, 1])
 
     def test_parente(self):

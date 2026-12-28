@@ -12,7 +12,7 @@ _ANNEE = r"tout|\d{1,4}"  # « tout » : aucune limite de ce côté
 _TEXTES = {cle: re.compile(motif) for cle, motif in {
     "personne": r"\d{1,9}-[^\s@]{1,40}", "sens": "ascendants|descendants", "de": _ANNEE, "a": _ANNEE, "barre_de": _ANNEE, "barre_a": _ANNEE,
     "branche": r"\d{1,4}", "sexe": "F|M", "perimetre": "directe|famille|tous|ascendants|descendants", "mode": "points", "faits": "naissance|deces", "prenoms": "tous",
-    "coloration": "branche|generation|domaine|duree|mariage|enfants"}.items()}
+    "coloration": "branche|generation|domaine|duree|mariage|enfants", "degrade": "ylorrd|jet|pubu|ylgn|oranges", "palette": "jet|paired|set1"}.items()}
 # Réglages des dessins, avec leurs bornes : bulles et traits de la constellation (taille à l'échelle 1, épaisseur en pixels), sa rotation en degrés ;
 # cercles de la carte et distance où deux lieux n'en font qu'un, en pixels
 _NOMBRES = {"bulle_min": (2, 60), "bulle_max": (8, 240), "trait_min": (0.5, 10), "trait_max": (1, 25), "rotation": (-180, 180),

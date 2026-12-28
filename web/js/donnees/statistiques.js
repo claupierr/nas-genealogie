@@ -14,7 +14,7 @@ const recu = (quoi) => [CONNUS, ' personnes sur ', BASE, ` ont ${quoi} d’un pa
 const evolue = (mesure, mots) => ({ mesure, forme: 'evolution', mots });
 const MAL_RECENSES = 'Les décès d’enfants sont souvent mal recensés : le taux réel est sans doute plus élevé.';
 
-// vue : { nom, phrase, blocs: [{ mesure, titre, forme }] } ; forme : 'evolution' (un graphe ; mots : voir donnees/evolution.js), 'periodes' (la première valeur de chaque période), 'anciennete' (première apparition), sinon les plus fréquentes.
+// vue : { nom, phrase, blocs: [{ mesure, titre, forme }] } ; forme : 'evolution' (un graphe ; mots : voir donnees/evolution.js), 'aires' (la part de chaque valeur, période par période), 'periodes' (la première valeur de chaque période), 'anciennete' (première apparition), sinon les plus fréquentes.
 // note : un texte, ou un par sens de la lignée.
 export const CARTES = [
   { titre: 'Âge au décès', picto: 'duree', note: 'À partir de 5 ans : plus tôt, un décès compte dans la mortalité avant 5 ans.', vues: [
@@ -29,6 +29,8 @@ export const CARTES = [
   { titre: 'Enfants par couple', picto: 'personnes', note: 'Seuls comptent les enfants présents dans l’arbre.', vues: [
     { nom: 'Évolution', phrase: AU_MOINS_UN, blocs: [evolue('enfants', { unite: 'enfant', qui: 'couple' })] },
     { nom: 'Répartition', phrase: AU_MOINS_UN, blocs: [{ mesure: 'enfants' }] }] },
+  { titre: 'Domaines d’activité', picto: 'metier', note: 'Chacun compte une fois, pour sa première profession connue. Périodes : par année de naissance.', vues: [
+    { phrase: connus('Profession connue'), blocs: [{ mesure: 'activites', forme: 'aires', mots: { qui: 'personne' } }] }] },
   { titre: 'Prénoms', picto: 'prenom', ecritures: 'prenoms', option: true, vues: [
     { nom: 'Les plus portés', phrase: varies('connus'), blocs: [{ mesure: 'prenoms' }] },
     { nom: 'Par période', phrase: varies('connus'), blocs: [{ mesure: 'prenoms', forme: 'periodes' }] },
@@ -84,7 +86,7 @@ export const ecrireListe = (criteres) => new URLSearchParams(Object.entries(crit
 export const lireListe = (texte) => (texte ? Object.fromEntries(new URLSearchParams(texte)) : null);
 
 const NATURES = { prenoms: ['Prénom', 'Prénom connu'], transmis: ['Prénom reçu', 'Prénom reçu d’un parent ou d’un grand-parent'], transmis_de: ['Prénom reçu', 'Prénom reçu'],
-  noms: ['Nom de famille', 'Nom connu'], metiers: ['Profession', 'Profession connue'], domaines: ['Professions', 'Profession connue'],
+  noms: ['Nom de famille', 'Nom connu'], metiers: ['Profession', 'Profession connue'], domaines: ['Professions', 'Profession connue'], activites: ['Domaine d’activité', 'Profession connue'],
   metiers_repris: ['Métier repris', 'Métier repris d’un parent ou d’un grand-parent'], communes_naissance: ['Lieu de naissance', 'Lieu de naissance connu'],
   departements_naissance: ['Lieu de naissance', 'Lieu de naissance connu'], communes_deces: ['Lieu de décès', 'Lieu de décès connu'],
   departements_deces: ['Lieu de décès', 'Lieu de décès connu'], distances: ['Lieu de décès', 'Distance entre naissance et décès connue'], durees: ['Âge au décès', 'Âge au décès connu'],

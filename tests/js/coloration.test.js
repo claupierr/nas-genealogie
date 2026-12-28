@@ -1,9 +1,9 @@
-// Couleurs d'une lignée (donnees/coloration.js, donnees/jet.js), tailles (donnees/tailles.js) et repère tourné (noyau/repere.js).
+// Couleurs d'une lignée (donnees/coloration.js, donnees/palettes.js), tailles (donnees/tailles.js) et repère tourné (noyau/repere.js).
 import assert from 'node:assert/strict';
 import { Attraction } from '../../web/js/donnees/attraction.js';
 import { lireCiel } from '../../web/js/donnees/ciel.js';
 import { RANGS, VARIABLES, colorer } from '../../web/js/donnees/coloration.js';
-import { contraste, jet } from '../../web/js/donnees/jet.js';
+import { CATEGORIES, DEGRADES, categorie, contraste, degrade } from '../../web/js/donnees/palettes.js';
 import { dimensionner } from '../../web/js/donnees/tailles.js';
 import { auPlusCourt, versEcran, versSurface, vueSur } from '../../web/js/noyau/repere.js';
 
@@ -29,11 +29,19 @@ Deno.test('branche familiale : ancêtre par deux chemins, le plus court ; boucle
 Deno.test('descendants : une couleur par enfant ; conjoints avec leur famille ; lien : un côté chacun', () => {
   const petit = personne('petit'), bru = personne('bru'), a = personne('a', { couples: [{ conjoint: bru, enfants: [petit] }] }), b = personne('b');
   const centre = personne('c', { couples: [{ conjoint: personne('e'), enfants: [a] }, { conjoint: null, enfants: [b] }] });
-  for (const sens of ['descendants', null]) {  // sans grands-parents connus, les descendants d'eux-mêmes
+  const familles = ['enfant-1-2', 'enfant-1-2', 'enfant-1-2', 'enfant-2-2', 'gris', 'gris'], refs = ['a', 'petit', 'bru', 'b', 'c', 'e'];
+  for (const sens of ['descendants', null]) {
     const { de, legende } = colorer('branche', { centre }, sens);
-    assert.deepEqual(['a', 'petit', 'bru', 'b', 'c', 'e'].map((ref) => de({ ref })), ['domaine-1', 'domaine-1', 'domaine-1', 'domaine-2', 'gris', 'gris']);
+    assert.deepEqual(refs.map((ref) => de({ ref })), familles);
     assert.deepEqual(legende.classes.map(([, nom]) => nom), ['a', 'b', 'Proches']);
   }
+  centre.parents = [lignee('p', 1), null];  // dans l'arbre, les ancêtres et les descendants ont chacun leurs couleurs
+  const { de, legende } = colorer('branche', { centre });
+  assert.deepEqual([...refs, 'p', 'pm'].map((ref) => de({ ref })), [...familles, 'pere', 'branche-2']);
+  assert.deepEqual(legende.classes.map(([, nom]) => nom), ['Père', 'Grand-père paternel', 'Grand-mère paternelle', 'a', 'b', 'Proches']);
+  assert.equal(colorer('branche', { centre }, 'ascendants').de({ ref: 'a' }), 'gris');
+  const nombreux = colorer('branche', { centre: personne('c', { couples: [{ conjoint: null, enfants: Array.from({ length: 14 }, (_, k) => personne(`e${k}`)) }] }) });
+  assert.deepEqual([nombreux.de({ ref: 'e11' }), nombreux.de({ ref: 'e12' }), nombreux.legende.classes.at(-1)[1]], ['enfant-12-12', 'gris', 'Autres enfants et proches']);
   const commun = personne('commun'), un = personne('un', { parents: [commun, null] }), deux = personne('deux', { parents: [null, personne('x', { parents: [commun, null] })] });
   assert.deepEqual([un, deux, { ref: 'x' }, commun].map(colorer('branche', { bouts: [un, deux] }).de), ['pere', 'mere', 'mere', 'gris']);
 });
@@ -43,19 +51,46 @@ Deno.test('nombres : gradient continu sur toute la lignée, valeur folle ramené
   parents.push(personne('fou', { duree: 400 }));
   const centre = parents.reduceRight((suite, p) => Object.assign(p, { parents: [suite, null] }), null);  // l'un au-dessus de l'autre
   const { de, legende } = colorer('duree', { centre });
-  assert.deepEqual([de({ duree: null }), de({}), de({ duree: 400 }), de({ duree: 0 })], [null, null, `jet-${RANGS}`, 'jet-0']);
+  assert.deepEqual([de({ duree: null }), de({}), de({ duree: 400 }), de({ duree: 0 })], [null, null, `rang-${RANGS}`, 'rang-0']);
   assert.equal(legende.graduations.at(-1)[1].split(' ')[1], 'ans');
   assert.ok(legende.graduations.every(([part], k, t) => part >= 0 && part <= 1 && (!k || part > t[k - 1][0])) && legende.graduations.length <= 7);
   const { de: cran, legende: crans } = colorer('generation', { centre: lignee('', 5) });
-  assert.deepEqual([cran({ ref: '' }), cran({ ref: 'ppppp' }), crans.graduations.length], ['jet-0', `jet-${RANGS}`, 6]);
+  assert.deepEqual([cran({ ref: '' }), cran({ ref: 'ppppp' }), crans.graduations.length], ['rang-0', `rang-${RANGS}`, 6]);
   for (const [cle] of VARIABLES) colorer(cle, { centre: personne('seul') });  // personne d'autre : aucune erreur
-  assert.deepEqual([{ domaine: 'Transport' }, { domaine: 'Autres métiers' }, { domaine: null }].map(colorer('domaine', { centre }).de), ['domaine-3', 'gris', null]);
+  assert.deepEqual([{ domaine: 'Commerce, transport' }, { domaine: 'Autre' }, { domaine: null }].map(colorer('domaine', { centre }).de), ['domaine-3', 'gris', null]);
 });
 
-Deno.test('jet : du bleu au rouge, toujours détaché du fond', () => {
-  for (const sombre of [false, true]) for (let k = 0; k <= RANGS; k++) assert.ok(contraste(jet(k / RANGS, sombre), sombre) >= 1.99, `${k} ${sombre}`);
-  const [debut, fin] = [jet(0.1), jet(0.95)];
+const ecart = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+
+Deno.test('dégradés : toujours détachés du fond, sans saut ni couleur répétée ; du pâle au foncé, sauf jet', () => {
+  for (const [nom] of DEGRADES) for (const sombre of [false, true]) {
+    const suite = Array.from({ length: RANGS + 1 }, (_, k) => degrade(nom, k / RANGS, sombre));
+    assert.ok(suite.every((c) => c.every((v) => v >= 0 && v <= 1) && contraste(c, sombre) >= (nom === 'jet' ? 1.99 : 1.39)), `${nom} ${sombre}`);
+    assert.ok(suite.every((c, k) => !k || ecart(c, suite[k - 1]) < 0.12), `${nom} ${sombre}`);
+    if (nom !== 'jet') assert.ok(suite.every((c, k) => !k || contraste(c, false) > contraste(suite[k - 1], false)), `${nom} ${sombre}`);
+  }
+  const [debut, fin] = [degrade('jet', 0.1), degrade('jet', 0.95)];
   assert.ok(debut[2] > debut[0] && fin[0] > fin[2]);
+});
+
+Deno.test('catégories : une couleur à chacune, froide du côté du père, chaude du côté de la mère', () => {
+  const branches = ['pere', 'mere', 'branche-1', 'branche-2', 'branche-3', 'branche-4'], domaines = [1, 2, 3, 4, 5, 6, 7].map((k) => `domaine-${k}`);
+  for (const [palette] of CATEGORIES.slice(1)) for (const sombre of [false, true]) {
+    for (const noms of [branches, domaines]) {
+      const teintes = noms.map((nom) => categorie(palette, nom, sombre));
+      teintes.forEach((c, k) => { assert.ok(contraste(c, sombre) >= 1.39); for (const d of teintes.slice(0, k)) assert.ok(ecart(c, d) > 0.15, `${palette} ${noms[k]} ${sombre}`); });
+    }
+    const [pere, mere] = branches.map((nom) => categorie(palette, nom, sombre));
+    assert.ok(pere[2] > pere[0] && mere[0] > mere[2]);
+    assert.equal(categorie(palette, 'gris', sombre), null);
+  }
+  for (const sombre of [false, true]) for (const [palette, n] of [['origine', 12], ['paired', 12], ['jet', 7], ['set1', 8]]) {
+    const teintes = Array.from({ length: n }, (_, k) => categorie(palette, `enfant-${k + 1}-${n}`, sombre));
+    teintes.forEach((c, k) => { assert.ok(contraste(c, sombre) >= 1.39); for (const d of teintes.slice(0, k)) assert.ok(ecart(c, d) > 0.15, `${palette} enfant ${k + 1} ${sombre}`); });
+  }
+  assert.deepEqual(categorie('origine', 'enfant-1-3'), categorie('paired', 'enfant-1-3'));  // Paired d'office
+  assert.equal(categorie('set1', 'enfant-9-9'), null);
+  assert.equal(categorie('origine', 'pere', false), null);  // celles de css/app.css
 });
 
 Deno.test('tailles : selon ceux qui sont au-delà, chacun compté une fois ; bulles jamais superposées, même grandes', () => {

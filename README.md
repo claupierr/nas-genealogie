@@ -53,11 +53,11 @@ vos fichiers, retirez les exemples du dossier et repartez de zéro avec `docker 
 | **Arbre** | tous les ancêtres et tous les descendants d'une personne ; lien entre deux personnes, dessiné jusqu'aux ancêtres communs ; fiche complète avec sources et notes |
 | **Constellation** | graphe libre des ascendants ou des descendants, bulles selon la taille de chaque lignée ; se déplace, se zoome et se tourne |
 | **Carte** | déplacements attestés d'une commune à l'autre ; naissances et décès de chaque lieu ; lieux douteux à vérifier |
-| **Statistiques** | ascendants ou descendants d'une personne : prénoms, noms, métiers, lieux ; évolution de l'âge au décès, de l'âge au mariage, du nombre d'enfants et de la mortalité infantile ; chaque nombre ouvre la liste des personnes comptées |
+| **Statistiques** | ascendants ou descendants d'une personne : prénoms, noms, métiers, lieux ; évolution de l'âge au décès, de l'âge au mariage, du nombre d'enfants, de la mortalité infantile et des domaines d'activité ; chaque nombre ouvre la liste des personnes comptées |
 | **Gestion des données** | fichiers et branches, personnes communes, incohérences à corriger dans votre logiciel, réglages |
 
 Une **période**, réglée par une barre toujours visible, décide de ce que montrent les quatre écrans. Arbre et constellation se colorent au choix :
-branche familiale, génération, domaine d'activité, durée de vie, âge au mariage ou nombre d'enfants. Vos réglages vous suivent d'un appareil à l'autre.
+branche familiale, génération, domaine d'activité, durée de vie, âge au mariage ou nombre d'enfants ; toucher la légende change de palette. Vos réglages vous suivent d'un appareil à l'autre.
 
 ![Constellation des ascendants, une couleur par grand-parent](docs/constellation.png)
 

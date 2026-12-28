@@ -59,6 +59,7 @@ export class DessinArbre extends Toile {
   // Autres couleurs, sans rien déplacer.
   colorer(coloration) {
     this.coloration = coloration;
+    this.teintes = new Map();  // la palette a pu changer
     for (const p of this.places.values()) if (p.element) this.#peindre(p);
     this.demander();
   }

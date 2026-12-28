@@ -4,6 +4,7 @@ import time
 import unittest
 from collections import Counter
 from contextlib import closing
+from pathlib import Path
 from urllib.parse import urlencode
 
 import socle
@@ -13,7 +14,7 @@ import fictif  # noqa: E402
 from api.memoire import memoire  # noqa: E402
 from calculs import evolutions, libelles, variantes  # noqa: E402
 from calculs.deplacements import rassembler  # noqa: E402
-from calculs.statistiques import Critere, Filtre  # noqa: E402
+from calculs.statistiques import ACTIVITES, Critere, Filtre  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from importation.moteur import moteur  # noqa: E402
 from principal import app  # noqa: E402
@@ -29,7 +30,8 @@ FAMILLE = [("jb", "Jean Baptiste", "LEFEBVRE", "M", "1 JAN 1800", fictif.LYON, "
            ("petit", "Victor", "LEFÈVRE", "M", "3 MAR 1855", fictif.LYON, "", "")]
 UNIONS = [("jb", "marthe", ["jbf", "marthe2", "anonyme"], "4 MAY 1825"), ("jbf", "", ["petit"], "")]
 PERSONNES = fictif.MOREL + fictif.DISPERSES + FAMILLE
-MESURES = ("prenoms", "prenoms_tous", "transmis", "transmis_tous", "transmis_de", "transmis_de_tous", "noms", "metiers", "metiers_repris", "domaines", "communes_naissance",
+RACINE = Path(__file__).resolve().parent.parent
+MESURES = ("prenoms", "prenoms_tous", "transmis", "transmis_tous", "transmis_de", "transmis_de_tous", "noms", "metiers", "metiers_repris", "domaines", "activites", "communes_naissance",
            "departements_naissance", "communes_deces", "departements_deces", "distances", "vies", "durees", "mortalite", "mariages", "enfants", "mois")
 
 
@@ -99,6 +101,9 @@ class Evolutions(unittest.TestCase):
 
     def test_taux(self):
         self.assertEqual([(p["tranche"], p["n"], p["valeur"]) for p in evolutions.taux({1800: ["mort", "survie", "survie"], 1825: ["survie"]})], [(1800, 3, 33.3), (1825, 1, 0)])
+
+    def test_parts(self):
+        self.assertEqual(evolutions.repartir({1825: ["b"], 1800: ["a", "b", "a"]}), [{"tranche": 1800, "n": 3, "parts": {"a": 2, "b": 1}}, {"tranche": 1825, "n": 1, "parts": {"b": 1}}])
 
     def test_sort(self):
         """Âge au décès, naissance, décès, preuve de survie : un sort inconnu ne compte ni d'un côté ni de l'autre."""
@@ -185,6 +190,8 @@ class Nombres(unittest.TestCase):
                 self.assertEqual(li["n"], longueur(Critere(li["cle"], li.get("tranche")), f), li)
         for point in m.get("evolution", []):
             self.assertEqual(point["n"], longueur(Critere(tranche=point["tranche"])), point)
+            for cle, n in point.get("parts", {}).items():
+                self.assertEqual(n, longueur(Critere(cle, point["tranche"])), (point, cle))
 
     def test_listes_par_les_routes(self):
         """Ce que la page reçoit : un nombre de chaque sorte et sa liste, page par page."""
@@ -198,6 +205,16 @@ class Nombres(unittest.TestCase):
                 for li in [*section["lignes"][:1], *section.get("periodes", [])[:1]]:
                     plus = {"tranche": li["tranche"]} if "tranche" in li else {}
                     self.assertEqual(li["n"], len(self.liste(mesure=mesure, cle=li["cle"], **plus, **siens)), (mesure, li))
+
+    def test_activites(self):
+        """Une personne, une activité : celle de son premier métier. Chaque domaine du référentiel est réuni quelque part, sauf un, laissé à « Autre »."""
+        reunis = [d for siens in ACTIVITES.values() for d in siens]
+        self.assertEqual((len(reunis), set(referentiels.domaines()) - set(reunis)), (len(set(reunis)), {"Propriétaires et rentiers"}))
+        self.assertLessEqual(set(reunis), set(referentiels.domaines()))
+        m = self.lire("/api/statistiques", mesure="activites", **self.de("petit"))["mesures"]["activites"]
+        self.assertEqual([(p["tranche"], p["n"], p["parts"]) for p in m["evolution"]], [(1800, 2, {"Terre et élevage": 2}), (1825, 1, {"Terre et élevage": 1})])
+        page = (RACINE / "web/js/donnees/coloration.js").read_text(encoding="utf-8")
+        self.assertIn("const DOMAINES = [" + ", ".join(f"'{nom}'" for nom in ACTIVITES) + "];", page)  # mêmes noms, même ordre : les couleurs en dépendent
 
     def test_periodes_et_communes(self):
         """Les nombres du panneau ouvrent eux aussi une liste de cette longueur."""

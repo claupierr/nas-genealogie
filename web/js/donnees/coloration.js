@@ -1,7 +1,8 @@
-// Coloration des personnes d'une lignée selon une variable, sans page. Une couleur est un nom : une teinte de css/app.css, `jet` suivi d'un rang pour un
-// nombre (donnees/jet.js), ou null si la valeur est inconnue.
+// Coloration des personnes d'une lignée selon une variable, sans page. Une couleur est un nom : une teinte de css/app.css ou d'une palette choisie,
+// `rang` et un numéro pour un nombre (donnees/palettes.js), ou null si la valeur est inconnue.
 import { prenom } from '../noyau/format.js';
 import { SENS } from './filtres.js';
+import { ENFANTS } from './palettes.js';
 
 export const VARIABLES = [['branche', 'Branche familiale'], ['generation', 'Écart de génération'], ['domaine', 'Domaine d’activité'], ['duree', 'Durée de vie'],
   ['mariage', 'Âge au premier mariage'], ['enfants', 'Enfants par couple']];
@@ -11,14 +12,12 @@ const NEUTRE = 'gris';
 
 // Par nombre de générations depuis le centre. Côté du père : bleus et vert ; côté de la mère : magenta, rose et orange.
 const LIGNEES = [['pere', 'Père'], ['mere', 'Mère'], ['branche-1', 'Grand-père paternel'], ['branche-2', 'Grand-mère paternelle'], ['branche-3', 'Grand-père maternel'], ['branche-4', 'Grand-mère maternelle']];
-// Domaines de referentiels/domaines.json, réunis en sept : au-delà, les couleurs ne se distinguent plus.
-const DOMAINES = [['Terre et élevage', ['Terre et élevage']], ['Artisanat, industrie', ['Artisanat', 'Industrie et technique']],
-  ['Commerce, transport', ['Commerce et auberge', 'Transport']], ['Mer et pêche', ['Mer, sel et pêche']], ['Service', ['Domestiques et service']],
-  ['Administration, école, santé', ['Justice et administration', 'Église, école et santé']], ['Armée', ['Armée']]];
+// Domaines d'activité, dans l'ordre et sous les noms du serveur (ACTIVITES, calculs/statistiques.py). Au-delà de sept, les couleurs ne se distinguent plus.
+const DOMAINES = ['Terre et élevage', 'Artisanat, industrie', 'Commerce, transport', 'Mer et pêche', 'Service', 'Administration, école, santé', 'Armée'];
 const NOMBRES = { duree: { unite: 'ans', inconnu: 'Inconnue' }, mariage: { unite: 'ans', inconnu: 'Inconnu' }, enfants: { unite: 'enfants', inconnu: 'Aucun connu' } };
 
 /* lignee : { centre } (donnees/sablier.js) ou { bouts: [un, deux] } (donnees/liaison.js), entière : les couleurs ne dépendent pas des filtres.
-   sens : 'ascendants' ou 'descendants', celui que les branches distinguent ; sans lui, les ascendants, sauf s'ils manquent. Rend { de(p) → couleur, legende } ; legende :
+   sens : 'ascendants' ou 'descendants', celui que les branches distinguent ; sans lui, les deux. Rend { de(p) → couleur, legende } ; legende :
    { classes: [[couleur, texte], …] } ou { gradient: [couleur, …], graduations: [[part, texte], …], inconnu } */
 export function colorer(variable, lignee, sens = null) {
   const { bouts, centre } = lignee, haut = (bouts ?? [centre]).map(remonter), bas = bouts ? new Map() : descendre(centre);
@@ -33,31 +32,25 @@ export function colorer(variable, lignee, sens = null) {
     return graduer((p) => p[variable] ?? null, etendue(connus), NOMBRES[variable]);
   }
   if (bouts) return parCote(haut);
-  const remonte = sens ? sens === SENS[0] : [...haut[0].values()].some(({ cran }) => cran > 1);
-  return remonte ? parGrandParent(haut[0]) : parEnfant(centre, bas);
+  return parFamille(centre, sens === SENS[1] ? new Map() : haut[0], sens === SENS[0] ? new Map() : bas);
 }
 
 const classes = (de, siennes) => ({ de, legende: { classes: siennes } });
 
-function parDomaine() {
-  const de = ({ domaine }) => {
-    const k = DOMAINES.findIndex(([, reunis]) => reunis.includes(domaine));
-    return k >= 0 ? `domaine-${k + 1}` : domaine ? NEUTRE : null;
-  };
-  return classes(de, [...DOMAINES.map(([nom], k) => [`domaine-${k + 1}`, nom]), [NEUTRE, 'Autre'], [null, 'Inconnu']]);
+export function couleurDomaine(domaine) {
+  const k = DOMAINES.indexOf(domaine);
+  return k >= 0 ? `domaine-${k + 1}` : domaine ? NEUTRE : null;
 }
 
-function parGrandParent(haut) {
-  const rang = (p) => { const voie = haut.get(p.ref)?.voie; return !voie?.length ? null : voie.length === 1 ? voie[0] : 2 + 2 * voie[0] + voie[1]; };
-  const presents = new Set([...haut.values()].map(({ p }) => rang(p)));
-  return classes((p) => (rang(p) === null ? NEUTRE : LIGNEES[rang(p)][0]),
-    [...LIGNEES.filter((_, k) => presents.has(k)), [NEUTRE, 'Proches']]);
-}
+const parDomaine = () => classes(({ domaine }) => couleurDomaine(domaine), [...DOMAINES.map((nom) => [couleurDomaine(nom), nom]), [NEUTRE, 'Autre'], [null, 'Inconnu']]);
 
-function parEnfant(centre, bas) {
-  const enfants = enfantsDe(centre), rang = (p) => bas.get(p.ref)?.voie[0] ?? Infinity;
-  return classes((p) => (rang(p) < DOMAINES.length ? `domaine-${rang(p) + 1}` : NEUTRE),
-    [...enfants.slice(0, DOMAINES.length).map((e, k) => [`domaine-${k + 1}`, prenom(e)]), [NEUTRE, enfants.length > DOMAINES.length ? 'Autres enfants et proches' : 'Proches']]);
+// Au-dessus du centre, une couleur par parent et par grand-parent, celle de toute son ascendance ; au-dessous, une par enfant, celle de ses descendants et de leurs conjoints.
+function parFamille(centre, haut, bas) {
+  const enfants = bas.size ? enfantsDe(centre) : [], n = Math.min(enfants.length, ENFANTS), nomEnfant = (k) => (k < n ? `enfant-${k + 1}-${n}` : NEUTRE);
+  const aine = (p) => { const voie = haut.get(p.ref)?.voie; return !voie?.length ? null : voie.length === 1 ? voie[0] : 2 + 2 * voie[0] + voie[1]; };
+  const presents = new Set([...haut.values()].map(({ p }) => aine(p)));
+  return classes((p) => (aine(p) === null ? nomEnfant(bas.get(p.ref)?.voie[0] ?? Infinity) : LIGNEES[aine(p)][0]),
+    [...LIGNEES.filter((_, k) => presents.has(k)), ...enfants.slice(0, n).map((e, k) => [nomEnfant(k), prenom(e)]), [NEUTRE, enfants.length > n ? 'Autres enfants et proches' : 'Proches']]);
 }
 
 function parCote([un, deux]) {
@@ -72,8 +65,8 @@ function graduer(valeur, [min, max], { unite, inconnu }) {
   const graduations = [];
   for (let v = Math.ceil(min / pas) * pas; v <= max; v += pas) graduations.push([part(v), String(v)]);
   if (unite) graduations.at(-1)[1] += ` ${unite}`;
-  return { de: (p) => { const v = valeur(p); return v === null ? null : `jet-${Math.round(part(v) * RANGS)}`; },
-    legende: { gradient: Array.from({ length: 25 }, (_, k) => `jet-${Math.round(k / 24 * RANGS)}`), graduations, inconnu } };
+  return { de: (p) => { const v = valeur(p); return v === null ? null : `rang-${Math.round(part(v) * RANGS)}`; },
+    legende: { gradient: Array.from({ length: 25 }, (_, k) => `rang-${Math.round(k / 24 * RANGS)}`), graduations, inconnu } };
 }
 
 function etendue(connus) {

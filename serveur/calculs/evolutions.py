@@ -1,4 +1,7 @@
-"""Évolutions par pas de 25 ans : valeur centrale et étendue habituelle d'un âge ou d'un nombre d'enfants, part des enfants morts en bas âge."""
+"""Évolutions par pas de 25 ans : valeur centrale et étendue habituelle d'un âge ou d'un nombre d'enfants, part des enfants morts en bas âge,
+part de chaque domaine d'activité."""
+
+from collections import Counter
 
 ADULTE = 5             # ans : un décès plus tôt relève de la mortalité infantile, et ne compte pas dans l'âge au décès
 MORT, SURVIE = "mort", "survie"
@@ -26,6 +29,11 @@ def decrire(valeurs: dict[int, list[int]]) -> list[dict]:
 def taux(sorts: dict[int, list[str]]) -> list[dict]:
     """Période → sort de chaque enfant. `valeur` : part, en %, de ceux qui sont morts en bas âge."""
     return [{"tranche": t, "n": len(siens), "valeur": round(100 * siens.count(MORT) / len(siens), 1), "bas": None, "haut": None} for t, siens in sorted(sorts.items())]
+
+
+def repartir(valeurs: dict[int, list[str]]) -> list[dict]:
+    """Période → une valeur par personne. `parts` : combien ont chacune ; leur somme est `n`."""
+    return [{"tranche": t, "n": len(siennes), "parts": dict(Counter(siennes))} for t, siennes in sorted(valeurs.items())]
 
 
 def sort(age: int | None, naissance: int | None, deces: int | None, preuve: bool) -> str | None:

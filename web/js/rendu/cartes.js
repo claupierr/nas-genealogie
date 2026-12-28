@@ -2,13 +2,17 @@
 import { creer } from '../noyau/dom.js';
 import { court, nombre } from '../noyau/format.js';
 import { picto } from '../noyau/pictos.js';
+import { couleurDomaine } from '../donnees/coloration.js';
 import { distinguer, mesureDe, periode, phraseMoitie } from '../donnees/statistiques.js';
 import { animerHauteur } from './animation.js';
 import { ligneBarre } from './barres.js';
-import { courbe } from './evolution.js';
+import { Legende } from './couleurs.js';
+import { aires, courbe } from './evolution.js';
+import { suivreTheme } from './toile.js';
 
 const COURTE = 8;  // lignes avant « Voir plus » ; 5 quand la carte a deux parties
-const LECTURE = 'Trait : la médiane. Fond clair : les 70 % du milieu (P15 à P85). Point creux : moins de 5 valeurs.', LECTURE_TAUX = 'En %. Point creux : moins de 5 enfants.';
+const LECTURE = 'Trait : la médiane. Fond clair : les 70 % du milieu (P15 à P85). Point creux : moins de 5 valeurs.', LECTURE_TAUX = 'En %. Point creux : moins de 5 enfants.',
+  LECTURE_PARTS = 'En % des personnes. Pâle : moins de 5 personnes.', VIDE = 'Aucune donnée avec ces filtres.';
 const SEXES = { F: 'Femmes', M: 'Hommes' };
 
 export class Carte {
@@ -21,6 +25,10 @@ export class Carte {
       onclick: () => { Object.assign(this, { vue: v, etendue: false }); this.dessiner(); } })));
     this.note = creer('p', { className: 'discret' });
     this.option = carte.option && creer('label', { className: 'option' }, creer('input', { type: 'checkbox', onchange: surOption }), 'Compter tous les prénoms, pas seulement le premier');
+    if (carte.vues.some((v) => v.blocs[0].forme === 'aires')) {
+      this.legende = new Legende(() => this.dessiner());
+      suivreTheme(() => { if (this.reponse) this.dessiner(); });
+    }
     this.surCarte = carte.surCarte && creer('a', { textContent: 'Voir sur la carte' });
     this.element = creer('section', { className: 'carte carte-n', ariaLabel: carte.titre },
       creer('div', { className: 'tete' }, creer('span', { className: 'pastille', dataset: { teinte: 'gris' } }, picto(carte.picto)), creer('div', {}, creer('h2', { textContent: carte.titre }), this.phrase)),
@@ -53,6 +61,7 @@ export class Carte {
     const premier = vue.blocs[0], base = mesureDe(premier.mesure, tousPrenoms);
     this.phrase.replaceChildren(...vue.phrase.map((x) => (x.nombre ? this.#nombre(x.nombre, base, donnees(premier)) : x)));
     if (premier.forme === 'evolution') { this.#tracer(donnees(premier).evolution, premier); return; }
+    if (premier.forme === 'aires') { this.#empiler(donnees(premier), premier); return; }
     const parties = vue.blocs.flatMap((bloc) => donnees(bloc).sections.map((s) => ({
       mesure: mesureDe(bloc.mesure, tousPrenoms), forme: bloc.forme, sexe: s.sexe ?? undefined, titre: bloc.titre ?? SEXES[s.sexe],
       lignes: distinguer(s[bloc.forme ?? 'lignes']) })));
@@ -63,14 +72,23 @@ export class Carte {
     this.contenu.replaceChildren(...parties.map((p) => creer('div', {}, p.titre && creer('h3', { textContent: p.titre }), creer('ul', {}, p.visibles.map((l) => {
       const detail = p.forme === 'periodes' ? periode(l.tranche) : p.forme === 'anciennete' ? l.depuis && `dès ${court(...l.depuis)}` : l.complement;
       return ligneBarre(l, maximum, detail, () => this.ouvrir({ mesure: p.mesure, cle: l.cle, tranche: l.tranche, sexe: p.sexe }));
-    })))), ...[parties.every((p) => !p.lignes.length) && creer('p', { className: 'discret', textContent: 'Aucune donnée avec ces filtres.' }),
+    })))), ...[parties.every((p) => !p.lignes.length) && creer('p', { className: 'discret', textContent: VIDE }),
       (restent || this.etendue) && creer('button', { type: 'button', className: 'lien voir-plus', textContent: this.etendue ? 'Voir moins' : 'Voir plus', onclick: () => animerHauteur(this.element, () => { this.etendue = !this.etendue; this.dessiner(); }) }),
       moitie && creer('p', { textContent: moitie })].filter(Boolean));
   }
 
   #tracer(points, { mesure, mots }) {
     this.contenu.replaceChildren(...(points.length ? [courbe(points, mots, (tranche) => this.ouvrir({ mesure, tranche })), creer('p', { className: 'discret', textContent: mots.taux ? LECTURE_TAUX : LECTURE })]
-      : [creer('p', { className: 'discret', textContent: 'Aucune donnée avec ces filtres.' })]));
+      : [creer('p', { className: 'discret', textContent: VIDE })]));
+  }
+
+  // Valeurs dans l'ordre du serveur ; les personnes sans date de naissance n'ont pas de période.
+  #empiler({ evolution: points, sections: [{ lignes }] }, { mesure, mots }) {
+    const presentes = lignes.map((l) => l.cle).filter((v) => points.some((p) => p.parts[v]));
+    if (!points.length) { this.contenu.replaceChildren(creer('p', { className: 'discret', textContent: VIDE })); return; }
+    this.legende.montrer({ classes: presentes.map((v) => [couleurDomaine(v), v]) }, this.carte.titre);
+    this.contenu.replaceChildren(aires(points, presentes, mots, couleurDomaine, (tranche, cle) => this.ouvrir({ mesure, cle, tranche })), ...this.legende.elements,
+      creer('p', { className: 'discret', textContent: LECTURE_PARTS }));
   }
 
   #nombre(nom, mesure, donnees) {

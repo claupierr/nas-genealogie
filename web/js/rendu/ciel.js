@@ -30,7 +30,10 @@ export class DessinCiel extends Toile {
   // etat : { ciel, coloration (donnees/coloration.js), choisie (k ou null), accent (Set de k, ou null), suite (k du lien à suivre, dans l'ordre),
   // garde(p) : faux pour une personne que les filtres écartent, pendant un geste }
   montrer(etat) {
-    if (etat.ciel !== this.etat?.ciel || etat.coloration !== this.etat.coloration) this.noms = etat.ciel.personnes.map(etat.coloration.de);
+    if (etat.ciel !== this.etat?.ciel || etat.coloration !== this.etat.coloration) {
+      this.noms = etat.ciel.personnes.map(etat.coloration.de);
+      this.teintes = new Map();  // la palette a pu changer
+    }
     this.etat = etat;
     this.suivis = new Set(etat.suite);
     this.lien = lienSuivi(etat.ciel, etat.suite);

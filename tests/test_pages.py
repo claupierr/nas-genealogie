@@ -71,7 +71,7 @@ class Pages(unittest.TestCase):
 
     def setUp(self):
         """Session vide, et sans limite de période : les familles de l'essai vont de 1582 à nos jours."""
-        self.session(personne=None, sens=None, branche=None, sexe=None, perimetre=None, mode=None, prenoms=None, coloration=None, rotation=None,
+        self.session(personne=None, sens=None, branche=None, sexe=None, perimetre=None, mode=None, prenoms=None, coloration=None, degrade=None, palette=None, rotation=None,
                      bulle_min=None, bulle_max=None, trait_min=None, trait_max=None, faits=None, cercle_min=None, cercle_max=None, regroupement=None, de="tout", a="tout", barre_de="tout", barre_a="tout")
 
     def onglet(self, largeur, hauteur):
@@ -264,7 +264,7 @@ class Pages(unittest.TestCase):
         for x0, x1 in ((60, 200), (200, 60), (200, 60)):  # vers un coin sans carte : la course est raccourcie
             n.glisser_doigt(x0, 300, x1, 300 + 2 * (x1 - x0), 60)
             n.evaluer(f"(async () => {{ {immobile}; }})()")
-            self.assertGreater(n.evaluer(CARTES), 0)
+            n.attendre(f"{CARTES} > 0")  # posées juste après l'arrêt
 
         depart = n.evaluer("vues[0][0]")
         n.evaluer("document.querySelector('#recadrer').click()")  # comme au clavier : pas pris pour la fin du glissé
@@ -648,7 +648,7 @@ class Pages(unittest.TestCase):
 
     # --- couleurs, tailles, rotation ---
     def choisir_couleur(self, n, variable):
-        n.evaluer(f"(() => {{ const s = document.querySelector('.legende').previousElementSibling; s.value = '{variable}'; s.onchange(); }})()")
+        n.evaluer(f"(() => {{ const s = document.querySelector('select[aria-label^=Colorer]'); s.value = '{variable}'; s.onchange(); }})()")
 
     def retenu(self, cle, valeur):
         for _ in range(50):
@@ -662,8 +662,9 @@ class Pages(unittest.TestCase):
         n = self.ouvrir()
         teintes = "Object.fromEntries([...document.querySelectorAll('.personne[data-ref]')].map((e) => [e.dataset.ref, e.style.getPropertyValue('--teinte')]))"
         legende = "[...document.querySelectorAll('.legende li')].map((e) => e.textContent)"
-        self.assertEqual(n.evaluer(legende), ["Père", "Mère", "Grand-père paternel", "Grand-mère paternelle", "Grand-père maternel", "Grand-mère maternelle", "Proches"])
+        self.assertEqual(n.evaluer(legende), ["Père", "Mère", "Grand-père paternel", "Grand-mère paternelle", "Grand-père maternel", "Grand-mère maternelle", "Sophie", "Proches"])
         branches = n.evaluer(teintes)
+        self.assertNotIn(branches["1-I4"], {t for ref, t in branches.items() if ref != "1-I4"} - {branches.get("1-I5")})  # une fille : une couleur, celle aussi de son mari
         self.assertNotEqual(branches["1-I6"], branches["1-I1"])
         self.choisir_couleur(n, "duree")
         self.assertEqual(n.evaluer("[document.querySelectorAll('.degrade i').length > 1, document.querySelectorAll('.puce.creuse').length]"), [True, 1])
@@ -679,6 +680,51 @@ class Pages(unittest.TestCase):
         depart = self.image(n)
         self.choisir_couleur(n, "generation")
         self.assertNotEqual(self.image(n), depart)
+
+    def choisir_palette(self, n, palette, legende=".legende"):
+        n.evaluer(f"document.querySelector('{legende} button').scrollIntoView({{ block: 'center' }})")
+        n.cliquer(f"{legende} button")
+        n.attendre("document.querySelector('.palettes:popover-open button')")
+        n.cliquer(f".palettes:popover-open [data-palette={palette}]")
+        n.attendre("!document.querySelector('.palettes:popover-open')")
+
+    def test_palettes(self):
+        """Toucher la légende propose des dégradés pour un nombre, des palettes pour des catégories ; le choix change le dessin et se retrouve ailleurs."""
+        n = self.ouvrir()
+        teinte = "document.querySelector(\".personne[data-ref='1-I1']\").style.getPropertyValue('--teinte')"
+        choix = "[...document.querySelectorAll('.palettes button')].map((b) => b.textContent + (b.ariaPressed === 'true' ? ' *' : ''))"
+        origine = n.evaluer(teinte)
+        self.choisir_palette(n, "set1")
+        self.assertNotEqual(n.evaluer(teinte), origine)
+        self.assertEqual(n.evaluer(choix), ["D’origine *", "Jet", "Paired", "Set1"])
+        self.retenu("palette", "set1")
+        self.choisir_couleur(n, "duree")
+        depart = n.evaluer(teinte)
+        self.choisir_palette(n, "pubu")
+        self.assertNotEqual(n.evaluer(teinte), depart)
+        self.assertEqual(n.evaluer(choix), ["YlOrRd *", "Jet", "PuBu", "YlGn", "Oranges"])
+        self.retenu("degrade", "pubu")
+        n = self.ouvrir_ciel("?personne=1-I3", 390, 844)
+        depart = self.image(n)
+        self.choisir_palette(n, "jet")
+        self.assertNotEqual(self.image(n), depart)
+        n.cliquer(".legende button")
+        self.assertTrue(n.evaluer("(() => { const r = document.querySelector('.palettes').getBoundingClientRect(); return r.left >= 0 && r.right <= 390 && r.top >= 0 && r.bottom <= 844 && r.height > 200; })()"))
+
+    def test_statistiques_activites(self):
+        """Toucher une aire liste les personnes de ce domaine et de cette période ; au clavier, toute la période ; la légende change les couleurs."""
+        n = self.ouvrir_statistiques()
+        carte = "[...document.querySelectorAll('.carte-n')].find((c) => c.querySelector('h2').textContent === 'Domaines d’activité')"
+        n.evaluer(f"(() => {{ const c = {carte}; c.id = 'activites'; c.scrollIntoView(); }})()")
+        nombre = "Number(document.querySelector('#activites .evolution button').ariaLabel.match(/(\\d+) \\p{L}+$/u)[1])"
+        n.evaluer(f"window.compte = {nombre}; document.querySelector('#activites .evolution button').click()")
+        n.attendre("document.querySelector('#liste h2').textContent === 'Profession connue' && document.querySelectorAll('.comptees > li').length === window.compte")
+        n.cliquer("#activites .evolution button")
+        n.attendre("document.querySelector('#sous-titre').textContent.includes('Domaine d’activité') && document.querySelector('.restrictions')")
+        self.assertIn(n.evaluer("document.querySelector('#liste h2').textContent"), n.evaluer("[...document.querySelectorAll('#activites .legende li')].map((e) => e.textContent)"))
+        depart = n.evaluer("document.querySelector('#activites .aire').getAttribute('fill')")
+        self.choisir_palette(n, "paired", "#activites .legende")
+        self.assertNotEqual(n.evaluer("document.querySelector('#activites .aire').getAttribute('fill')"), depart)
 
     def test_tailles(self):
         """Les réglettes changent le dessin et sont retenues ; « Tailles d'origine » les remet."""
@@ -801,7 +847,9 @@ class Pages(unittest.TestCase):
             for cible in ("ul .ligne-n", ".tete .nombre:last-of-type"):
                 with self.subTest(carte=carte, cible=cible):
                     ici = f"document.querySelectorAll('.carte-n')[{carte}].querySelector('{cible}')"
-                    if not n.evaluer(f"Boolean({ici})"):  # aucun décès localisé dans cette lignée
+                    if not n.evaluer(f"Boolean({ici})"):  # un graphe sans répartition, ou aucun décès localisé dans cette lignée
+                        if n.evaluer(f"Boolean(document.querySelectorAll('.carte-n')[{carte}].querySelector('.aire'))"):
+                            continue
                         self.assertIn("Aucune donnée", n.evaluer(f"document.querySelectorAll('.carte-n')[{carte}].textContent"))
                         continue
                     n.evaluer(f"document.querySelector('#fermer-liste').click(); window.compte = Number(({ici}.querySelector('.total') ?? {ici}).textContent); {ici}.click()")
@@ -809,11 +857,11 @@ class Pages(unittest.TestCase):
                     self.assertTrue(n.evaluer("document.querySelector('#sous-titre').textContent.startsWith(String(window.compte))"))
 
     def test_statistiques_evolution(self):
-        """Quatre graphes ; toucher une période ouvre la liste de ce qu'elle compte."""
+        """Cinq graphes ; toucher une période ouvre la liste de ce qu'elle compte."""
         n = self.ouvrir_statistiques("?personne=1-I6&sens=descendants")  # Auguste : un enfant mort à un jour
         self.assertEqual(n.evaluer("[...document.querySelectorAll('.carte-n:has(.evolution) h2')].map((h) => h.textContent)"),
-                         ["Âge au décès", "Mortalité avant 5 ans", "Âge au premier mariage", "Enfants par couple"])
-        for graphe in range(4):
+                         ["Âge au décès", "Mortalité avant 5 ans", "Âge au premier mariage", "Enfants par couple", "Domaines d’activité"])
+        for graphe in range(5):
             with self.subTest(graphe=graphe):
                 ici = f"document.querySelectorAll('.evolution')[{graphe}].querySelector('button')"
                 n.evaluer(f"document.querySelector('#fermer-liste').click(); window.compte = Number({ici}.ariaLabel.match(/(\\d+) \\p{{L}}+$/u)[1]); {ici}.click()")

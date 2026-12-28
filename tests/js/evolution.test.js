@@ -1,6 +1,6 @@
 // Graphes d'évolution sans page (donnees/evolution.js) : axes, bandes, textes.
 import assert from 'node:assert/strict';
-import { dire, disposer, graduer, reperes } from '../../web/js/donnees/evolution.js';
+import { dire, direParts, disposer, empiler, graduer, reperes, toucher } from '../../web/js/donnees/evolution.js';
 
 const p = (tranche, valeur, bas = null, haut = null, n = 9) => ({ tranche, valeur, bas, haut, n });
 
@@ -24,4 +24,14 @@ Deno.test('texte d’un point', () => {
   assert.deepEqual(dire(p(1700, 61, 40, 78, 19), { unite: 'an', qui: 'personne' }), ['Médiane : 61 ans', '70 % entre 40 et 78 ans', '19 personnes']);
   assert.deepEqual(dire(p(1700, 1, null, null, 1), { unite: 'enfant', qui: 'couple' }), ['Médiane : 1 enfant', '1 couple']);
   assert.deepEqual(dire(p(1700, 33.3, null, null, 3), { qui: 'enfant', taux: 'morts avant 5 ans' }), ['33,3 % morts avant 5 ans', '3 enfants']);
+});
+
+Deno.test('aires : parts empilées jusqu’à 100 %, coupées à une période vide ; valeur touchée', () => {
+  const points = [{ tranche: 1700, n: 4, parts: { a: 1, c: 3 } }, { tranche: 1725, n: 2, parts: { c: 1, a: 1 } }, { tranche: 1775, n: 1, parts: { c: 1 } }];
+  const { de, a, valeurs, suites } = empiler(points, ['c', 'b', 'a']);
+  assert.deepEqual([de, a, valeurs, suites.map((s) => s.map((q) => q.tranche))], [1700, 1800, ['c', 'a'], [[1700, 1725], [1775]]]);
+  assert.deepEqual([...suites[0][0].etages], [['c', [0, 75]], ['a', [75, 100]]]);
+  assert.deepEqual([toucher(suites[0], 0, 0.5, 74), toucher(suites[0], 0, 0.5, 76), toucher(suites[0], 0, 1, 70), toucher(suites[0], 0, 0, 74)], ['c', 'a', 'a', 'c']);
+  assert.deepEqual([toucher(suites[1], 0, 0.9, 100), toucher(suites[1], 0, 0.9, 101)], ['c', undefined]);
+  assert.deepEqual(direParts(points[0], 'personne'), ['c : 75 % (3)', 'a : 25 % (1)', '4 personnes']);
 });

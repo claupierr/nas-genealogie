@@ -45,7 +45,9 @@ class Session(unittest.TestCase):
     def test_reglages_des_dessins(self):
         suite = self.modifier(coloration="duree", bulle_max=240, trait_min=0.5, rotation=-90)
         self.assertEqual([suite[c] for c in ("coloration", "bulle_max", "trait_min", "rotation")], ["duree", 240, 0.5, -90])
-        self.assertEqual(self.modifier(coloration="fichier", bulle_max=241, trait_min="2", rotation=True), suite)  # hors bornes, ou d'un autre genre
+        self.assertEqual({c: v for c, v in self.modifier(degrade="pubu", palette="set1").items() if c in ("degrade", "palette")}, {"degrade": "pubu", "palette": "set1"})
+        suite = self.modifier(degrade=None, palette=None)
+        self.assertEqual(self.modifier(degrade="paired", palette="ylorrd", coloration="fichier", bulle_max=241, trait_min="2", rotation=True), suite)  # hors bornes, ou d'un autre genre
 
     def test_deux_appareils(self):
         with closing(choix.ouvrir(configuration.CHOIX)) as un, closing(choix.ouvrir(configuration.CHOIX)) as deux:

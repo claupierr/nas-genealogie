@@ -15,9 +15,16 @@ SITUEES = ("", "v", "b", "i")   # signes d'une année assez sûre pour une évol
 LIGNES = 50                     # par mesure ; la suite se demande
 CHIFFRES_GARDES = 500           # mesures filtrées gardées en mémoire
 AUTRES_METIERS = "Autres métiers"
+ACTIVITE = "activites"          # domaine du premier métier connu : un par personne, si bien que les parts font un tout
 COUPLES = "enfants"             # seule mesure dont les éléments sont des couples
 MORTALITE = "mortalite"         # en remontant, celle des frères et sœurs : un ancêtre, par construction, n'est jamais mort enfant
 ASCENDANTS, DESCENDANTS = "ascendants", "descendants"
+# Domaines de referentiels/domaines.json réunis en sept, plus un pour le reste : au-delà, les couleurs d'un graphe ne se distinguent plus. Mêmes noms, même ordre
+# dans web/js/donnees/coloration.js.
+ACTIVITES = {"Terre et élevage": ("Terre et élevage",), "Artisanat, industrie": ("Artisanat", "Industrie et technique"),
+             "Commerce, transport": ("Commerce et auberge", "Transport"), "Mer et pêche": ("Mer, sel et pêche",), "Service": ("Domestiques et service",),
+             "Administration, école, santé": ("Justice et administration", "Église, école et santé"), "Armée": ("Armée",)}
+AUTRE_ACTIVITE = "Autre"
 _AGE_MAX, _MARIAGES = 115, (12, 90)  # au-delà, une date est fausse
 _MOIS = ("Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre")
 _DE_QUI = {"pere": "Du père", "mere": "De la mère", "grand_pere": "D’un grand-père", "grand_mere": "D’une grand-mère"}
@@ -39,6 +46,7 @@ class Mesure(NamedTuple):
     par_periode: bool = False               # valeur la plus fréquente de chaque période
     par_sexe: bool = False
     nombres: dict[int, int] | None = None   # élément → nombre exact, pour dire où se situe la moitié
+    en_parts: bool = False                  # `evolution` : la part de chaque valeur dans chaque période
     annees: dict[int, int] | None = None    # élément → année de ce qu'on mesure : la période choisie porte sur elle, et `evolution` la suit
 
 
@@ -148,6 +156,9 @@ def mesurer(personnes: dict[int, dict], graphe, textes: Textes, regroupements: d
     domaine_de = {m: domaines.classer(m) or AUTRES_METIERS for siens in metiers.values() for m in siens}
     mesures["domaines"] = Mesure({p: tuple(dict.fromkeys(domaine_de[m] for m in siens)) for p, siens in metiers.items()},
                                  {d: d for d in (*domaines.noms, AUTRES_METIERS)})
+    activite_de = {domaine: nom for nom, reunis in ACTIVITES.items() for domaine in reunis}
+    mesures[ACTIVITE] = Mesure({p: (activite_de.get(domaine_de[siens[0]], AUTRE_ACTIVITE),) for p, siens in metiers.items()},
+                               {a: a for a in (*ACTIVITES, AUTRE_ACTIVITE)}, fixe=True, en_parts=True)
     return mesures | _mesurer_faits(personnes, graphe, faits, sites, points, annee)
 
 
@@ -295,7 +306,7 @@ class Statistiques:
         if mesure.nombres:
             resultat["moities"] = {s or "tous": evolutions.centile(valeurs, 50) for s in ("F", "M", None)
                                    if (valeurs := sorted(mesure.nombres[e] for e, p in elements if s is None or personnes[p]["sexe"] == s))}
-        if mesure.annees is not None:
+        if mesure.annees is not None or mesure.en_parts:
             resultat["evolution"] = self._evolution(nom, elements)
         return resultat
 
@@ -304,7 +315,7 @@ class Statistiques:
         for e, _ in elements:
             if e in tranches:
                 par_tranche[tranches[e]].append(mesure.nombres[e] if mesure.nombres else mesure.valeurs[e][0])
-        return (evolutions.decrire if mesure.nombres else evolutions.taux)(par_tranche)
+        return (evolutions.decrire if mesure.nombres else evolutions.repartir if mesure.en_parts else evolutions.taux)(par_tranche)
 
     def valeurs(self, nom: str, filtre: Filtre) -> list[dict]:
         """Toutes les valeurs d'une mesure, avec leurs nombres."""
