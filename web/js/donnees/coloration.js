@@ -10,8 +10,8 @@ export const RANGS = 100;     // couleurs distinctes d'un gradient : l'œil n'en
 const EXTREMES = 0.02;        // part des valeurs les plus basses, et les plus hautes, réunies au bout du gradient : une seule valeur folle l'écraserait
 const NEUTRE = 'gris';
 
-// Par nombre de générations depuis le centre. Côté du père : bleus et vert ; côté de la mère : magenta, rose et orange.
-const LIGNEES = [['pere', 'Père'], ['mere', 'Mère'], ['branche-1', 'Grand-père paternel'], ['branche-2', 'Grand-mère paternelle'], ['branche-3', 'Grand-père maternel'], ['branche-4', 'Grand-mère maternelle']];
+// Père, mère, puis leurs parents. La lignée du père par les hommes garde sa couleur, celle de la mère par les femmes la sienne ; les deux autres ont la leur.
+const LIGNEES = [['pere', 'Père'], ['mere', 'Mère'], ['pere', 'Grand-père paternel'], ['branche-1', 'Grand-mère paternelle'], ['branche-2', 'Grand-père maternel'], ['mere', 'Grand-mère maternelle']];
 // Domaines d'activité, dans l'ordre et sous les noms du serveur (ACTIVITES, calculs/statistiques.py). Au-delà de sept, les couleurs ne se distinguent plus.
 const DOMAINES = ['Terre et élevage', 'Artisanat, industrie', 'Commerce, transport', 'Mer et pêche', 'Service', 'Administration, école, santé', 'Armée'];
 const NOMBRES = { duree: { unite: 'ans', inconnu: 'Inconnue' }, mariage: { unite: 'ans', inconnu: 'Inconnu' }, enfants: { unite: 'enfants', inconnu: 'Aucun connu' } };
@@ -44,13 +44,14 @@ export function couleurDomaine(domaine) {
 
 const parDomaine = () => classes(({ domaine }) => couleurDomaine(domaine), [...DOMAINES.map((nom) => [couleurDomaine(nom), nom]), [NEUTRE, 'Autre'], [null, 'Inconnu']]);
 
-// Au-dessus du centre, une couleur par parent et par grand-parent, celle de toute son ascendance ; au-dessous, une par enfant, celle de ses descendants et de leurs conjoints.
+// Au-dessus du centre, la couleur d'un grand-parent est celle de toute son ascendance ; au-dessous, une par enfant, celle de ses descendants et de leurs conjoints.
 function parFamille(centre, haut, bas) {
   const enfants = bas.size ? enfantsDe(centre) : [], n = Math.min(enfants.length, ENFANTS), nomEnfant = (k) => (k < n ? `enfant-${k + 1}-${n}` : NEUTRE);
   const aine = (p) => { const voie = haut.get(p.ref)?.voie; return !voie?.length ? null : voie.length === 1 ? voie[0] : 2 + 2 * voie[0] + voie[1]; };
-  const presents = new Set([...haut.values()].map(({ p }) => aine(p)));
+  const presents = new Set([...haut.values()].map(({ p }) => aine(p))), couleurs = new Map();
+  for (const [couleur, nom] of LIGNEES.filter((_, k) => presents.has(k))) couleurs.set(couleur, couleurs.has(couleur) ? `${couleurs.get(couleur)}, ${nom.toLowerCase()}` : nom);
   return classes((p) => (aine(p) === null ? nomEnfant(bas.get(p.ref)?.voie[0] ?? Infinity) : LIGNEES[aine(p)][0]),
-    [...LIGNEES.filter((_, k) => presents.has(k)), ...enfants.slice(0, n).map((e, k) => [nomEnfant(k), prenom(e)]), [NEUTRE, enfants.length > n ? 'Autres enfants et proches' : 'Proches']]);
+    [...couleurs, ...enfants.slice(0, n).map((e, k) => [nomEnfant(k), prenom(e)]), [NEUTRE, enfants.length > n ? 'Autres enfants et proches' : 'Proches']]);
 }
 
 function parCote([un, deux]) {

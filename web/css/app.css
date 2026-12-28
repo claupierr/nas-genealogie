@@ -19,7 +19,7 @@
   --mer: #dfe6f1; --terre: #ffffff; --cote: #aab6c6;
   --gris: #4a4e57;     --gris-fond: #e6e9ef;     --gris-texte: #4a4e57;
   /* coloration d'une lignée (js/donnees/coloration.js), distincte pour les daltoniens ; l'or n'est qu'à la personne au centre */
-  --pere: #0b55c8; --mere: #a0007a; --branche-1: #25bdf0; --branche-2: #169f65; --branche-3: #fc8ab8; --branche-4: #e65909; --or: #f5b800;
+  --pere: #0b55c8; --mere: #a0007a; --branche-1: #25bdf0; --branche-2: #fc8ab8; --or: #f5b800;
   --domaine-1: #257de0; --domaine-2: #f47230; --domaine-3: #00b894; --domaine-4: #f2a600; --domaine-5: #ee7fac; --domaine-6: #008a17; --domaine-7: #6a4ce2;
   /* mouvement, comme tracker et cockpit ; durées et courbes reprises dans js/rendu/animation.js et js/gestes/balayage.js */
   --court: 150ms; --moyen: 250ms; --long: 400ms;
@@ -35,7 +35,7 @@
   --vert: #8dcc9f;     --vert-fond: #1f3526;     --vert-texte: #8dcc9f;
   --mer: #1a1c21; --terre: #2b2e34; --cote: #4a4f59;
   --gris: #c3c6cd;     --gris-fond: #2a2c31;     --gris-texte: #c3c6cd;
-  --pere: #3a74ff; --mere: #d024b0; --branche-1: #4fd0fa; --branche-2: #1fa56b; --branche-3: #fea3b8; --branche-4: #ea6412; --or: #ffd24a;
+  --pere: #3a74ff; --mere: #d024b0; --branche-1: #4fd0fa; --branche-2: #fea3b8; --or: #ffd24a;
   --domaine-1: #338ced; --domaine-2: #e76624; --domaine-3: #00a888; --domaine-4: #d28e05; --domaine-5: #e24d8b; --domaine-6: #0aac23; --domaine-7: #9887ef;
 }
 [data-teinte="bleu"]     { --teinte: var(--bleu);     --teinte-fond: var(--bleu-fond);     --teinte-texte: var(--bleu-texte); }

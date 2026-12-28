@@ -59,7 +59,7 @@ vos fichiers, retirez les exemples du dossier et repartez de zéro avec `docker 
 Une **période**, réglée par une barre toujours visible, décide de ce que montrent les quatre écrans. Arbre et constellation se colorent au choix :
 branche familiale, génération, domaine d'activité, durée de vie, âge au mariage ou nombre d'enfants ; toucher la légende change de palette. Vos réglages vous suivent d'un appareil à l'autre.
 
-![Constellation des ascendants, une couleur par grand-parent](docs/constellation.png)
+![Constellation des ascendants, colorés par branche familiale](docs/constellation.png)
 
 ![Carte : naissances et décès par lieu](docs/carte.png)
 

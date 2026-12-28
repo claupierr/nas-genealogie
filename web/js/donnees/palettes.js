@@ -19,11 +19,11 @@ export const DEGRADES = [['ylorrd', 'YlOrRd'], ['jet', 'Jet'], ['pubu', 'PuBu'],
 export const CATEGORIES = [['origine', 'D’origine'], ['jet', 'Jet'], ['paired', 'Paired'], ['set1', 'Set1']];
 
 // Place de chaque catégorie (donnees/coloration.js) dans une palette. Branches : tons froids du côté du père, chauds du côté de la mère, comme les couleurs d'origine.
-const DOMAINES = Array.from({ length: 7 }, (_, k) => `domaine-${k + 1}`), BRANCHES = ['pere', 'branche-1', 'branche-2', 'branche-3', 'branche-4', 'mere'];
+const DOMAINES = Array.from({ length: 7 }, (_, k) => `domaine-${k + 1}`), BRANCHES = ['pere', 'branche-1', 'branche-2', 'mere'];
 // Paired : les six foncées avant les claires, qui en reprennent la teinte. Set1 : sans son gris, déjà pris par les proches.
 const ORDRE = { paired: [1, 3, 5, 7, 9, 11, 0, 2, 4, 6, 8, 10], set1: [0, 1, 2, 3, 4, 5, 6, 7] };
 const placer = (noms, rangs) => noms.map((nom, k) => [nom, rangs[k]]);
-const PLACES = { paired: new Map([...placer(DOMAINES, ORDRE.paired), ...placer(BRANCHES, [1, 0, 3, 4, 7, 5])]), set1: new Map([...placer(DOMAINES, ORDRE.set1), ...placer(BRANCHES, [1, 2, 3, 7, 4, 0])]) };
+const PLACES = { paired: new Map([...placer(DOMAINES, ORDRE.paired), ...placer(BRANCHES, [1, 0, 4, 5])]), set1: new Map([...placer(DOMAINES, ORDRE.set1), ...placer(BRANCHES, [1, 2, 7, 0])]) };
 export const ENFANTS = ORDRE.paired.length;  // au plus, chacun sa couleur : « enfant-<rang>-<nombre d'enfants> »
 
 // --- Contraste avec le fond ---

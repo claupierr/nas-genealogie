@@ -676,10 +676,11 @@ class Pages(unittest.TestCase):
         n = self.ouvrir()
         teintes = "Object.fromEntries([...document.querySelectorAll('.personne[data-ref]')].map((e) => [e.dataset.ref, e.style.getPropertyValue('--teinte')]))"
         legende = "[...document.querySelectorAll('.legende li')].map((e) => e.textContent)"
-        self.assertEqual(n.evaluer(legende), ["Père", "Mère", "Grand-père paternel", "Grand-mère paternelle", "Grand-père maternel", "Grand-mère maternelle", "Sophie", "Proches"])
+        self.assertEqual(n.evaluer(legende), ["Père, grand-père paternel", "Mère, grand-mère maternelle", "Grand-mère paternelle", "Grand-père maternel", "Sophie", "Proches"])
         branches = n.evaluer(teintes)
         self.assertNotIn(branches["1-I4"], {t for ref, t in branches.items() if ref != "1-I4"} - {branches.get("1-I5")})  # une fille : une couleur, celle aussi de son mari
-        self.assertNotEqual(branches["1-I6"], branches["1-I1"])
+        self.assertEqual(branches["1-I6"], branches["1-I1"])  # le père et son père
+        self.assertNotEqual(branches["1-I7"], branches["1-I1"])  # sa mère a la sienne
         self.choisir_couleur(n, "duree")
         self.assertEqual(n.evaluer("[document.querySelectorAll('.degrade i').length > 1, document.querySelectorAll('.puce.creuse').length]"), [True, 1])
         durees = n.evaluer(teintes)

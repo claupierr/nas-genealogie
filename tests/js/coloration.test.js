@@ -11,19 +11,19 @@ const personne = (ref, plus = {}) => ({ ref, prenoms: ref, ...plus });
 const lignee = (ref, n) => personne(ref, n ? { parents: [lignee(`${ref}p`, n - 1), lignee(`${ref}m`, n - 1)] } : {});
 const proche = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ${b}`);
 
-Deno.test('branche familiale : un grand-parent et toute son ascendance ; père et mère chacun sa couleur, centre à part', () => {
+Deno.test('branche familiale : un grand-parent et toute son ascendance ; lignée paternelle comme le père, maternelle comme la mère, centre à part', () => {
   const { de, legende } = colorer('branche', { centre: lignee('', 4) }, 'ascendants');
-  assert.deepEqual(['', 'p', 'm', 'pp', 'pm', 'mp', 'mm', 'mpmm'].map((ref) => de({ ref })), ['gris', 'pere', 'mere', 'branche-1', 'branche-2', 'branche-3', 'branche-4', 'branche-3']);
-  assert.deepEqual(legende.classes.map(([c]) => c), ['pere', 'mere', 'branche-1', 'branche-2', 'branche-3', 'branche-4', 'gris']);
+  assert.deepEqual(['', 'p', 'm', 'pp', 'pm', 'mp', 'mm', 'ppmm', 'mpmm', 'mmpp'].map((ref) => de({ ref })), ['gris', 'pere', 'mere', 'pere', 'branche-1', 'branche-2', 'mere', 'pere', 'branche-2', 'mere']);
+  assert.deepEqual(legende.classes.map(([c]) => c), ['pere', 'mere', 'branche-1', 'branche-2', 'gris']);
   const sansMere = { centre: personne('', { parents: [lignee('p', 2), null] }) };
-  assert.deepEqual(colorer('branche', sansMere).legende.classes.map(([c]) => c), ['pere', 'branche-1', 'branche-2', 'gris']);
+  assert.deepEqual(colorer('branche', sansMere).legende.classes.map(([c]) => c), ['pere', 'branche-1', 'gris']);
 });
 
 Deno.test('branche familiale : ancêtre par deux chemins, le plus court ; boucle dans les données', () => {
   const g = personne('g'), pp = personne('pp', { parents: [personne('x', { parents: [g, null] }), null] }), mm = personne('mm', { parents: [g, null] });
   g.parents = [pp, null];
   const { de } = colorer('branche', { centre: personne('', { parents: [personne('p', { parents: [pp, null] }), personne('m', { parents: [null, mm] })] }) });
-  assert.equal(de({ ref: 'g' }), 'branche-4');
+  assert.equal(de({ ref: 'g' }), 'mere');
 });
 
 Deno.test('descendants : une couleur par enfant ; conjoints avec leur famille ; lien : un côté chacun', () => {
@@ -37,8 +37,8 @@ Deno.test('descendants : une couleur par enfant ; conjoints avec leur famille ; 
   }
   centre.parents = [lignee('p', 1), null];  // dans l'arbre, les ancêtres et les descendants ont chacun leurs couleurs
   const { de, legende } = colorer('branche', { centre });
-  assert.deepEqual([...refs, 'p', 'pm'].map((ref) => de({ ref })), [...familles, 'pere', 'branche-2']);
-  assert.deepEqual(legende.classes.map(([, nom]) => nom), ['Père', 'Grand-père paternel', 'Grand-mère paternelle', 'a', 'b', 'Proches']);
+  assert.deepEqual([...refs, 'p', 'pm'].map((ref) => de({ ref })), [...familles, 'pere', 'branche-1']);
+  assert.deepEqual(legende.classes.map(([, nom]) => nom), ['Père, grand-père paternel', 'Grand-mère paternelle', 'a', 'b', 'Proches']);
   assert.equal(colorer('branche', { centre }, 'ascendants').de({ ref: 'a' }), 'gris');
   const nombreux = colorer('branche', { centre: personne('c', { couples: [{ conjoint: null, enfants: Array.from({ length: 14 }, (_, k) => personne(`e${k}`)) }] }) });
   assert.deepEqual([nombreux.de({ ref: 'e11' }), nombreux.de({ ref: 'e12' }), nombreux.legende.classes.at(-1)[1]], ['enfant-12-12', 'gris', 'Autres enfants et proches']);
@@ -74,7 +74,7 @@ Deno.test('dégradés : toujours détachés du fond, sans saut ni couleur répé
 });
 
 Deno.test('catégories : une couleur à chacune, froide du côté du père, chaude du côté de la mère', () => {
-  const branches = ['pere', 'mere', 'branche-1', 'branche-2', 'branche-3', 'branche-4'], domaines = [1, 2, 3, 4, 5, 6, 7].map((k) => `domaine-${k}`);
+  const branches = ['pere', 'mere', 'branche-1', 'branche-2'], domaines = [1, 2, 3, 4, 5, 6, 7].map((k) => `domaine-${k}`);
   for (const [palette] of CATEGORIES.slice(1)) for (const sombre of [false, true]) {
     for (const noms of [branches, domaines]) {
       const teintes = noms.map((nom) => categorie(palette, nom, sombre));
