@@ -89,6 +89,7 @@ export class DessinArbre extends ToileLignee {
     const { vue } = this, X = (x - vue.x) / vue.echelle, Y = (y - vue.y) / vue.echelle;
     let choisie: Place | null = null, mieux = Infinity;
     for (const p of this.places.values()) {
+      if (p.carte.relais) continue;
       const d = Math.hypot(p.x - X, p.y - Y);
       if (d < mieux) [choisie, mieux] = [p, d];
     }
@@ -114,7 +115,8 @@ export class DessinArbre extends ToileLignee {
     const x1 = (-MARGE - vue.x) / e, x2 = (this.l + MARGE - vue.x) / e, y1 = (-MARGE - vue.y) / e, y2 = (this.h + MARGE - vue.y) / e;
     const visibles: Place[] = [];
     for (const p of this.places.values()) {
-      const { l, h } = p.carte;
+      const { l, h, relais } = p.carte;
+      if (relais) continue;  // d'où partent des liens seulement
       if (p.x + l / 2 > x1 && p.x - l / 2 < x2 && p.y + h / 2 > y1 && p.y - h / 2 < y2) visibles.push(p);
       else this.#retirer(p);
     }
@@ -195,7 +197,7 @@ export class DessinArbre extends ToileLignee {
       let trace = traces.get(cle);
       if (!trace) traces.set(cle, trace = { chemin: new Path2D(), nomCouleur, epaisseur: lien.evident ? Math.max(2.5, 5 * e) : Math.max(0.4, 2 * e),
         opacite: opacite * (e < LISIBLE && !lien.evident ? 0.6 : 1), pointille, devant: lien.evident });
-      if (pointille) ponts.push({ x: X(haut.carte.generation < 0 ? xh : xb), y: haut.carte.generation < 0 ? Y(yh) + 13 : Y(yb) - 13, l: (lien.dx ? 2 : 1) * haut.carte.l * e, sautees: lien.sautees, opacite });
+      if (pointille && !haut.carte.relais) ponts.push({ x: X(haut.carte.generation < 0 ? xh : xb), y: haut.carte.generation < 0 ? Y(yh) + 13 : Y(yb) - 13, l: (lien.dx ? 2 : 1) * haut.carte.l * e, sautees: lien.sautees, opacite });
       trace.chemin.moveTo(X(xh), Y(yh));
       trace.chemin.bezierCurveTo(X(xh), m, X(xb), m, X(xb), Y(yb));
     };

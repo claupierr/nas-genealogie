@@ -13,8 +13,8 @@ const ECHELLE_MIN = 0.45;  // à l'ouverture, jamais moins : en deçà, les cart
 const ECHELLE_LECTURE = 0.8;
 const MARGE = 8;
 
-// lien : c'est le lien entre deux personnes ; centre : personne toujours montrée ; avis : à dire à l'ouverture
-export interface ArbreCharge { cle: string; centre?: string; lien: boolean; lignee: Lignee; placer: (o: Options) => Disposition; avis: string }
+// lien : c'est le lien entre deux personnes ; centre : personne toujours montrée ; cousins : combien à chaque degré, sauf pour un lien ; avis : à dire à l'ouverture
+export interface ArbreCharge { cle: string; centre?: string; lien: boolean; lignee: Lignee; cousins?: number[]; placer: (o: Options) => Disposition; avis: string }
 type Garde = (p: PersonneLiee) => boolean;
 export interface Affichage { arbre: ArbreCharge; garde: Garde; reglages: Reglages; coloration: Coloration }
 

@@ -68,6 +68,23 @@ class Liens(unittest.TestCase):
         r = self.lire("/api/parente?de=1-I5&a=1-I3")  # par alliance seulement
         self.assertEqual((r["branches"], r["total"]), ([], 0))
 
+    def test_cousins(self):
+        """Marie est issue de germains d'Auguste : deux générations plus bas, aucun cousin d'Émile ; Noémie est la cousine de Jules. Les nombres viennent toujours, les personnes à la demande."""
+        ref = {cle: f"1-I{[p[0] for p in fictif.MOREL].index(cle) + 1}" for cle in ("auguste", "marie", "jules", "noemie", "pierre", "anne", "emile")}
+        nus = self.lire(f"/api/arbre/{ref['auguste']}")
+        self.assertEqual(nus["cousins"], {"nombres": [0, 1, 0, 0, 0], "fratries": []})
+        self.assertEqual(self.lire(f"/api/arbre/{ref['emile']}")["cousins"]["nombres"], [0] * 5)
+        self.assertEqual(self.lire(f"/api/arbre/{ref['auguste']}?cousins=1"), nus)
+        avec = self.lire(f"/api/arbre/{ref['auguste']}?cousins=2")
+        de = [p[avec["champs"].index("ref")] for p in avec["personnes"]]
+        self.assertEqual(avec["personnes"][:len(nus["personnes"])], nus["personnes"])
+        ((ascendant, generation, communs, (membre,)),) = avec["cousins"]["fratries"]
+        nommer = lambda branche: [de[branche[0]], [nommer(b) for b in branche[1]]]  # noqa: E731
+        self.assertEqual((de[ascendant], generation, communs, nommer(membre)), (ref["pierre"], 2, 0, [ref["anne"], [[ref["noemie"], [[ref["marie"], []]]]]]))
+        self.assertEqual(self.lire(f"/api/arbre/{ref['jules']}?cousins=5")["cousins"]["nombres"][0], 1)
+        for refuse in ("6", "-1", "x"):
+            self.assertEqual(self.client.get(f"/api/arbre/{ref['jules']}?cousins={refuse}").status_code, 422, refuse)
+
     def test_refus(self):
         for chemin in ("/api/parente?de=1-I1&a=9-I9", "/api/liaison?de=1-I1&a=9-I9"):
             self.assertIn(self.client.get(chemin).status_code, (400, 404), chemin)

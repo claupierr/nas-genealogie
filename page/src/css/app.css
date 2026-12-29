@@ -285,6 +285,7 @@ summary { min-height: 32px; line-height: 32px; color: var(--texte-2); cursor: po
 input[type="range"] { width: 100%; height: 40px; margin: 0; accent-color: var(--focus); }
 .sans-cadre { display: contents; }  /* ne sert qu’à rendre ses boutons inertes d’un coup */
 .boite fieldset { margin: 0; padding: 0; border: 0; }
+#cousins .total { margin-left: auto; }
 .boite legend { padding: 0; font-weight: 500; }
 #verification { flex: 0 0 420px; min-height: 0; }
 #verification .segments { flex: none; }

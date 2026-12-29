@@ -13,7 +13,13 @@ export interface Couple { conjoint: PersonneLiee | null; enfants: PersonneLiee[]
 export interface PersonneLiee extends Personne {
   fin: number; metier: string; domaine: string | null; duree: number | null; mariage: number | null; enfants: number | null; consanguinite: number | null;
   parents?: (PersonneLiee | null | undefined)[]; couples?: Couple[]; fratrie?: PersonneLiee[]; relais?: boolean;
+  cousins?: { nombres: number[]; fratries: Fratrie[] };  // de la personne centrale seulement ; nombres : par degré, demandés ou non
 }
+
+// Oncle ou tante qui mène à un cousin, puis leurs enfants, jusqu'à ce cousin.
+export interface Noeud { personne: PersonneLiee; enfants: Noeud[] }
+// Frères et sœurs d'un ascendant ; communs : les parents partagés avec lui (0 : les deux, 1 : le père, 2 : la mère).
+export interface Fratrie { ascendant: PersonneLiee; generation: number; communs: number; membres: Noeud[] }
 
 export interface Lieu { commune: string; code: string; departement: string; pays: string; subdivision: string }
 

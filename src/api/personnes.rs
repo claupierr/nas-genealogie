@@ -4,6 +4,7 @@ use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 
 use super::commun::{Application, Demande, Lignee, Reponse, fait, rendre};
+use crate::calculs::cousins::{self, DEGRE_MAX, Noeud, Parents};
 use crate::calculs::{derivation, sablier};
 use crate::erreur::{Erreur, Resultat, introuvable, refus};
 use crate::rapprochement::identite::Identites;
@@ -30,13 +31,47 @@ struct Arbre<'a> {
     parents: Vec<(usize, Option<usize>, Option<usize>)>,
     couples: Vec<(usize, Option<usize>, Vec<usize>)>,
     fratrie: Vec<usize>,
+    cousins: Cousins,
+}
+
+#[derive(Serialize)]
+struct Cousins {
+    /// Combien à chaque degré, demandés ou non.
+    nombres: [usize; DEGRE_MAX],
+    /// [ascendant, sa génération, parents que ses frères et sœurs partagent avec lui (0 : les deux, 1 : le père, 2 : la mère), ceux qui mènent à un cousin]
+    fratries: Vec<(usize, usize, u8, Vec<Branche>)>,
+}
+
+/// Une personne, puis ses enfants qui mènent à un cousin.
+#[derive(Serialize)]
+struct Branche(usize, Vec<Branche>);
+
+/// Leurs personnes prennent un rang à la suite des autres.
+fn ranger(noeuds: &[Noeud], personnes: &mut Ensemble<Id>) -> Vec<Branche> {
+    noeuds.iter().map(|n| Branche(personnes.insert_full(n.personne).0, ranger(&n.enfants, personnes))).collect()
 }
 
 /// Tous les ascendants directs et tous les descendants. Listes compactes : une personne est désignée par son rang dans `personnes`, 0 pour la
-/// personne centrale. `parents` : [enfant, père, mère] ; `couples` : [personne, conjoint, enfants], dans l'ordre des unions.
+/// personne centrale. `parents` : [enfant, père, mère] ; `couples` : [personne, conjoint, enfants], dans l'ordre des unions. Paramètre
+/// `cousins` : jusqu'à quel degré joindre ceux de la même génération.
 pub fn lire_arbre(app: &Application, d: &Demande) -> Resultat<Reponse> {
+    let degre = match d.entier("cousins")?.map_or(Ok(0), usize::try_from) {
+        Ok(degre) if degre <= DEGRE_MAX => degre,
+        _ => return Err(Erreur::MalFormee(format!("cousins : de 0 à {DEGRE_MAX}"))),
+    };
     let (base, choisis) = app.bases()?;
-    let sablier = sablier::rassembler(&*app.memoire.graphe(&base)?, consultation::trouver(&base, &d.chemin)?);
+    let (graphe, centre) = (app.memoire.graphe(&base)?, consultation::trouver(&base, &d.chemin)?);
+    let mut sablier = sablier::rassembler(&graphe, centre);
+    let trouves = cousins::rassembler(&graphe, centre, degre);
+    let fratries = trouves.fratries.iter().filter_map(|f| {
+        let communs = match f.communs {
+            Parents::LesDeux => 0,
+            Parents::Pere => 1,
+            Parents::Mere => 2,
+        };
+        Some((sablier.personnes.get_index_of(&f.ascendant)?, f.generation, communs, ranger(&f.membres, &mut sablier.personnes)))
+    });
+    let cousins = Cousins { nombres: trouves.nombres, fratries: fratries.collect() };
     let (statistiques, coefficients) = (app.memoire.lignees(&base, &choisis)?, app.memoire.coefficients(&base)?);
     let rang = |p: Id| sablier.personnes.get_index_of(&p);
     let rangs = |personnes: &[Id]| personnes.iter().filter_map(|p| rang(*p)).collect::<Vec<_>>();
@@ -45,6 +80,7 @@ pub fn lire_arbre(app: &Application, d: &Demande) -> Resultat<Reponse> {
         parents: sablier.parents.iter().filter_map(|(p, (pere, mere))| Some((rang(*p)?, pere.and_then(rang), mere.and_then(rang)))).collect(),
         couples: couples.filter_map(|(p, conjoint, enfants)| Some((rang(p)?, conjoint.and_then(rang), rangs(enfants)))).collect(),
         fratrie: rangs(&sablier.fratrie),
+        cousins,
         lignee: Lignee::de(&sablier.personnes, &statistiques, &coefficients),
     })
 }

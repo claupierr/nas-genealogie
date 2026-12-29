@@ -1,6 +1,6 @@
 // Coloration des personnes d'une lignée selon une variable, sans page. Une couleur est un nom : une teinte de css/app.css ou d'une palette choisie,
 // `rang` et un numéro pour un nombre (donnees/palettes.ts), ou null si la valeur est inconnue.
-import type { PersonneLiee } from '../noyau/modeles.ts';
+import type { Noeud, PersonneLiee } from '../noyau/modeles.ts';
 import { limiter } from '../noyau/calcul.ts';
 import { fraction, prenom } from '../noyau/format.ts';
 import { SENS } from './filtres.ts';
@@ -38,7 +38,7 @@ export function colorer(variable: string, lignee: Lignee, sens: string | null = 
   if (variable === 'domaine') return parDomaine();
   if (variable === 'generation') {
     const crans = new Map<string, number>();
-    for (const vus of [bas, ...haut]) for (const [ref, { cran }] of vus) crans.set(ref, Math.min(cran, crans.get(ref) ?? Infinity));
+    for (const vus of [bas, ...haut, ...(centre ? [avecCousins(centre, haut[0])] : [])]) for (const [ref, { cran }] of vus) crans.set(ref, Math.min(cran, crans.get(ref) ?? Infinity));
     return graduer((p) => crans.get(p.ref) ?? 0, [0, Math.max(1, ...crans.values())], { unite: '' });
   }
   if (variable in NOMBRES) {
@@ -48,7 +48,7 @@ export function colorer(variable: string, lignee: Lignee, sens: string | null = 
     return graduer(valeur, etendue(connus), echelle);
   }
   if (bouts) return parCote(haut);
-  return parFamille(centre!, sens === SENS[1] ? new Map() : haut[0], sens === SENS[0] ? new Map() : bas);
+  return parFamille(centre!, sens === SENS[1] ? new Map() : avecCousins(centre!, haut[0]), sens === SENS[0] ? new Map() : bas);
 }
 
 const classes = (de: Coloration['de'], siennes: [string | null, string][]): Coloration => ({ de, legende: { classes: siennes } });
@@ -100,6 +100,20 @@ function remonter(depart: PersonneLiee): Atteintes {
   const vus: Atteintes = new Map([[depart.ref, { p: depart, cran: 0, voie: [] }]]);
   for (const { p, cran, voie } of vus.values()) {  // la liste s'allonge pendant le parcours
     for (const [k, q] of (p.parents ?? []).entries()) if (q && !vus.has(q.ref)) vus.set(q.ref, { p: q, cran: cran + 1, voie: cran < 2 ? [...voie, k] : voie });
+  }
+  return vus;
+}
+
+// Avec les cousins, et les oncles et tantes qui y mènent : chacun à sa génération, du côté de l'ascendant dont l'oncle est le frère.
+function avecCousins(centre: PersonneLiee, haut: Atteintes): Atteintes {
+  const vus = new Map(haut);
+  for (const { ascendant, generation, membres } of centre.cousins?.fratries ?? []) {
+    const { voie } = haut.get(ascendant.ref)!;
+    const suivre = ({ personne: p, enfants }: Noeud, cran: number) => {
+      if (!vus.has(p.ref)) vus.set(p.ref, { p, cran, voie });
+      for (const e of enfants) suivre(e, cran - 1);
+    };
+    for (const n of membres) suivre(n, generation);
   }
   return vus;
 }

@@ -3,6 +3,7 @@
 pub mod anomalies;
 pub mod branches;
 pub mod consanguinite;
+pub mod cousins;
 pub mod deplacements;
 pub mod derivation;
 pub mod estimation;

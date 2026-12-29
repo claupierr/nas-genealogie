@@ -3,7 +3,7 @@
 // droite est gardé, et où chaque bloc se tient au plus près de la personne à laquelle il se rattache : l'arbre reste serré près du centre.
 // Une génération dont personne n'est montré ne prend pas de hauteur.
 
-import type { PersonneLiee } from '../noyau/modeles.ts';
+import type { Fratrie, Noeud, PersonneLiee } from '../noyau/modeles.ts';
 
 export interface Cadre { x1: number; x2: number; y1: number; y2: number }
 export interface Mesures { l: number; h: number; ecart: number }
@@ -11,7 +11,8 @@ export interface Options { garde?: (p: PersonneLiee) => boolean; conjoints: bool
 export interface Carte {
   cle: string; personne: PersonneLiee | null; generation: number; rangee: number; x: number; y: number; l: number; h: number; cote: string; role?: string; places: number;
   suite?: Carte; centrale?: boolean; accolee?: boolean; numero?: number;
-  relais?: boolean; depart?: Depart; sautees?: number;  // d'un relais seulement, jamais dessiné
+  collateral?: boolean;  // un cousin, ou qui mène à lui
+  relais?: boolean; depart?: Depart; sautees?: number;  // un relais n'est jamais dessiné
 }
 interface Depart { haut: Carte; dx: number }
 export interface Lien { cle: string; haut: Carte; dx: number; bas: Carte; de: PersonneLiee | null; sautees: number }
@@ -19,26 +20,32 @@ export interface Disposition { cartes: Carte[]; liens: Lien[]; cadre: Cadre; pro
 export interface Chemin { cartes: Set<string>; liens: Set<string> }
 interface Groupe extends Depart { enfants: PersonneLiee[] }
 interface Bloc { cartes: Carte[]; attaches: Groupe[] }
+interface Collateral { noeud: Noeud; parent: Collateral | null; fratrie: Fratrie; carte?: Carte }
 
 // Une personne : { ref, sexe, parents: [père, mère] | absent, couples: [{ conjoint, enfants }] | absent, fratrie | absent } ; voir donnees/sablier.ts
 // et donnees/restriction.ts pour les relais.
 
 const PENTE = 0.06;         // hauteur entre deux rangées, par pixel du lien le plus étalé : les liens longs restent distincts
 const PAS_MAX = 600;
+const CROCHET = 16;         // au-dessus d'une fratrie dont les parents ne sont pas montrés : d'où partent les pointillés qui la réunissent
 
 /* options : { conjoints, fratries, carte: { l, h, centrale (largeur), ecart }, pas (hauteur d'une génération), proches: [ascendantes, descendantes] }
    → { cartes, liens, cadre (tout l'arbre), proche (générations proches) }
    carte : { cle, personne (null : parent inconnu), generation (négative au-dessus), x, y (milieu), l, h, cote ('', gauche, milieu, droite), role, places,
-     suite (carte ou relais voisin en direction du centre), centrale (personne mise en avant), accolee (conjoint d'un descendant) }
+     collateral, suite (carte ou relais voisin en direction du centre), centrale (personne mise en avant), accolee (conjoint d'un descendant) }
    lien : { cle, haut, dx, bas, de, sautees } : du bas de la carte `haut`, à `dx` de son milieu, au haut de la carte `bas`, à la couleur de la personne
      `de` ; `sautees` : générations écartées entre les deux, 0 pour un lien direct */
 export function disposer(centre: PersonneLiee, options: Options): Disposition {
   const { carte, pas } = options, { cartes, poser, relier, finir } = feuille(carte), largeurRelais = 2 * carte.ecart;
+  const poses: Collateral[] = [], places = new Map<Noeud, Carte>();
   const centrale = poser(centre, 0, 0, 0, { l: carte.centrale, centrale: true, rangee: 0 });
-  const bas = descendre(), haut = monter();
+  const bas = descendre(), collateraux = parAscendant(), fratries = new Map<Carte, (Carte | null)[]>();  // enfant → ses parents montrés
+  placerCousins(bas);
+  const haut = monter();
   if (options.fratries) placerFratrie(haut, bas);
+  relierCollateraux();
   const [ascendantes, descendantes] = options.proches;
-  return { ...finir(), proche: cadre(cartes.filter((c) => c.rangee >= -ascendantes && c.rangee <= descendantes)) };
+  return { ...finir(), proche: cadre(cartes.filter((c) => !c.collateral && !c.relais && c.rangee >= -ascendantes && c.rangee <= descendantes)) };
 
   // --- ascendants : renvoie d'où part le lien vers les enfants des parents de la personne centrale, { haut, dx }, ou null ---
   function monter(): Depart | null {
@@ -50,8 +57,15 @@ export function disposer(centre: PersonneLiee, options: Options): Disposition {
         for (const s of places) s.l = s.q?.relais ? largeurRelais : carte.l;
         return { enfant, places, montres, cible: enfant.x, x: 0, largeur: places.reduce((s, { l }) => s + l, carte.ecart) };
       });
-      const hauteur = ranger(blocs, pas);
-      if (blocs.some((b) => b.montres)) { y -= hauteur; rangee--; }
+      // la fratrie du père à gauche du couple, celle de la mère à droite : il reste accolé
+      const cotes = (enfant: Carte) => enfant.personne!.parents!.map((q) => (q ? collateraux.prendre(q, -generation) : []).map((c) => {
+        const xs = c.noeud.enfants.map((e) => places.get(e)!.x);
+        return { c, cible: (Math.min(...xs) + Math.max(...xs)) / 2, x: 0, largeur: largeurDuCollateral(c) + carte.ecart };
+      }));
+      const voisins = new Map(blocs.map((b) => [b, cotes(b.enfant)])), aCote = [...voisins.values()].flat(2);
+      const hauteur = ranger(blocs.flatMap((b) => { const [gauche, droite] = voisins.get(b)!; return [...gauche, b, ...droite]; }), pas);
+      if (blocs.some((b) => b.montres) || aCote.some(({ c }) => !c.noeud.personne.relais)) { y -= hauteur; rangee--; }
+      for (const { c, x } of aCote) poserCollateral(c, generation, x, y, rangee);
       suivantes = blocs.flatMap(({ enfant, places, x, largeur }) => {
         const vers = affichee(enfant), couple: Carte[] = [];
         let gauche = x - (largeur - carte.ecart) / 2;
@@ -67,6 +81,8 @@ export function disposer(centre: PersonneLiee, options: Options): Disposition {
         const depart = couple.length ? { haut: couple[0], dx: couple.length > 1 ? carte.l / 2 : 0 } : null;
         if (depart) relier(depart.haut, depart.dx, vers.carte, vers.sautees);
         if (enfant === centrale) parents = depart;
+        fratries.set(enfant, ['père', 'mère'].map((role) => couple.find((c) => c.role === role) ?? null));
+        for (const c of posees) if (c.personne) collateraux.situer(c, -generation);
         return posees;
       });
     }
@@ -78,6 +94,74 @@ export function disposer(centre: PersonneLiee, options: Options): Disposition {
     let sautees = 0;
     for (; c.relais; c = c.suite!) sautees++;
     return { carte: c, sautees };
+  }
+
+  // --- cousins, oncles et tantes : de bas en haut comme les ascendants, chacun au-dessus de ceux auxquels il mène ---
+
+  // Collatéraux de chaque ascendant, dans l'ordre de leur rangée. Un ascendant à plusieurs places n'en a qu'à la première.
+  function parAscendant() {
+    const connues = centre.cousins?.fratries ?? [], sommet = Math.max(0, ...connues.map((f) => f.generation)), listes = new Map<string, Collateral[]>(), vus = new Set<string>();
+    const cle = (p: PersonneLiee, generation: number) => `${generation} ${p.ref}`;
+    const enfantsDe = (c: Collateral) => c.noeud.enfants.map((noeud): Collateral => ({ noeud, parent: c, fratrie: c.fratrie }));
+    const reunir = (p: PersonneLiee, generation: number, mere: boolean): Collateral[] => {
+      if (generation > sommet || vus.has(cle(p, generation))) return [];
+      vus.add(cle(p, generation));
+      const siens = connues.filter((f) => f.ascendant === p && f.generation === generation).flatMap((fratrie) => fratrie.membres.map((noeud): Collateral => ({ noeud, parent: null, fratrie })));
+      const loin = (p.parents ?? []).flatMap((q, k) => (q ? reunir(q, generation + 1, k === 1) : [])).flatMap(enfantsDe), tous = mere ? [...siens, ...loin] : [...loin, ...siens];
+      listes.set(cle(p, generation), tous);
+      return tous;
+    };
+    const cousins = [0, 1].map((k) => { const q = centre.parents?.[k]; return q ? reunir(q, 1, k === 1).flatMap(enfantsDe) : []; });
+    const prendre = (p: PersonneLiee, generation: number) => { const liste = listes.get(cle(p, generation)) ?? []; listes.delete(cle(p, generation)); return liste; };
+    const situees = new Map<string, Carte>();  // la première place de chaque ascendant, celle de sa fratrie
+    const situer = (c: Carte, generation: number) => { const k = cle(c.personne!, generation); if (!situees.has(k)) situees.set(k, c); };
+    return { cousins, prendre, situer, place: ({ ascendant, generation }: Fratrie) => situees.get(cle(ascendant, generation)) };
+  }
+
+  function largeurDuCollateral({ noeud }: Collateral) { return noeud.personne.relais ? largeurRelais : carte.l; }
+
+  function poserCollateral(c: Collateral, generation: number, x: number, y: number, rangee: number) {
+    const { personne } = c.noeud;
+    c.carte = personne.relais ? { personne, relais: true, cle: '', x, y } as Carte : poser(personne, generation, x, y, { collateral: true, rangee });
+    places.set(c.noeud, c.carte);
+    poses.push(c);
+  }
+
+  // Les cousins, serrés de part et d'autre de la personne centrale et de ses frères et sœurs ; deux fratries se séparent d'un écart de plus.
+  function placerCousins({ cartes: bloc }: Bloc) {
+    const freres = options.fratries ? partager() : { aines: [], cadets: [] };
+    for (const [k, siens] of collateraux.cousins.entries()) {
+      const sens = k ? 1 : -1, bout = bloc.at(k ? -1 : 0)!, pris = (k ? freres.cadets : freres.aines).length;
+      let bord = bout.x + sens * (bout.l / 2 + pris * (carte.l + carte.ecart)), parent: Collateral | null = null;
+      for (const c of k ? siens : siens.toReversed()) {
+        bord += sens * (parent === c.parent ? carte.ecart : 3 * carte.ecart);
+        poserCollateral(c, 0, bord + sens * carte.l / 2, 0, 0);
+        bord += sens * carte.l;
+        ({ parent } = c);
+      }
+    }
+  }
+
+  function relierCollateraux() {
+    const crochets = new Map<Carte, Carte>();
+    for (const c of poses) {
+      if (c.carte!.relais) continue;
+      let sautees = 0, haut = c;
+      for (; haut.parent?.carte!.relais; haut = haut.parent) sautees++;
+      if (haut.parent) { relier(haut.parent.carte!, 0, c.carte!, sautees); continue; }
+      const frere = collateraux.place(c.fratrie);
+      if (!frere) continue;  // boucle dans les données : l'ascendant n'a pas été dessiné
+      const [pere, mere] = fratries.get(frere) ?? [null, null], { communs } = c.fratrie, commun = communs === 1 ? pere : communs === 2 ? mere : pere ?? mere;
+      if (commun) { relier(commun, communs === 0 && pere && mere ? carte.l / 2 : 0, c.carte!, sautees); continue; }
+      let crochet = crochets.get(frere);
+      if (!crochet) {
+        const vers = affichee(frere);
+        crochet = poser(null, frere.generation - 1, frere.x, frere.y - carte.h / 2 - CROCHET, { cle: `fratrie#${frere.cle}`, suite: vers.carte, relais: true, l: 0, h: 0, rangee: vers.carte.rangee });
+        crochets.set(frere, crochet);
+        relier(crochet, 0, vers.carte, vers.sautees + 1);
+      }
+      relier(crochet, 0, c.carte!, sautees + 1);
+    }
   }
 
   // --- descendants : renvoie le bloc de la personne centrale ---
@@ -128,16 +212,20 @@ export function disposer(centre: PersonneLiee, options: Options): Disposition {
   }
 
   // --- fratrie de la personne centrale : aînés à gauche de son bloc, cadets à droite ---
+  function partager() {
+    const naissance = (p: PersonneLiee) => p.naissance ?? 9999, freres = centre.fratrie ?? [], aine = (p: PersonneLiee) => naissance(p) <= naissance(centre);
+    return { aines: freres.filter(aine), cadets: freres.filter((p) => !aine(p)) };
+  }
+
   function placerFratrie(parents: Depart | null, { cartes: bloc }: Bloc) {
-    const naissance = (p: PersonneLiee) => p.naissance ?? 9999, bords: Record<number, number> = { '-1': bloc[0].x - bloc[0].l / 2, 1: bloc.at(-1)!.x + bloc.at(-1)!.l / 2 };
+    const { aines, cadets } = partager(), bords: Record<number, number> = { '-1': bloc[0].x - bloc[0].l / 2, 1: bloc.at(-1)!.x + bloc.at(-1)!.l / 2 };
     const poserFrere = (p: PersonneLiee, sens: number) => {
       const c = poser(p, 0, bords[sens] + sens * (carte.ecart + carte.l / 2), 0, { suite: parents?.haut ?? centrale, rangee: 0 });
       if (parents) relier(parents.haut, parents.dx, c);
       bords[sens] += sens * (carte.l + carte.ecart);
     };
-    const freres = centre.fratrie ?? [], aines = freres.filter((p) => naissance(p) <= naissance(centre));
     for (const p of aines.reverse()) poserFrere(p, -1);
-    for (const p of freres.filter((f) => naissance(f) > naissance(centre))) poserFrere(p, 1);
+    for (const p of cadets) poserFrere(p, 1);
   }
 }
 

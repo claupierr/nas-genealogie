@@ -81,6 +81,61 @@ Deno.test('centre à l’origine, parents au-dessus, enfants en dessous, aînés
   assert.ok(d.proche.x2 - d.proche.x1 < 1200 && d.cadre.x2 - d.cadre.x1 > 50000);
 });
 
+// Chaque ascendant, jusqu'à la génération donnée, a deux frères ; `petits` enfants à chacun, jusqu'aux cousins.
+function avecCousins(centre, degre, petits = 2) {
+  const noeud = (ref, g) => ({ personne: { ref, sexe: 'M' }, enfants: g ? Array.from({ length: petits }, (_, k) => noeud(`${ref}.${k}`, g - 1)) : [] }), fratries = [];
+  let ascendants = [centre];
+  for (let generation = 1; generation <= degre; generation++) {
+    ascendants = ascendants.flatMap((p) => p.parents ?? []);
+    for (const ascendant of ascendants) fratries.push({ ascendant, generation, communs: 0, membres: ['x', 'y'].map((k) => noeud(`${ascendant.ref}-${k}`, generation)) });
+  }
+  return { ...centre, cousins: { nombres: [], fratries } };
+}
+
+Deno.test('cousins : sur la rangée du centre, sans chevauchement à aucun degré ; les couples restent accolés, le reste de l’arbre est le même', () => {
+  const seul = disposer(famille(6, 2, 1), options());
+  for (const fratries of [true, false]) for (let degre = 1; degre <= 5; degre++) {
+    const d = disposer(avecCousins(famille(6, 2, 1), degre), options({ fratries }));
+    sansChevauchement(d);
+    const attendus = Array.from({ length: degre }, (_, k) => 2 ** (k + 1) * 2 * 2 ** (k + 1)).reduce((a, b) => a + b), cousins = d.cartes.filter((c) => c.collateral && c.generation === 0);
+    assert.equal(cousins.length, attendus);
+    assert.ok(cousins.every((c) => c.y === 0 && (c.x < 0) === c.personne.ref.startsWith('cp')), 'côté du père à gauche, de la mère à droite');
+    for (const c of d.cartes.filter((x) => x.role === 'père')) assert.ok(Math.abs(bord(c, 1) - bord(d.cartes.find((x) => x.role === 'mère' && x.suite === c.suite), -1)) < 1e-6);
+    // un lien pour chacun, d'un oncle ou du couple des parents communs
+    for (const c of d.cartes.filter((x) => x.collateral)) {
+      const [lien, ...autres] = d.liens.filter((l) => l.bas === c);
+      assert.equal(autres.length, 0);
+      const parent = c.personne.ref.split('.').slice(0, -1).join('.');
+      if (parent) assert.deepEqual([lien.haut.personne.ref, lien.dx, lien.sautees], [parent, 0, 0]);
+      else assert.deepEqual([lien.haut.personne.ref, lien.dx, lien.sautees], [`${c.personne.ref.split('-')[0]}p`, carte.l / 2, 0]);
+    }
+    if (fratries) assert.deepEqual(d.cartes.filter((c) => !c.collateral).map((c) => c.cle).sort(), seul.cartes.map((c) => c.cle).sort());
+    assert.deepEqual(d.cartes.filter((c) => c.generation > 0).map((c) => [c.cle, c.x, c.y]), seul.cartes.filter((c) => c.generation > 0).map((c) => [c.cle, c.x, c.y]));
+    const rangees = new Set(d.cartes.map((c) => c.y));
+    assert.equal(rangees.size, 9);  // aucune rangée de plus
+  }
+});
+
+Deno.test('cousins : l’ouverture reste sur les proches ; aucun, rien ne change', () => {
+  const centre = famille(4, 2, 1), vide = { ...centre, cousins: { nombres: [3], fratries: [] } };
+  assert.deepEqual(disposer(vide, options()).liens.map((l) => l.cle), disposer(centre, options()).liens.map((l) => l.cle));
+  const d = disposer(avecCousins(centre, 1, 40), options()), loin = Math.max(...d.cartes.filter((c) => c.collateral).map((c) => c.x));
+  assert.ok(d.proche.x2 < loin && d.cadre.x2 > loin);
+});
+
+Deno.test('demi-oncles : le lien part du seul parent partagé ; un ascendant à deux places n’a sa fratrie qu’une fois', () => {
+  const [gp, gm, x] = ['gp', 'gm', 'x'].map((ref) => ({ ref })), a = { ref: 'a', parents: [gp, gm] }, noeud = (ref, ...enfants) => ({ personne: { ref }, enfants });
+  const centre = { ref: 'c', parents: [a, { ref: 'b', parents: [null, x] }] };
+  const fratries = [[1, noeud('demi', noeud('d'))], [2, noeud('autre', noeud('e'))]].map(([communs, membre]) => ({ ascendant: a, generation: 1, communs, membres: [membre] }));
+  const d = disposer({ ...centre, cousins: { nombres: [], fratries } }, options());
+  sansChevauchement(d);
+  assert.deepEqual(['demi', 'autre'].map((r) => { const l = d.liens.find((v) => v.bas === de(d, r)); return [l.haut.personne.ref, l.dx]; }), [['gp', 0], ['gm', 0]]);
+  const z = { ref: 'z', parents: [{ ref: 'zp' }, null] }, double = { ref: 'c', parents: [{ ref: 'a', parents: [z, null] }, { ref: 'b', parents: [z, null] }] };
+  const deux = disposer({ ...double, cousins: { nombres: [], fratries: [{ ascendant: z, generation: 2, communs: 0, membres: [noeud('o', noeud('p', noeud('q')))] }] } }, options());
+  sansChevauchement(deux);
+  assert.deepEqual(['z', 'o', 'p', 'q'].map((r) => deux.cartes.filter((c) => c.personne?.ref === r).length), [2, 1, 1, 1]);
+});
+
 Deno.test('un parent inconnu garde sa place ; deux inconnus n’encombrent pas', () => {
   const { cartes } = disposer({ ref: 'c', parents: [{ ref: 'a', parents: [null, null] }, null] }, options());
   assert.deepEqual(cartes.map((c) => [c.cle, c.places]), [['c#0', 1], ['a#0', 1], ['inconnu#c#0', 1]]);
@@ -109,6 +164,12 @@ Deno.test('ranger : à leur place s’ils ne se gênent pas, sinon groupés auto
 Deno.test('réponse du serveur : les rangs deviennent des personnes', () => {
   const c = lireSablier({ champs: ['ref'], personnes: [['c'], ['a'], ['x'], ['e'], ['f']], parents: [[0, 1, null], [1, null, null]], couples: [[0, 2, [3]], [0, null, []]], fratrie: [4] });
   assert.deepEqual([c.parents[0].ref, c.parents[1], c.couples[0].conjoint.ref, c.couples[0].enfants[0].ref, c.couples[1], c.fratrie[0].ref], ['a', null, 'x', 'e', { conjoint: null, enfants: [] }, 'f']);
+});
+
+Deno.test('réponse du serveur : les cousins, avec ceux qui y mènent', () => {
+  const recu = { champs: ['ref'], personnes: [['c'], ['a'], ['o'], ['k']], parents: [[0, 1, null]], couples: [], fratrie: [], cousins: { nombres: [1, 0, 0, 0, 0], fratries: [[1, 1, 0, [[2, [[3, []]]]]]] } };
+  const { nombres, fratries: [f] } = lireSablier(recu).cousins;
+  assert.deepEqual([nombres[0], f.ascendant.ref, f.generation, f.communs, f.membres[0].personne.ref, f.membres[0].enfants[0].personne.ref], [1, 'a', 1, 0, 'o', 'k']);
 });
 
 Deno.test('fratrie : reliée au centre, sans en prendre l’aspect', () => {

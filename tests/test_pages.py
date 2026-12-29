@@ -58,7 +58,7 @@ class Pages(unittest.TestCase):
 
     def setUp(self):
         """Session vide, et sans limite de période : les familles de l'essai vont de 1582 à nos jours."""
-        self.session(personne=None, sens=None, population=None, branche=None, sexe=None, perimetre=None, mode=None, prenoms=None, coloration=None, degrade=None, palette=None, rotation=None,
+        self.session(personne=None, sens=None, population=None, branche=None, sexe=None, perimetre=None, cousins=None, mode=None, prenoms=None, coloration=None, degrade=None, palette=None, rotation=None,
                      bulle_min=None, bulle_max=None, trait_min=None, trait_max=None, faits=None, cercle_min=None, cercle_max=None, regroupement=None, de="tout", a="tout", barre_de="tout", barre_a="tout")
 
     def onglet(self, largeur, hauteur):
@@ -290,6 +290,41 @@ class Pages(unittest.TestCase):
         self.assertEqual(n.evaluer("[document.documentElement.scrollWidth, document.querySelector('#contenu').scrollWidth - document.querySelector('#contenu').clientWidth]"), [360, 0])
         n.toucher(*n.centre(".voir-branches"))
         n.attendre("location.search.includes('lien=')")
+
+    def test_cousins(self):
+        """Bouton « Cousins » : combien à chaque degré, les ajouter, le choix retenu ; absent d'un lien."""
+        n = self.ouvrir("?personne=1-I6")  # Auguste : Marie est issue de germains, et son épouse
+        marie = "document.querySelectorAll('.personne[data-ref=\"1-I7\"]').length"
+        self.assertEqual(n.evaluer(marie), 1)
+        n.cliquer("#montrer-cousins")
+        n.attendre("document.querySelector('#cousins:popover-open')")
+        self.assertEqual(n.evaluer("[...document.querySelectorAll('#cousins label')].map((l) => l.innerText.trim().replace(/\\s+/g, ' ') + (l.querySelector('input').disabled ? ' -' : ''))"),
+                         ["Aucun", "Germains 0 -", "Issus de germains 1", "3e degré 0 -", "4e degré 0 -", "5e degré 0 -"])
+        n.cliquer("#cousins input[value='2']")
+        n.attendre(f"{marie} === 2 && {IMMOBILE} && {NOMS}.includes('Anne') && {NOMS}.includes('Noémie')")
+        self.retenu("cousins", "2")
+        self.assertTrue(n.evaluer("document.querySelector('#cousins').matches(':popover-open') && document.querySelector('#montrer-cousins').matches('.actif')"))
+        n = self.ouvrir("?personne=1-I14")  # Jules : le choix suit, Noémie est sa cousine germaine
+        n.attendre(f"{NOMS}.includes('Noémie') && {IMMOBILE}")
+        n.evaluer(TOUCHER % "1-I15")  # la toucher la met au centre
+        n.attendre(f"document.querySelector('.centrale b').textContent === 'Noémie' && {NOMS}.includes('Jules') && {IMMOBILE}")
+        n.evaluer("history.back()")
+        n.attendre(f"document.querySelector('.centrale b').textContent === 'Jules' && {IMMOBILE}")
+        n.cliquer("#lier")
+        n.attendre("!document.querySelector('#montrer-cousins').offsetHeight")
+
+    def test_cousins_telephone(self):
+        """Un bouton de plus : tous restent dans l'arbre et se touchent, même sur un petit téléphone."""
+        n = self.ouvrir("?personne=1-I14&cousins=1", 360, 640)
+        self.assertEqual(n.evaluer("""(() => { const a = document.querySelector('#arbre').getBoundingClientRect();
+            return [...document.querySelectorAll('.commandes button')].filter((b) => b.offsetHeight).filter((b) => { const c = b.getBoundingClientRect(), x = c.left + c.width / 2, y = c.top + c.height / 2;
+              return c.top < a.top || c.left < a.left || c.right > a.right || c.bottom > a.bottom || !b.contains(document.elementFromPoint(x, y)); }).map((b) => b.id); })()"""), [])
+        n.toucher(*n.centre("#montrer-cousins"))
+        n.attendre("document.querySelector('#cousins:popover-open')")
+        n.attendre(n.ANIMATIONS_FINIES)
+        self.assertTrue(n.evaluer("(() => { const c = document.querySelector('#cousins').getBoundingClientRect(); return c.left >= 0 && c.right <= 360 && c.top >= 0 && c.bottom <= 640; })()"))
+        n.toucher(*n.centre("#cousins input[value='0']"))
+        n.attendre(f"!{NOMS}.includes('Noémie') && !location.search.includes('cousins') && {IMMOBILE}")
 
     def test_deplacer_et_zoomer(self):
         n = self.ouvrir()

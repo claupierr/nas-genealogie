@@ -22,6 +22,22 @@ Deno.test('tout montré : rien ne change', () => {
   assert.deepEqual(relies(tout.monter()), relies(lireCiel(c, 'ascendants')));
 });
 
+Deno.test('cousins : hors période, un cousin disparaît, un oncle devient un pointillé ; leurs parents communs absents, un crochet réunit la fratrie', () => {
+  const noeud = (ref, ...enfants) => ({ personne: p(ref), enfants });
+  const fratries = [{ ascendant: pere, generation: 1, communs: 0, membres: [noeud('oncle', noeud('k1'), noeud('k2')), noeud('tante', noeud('k3'))] },
+    { ascendant: pp, generation: 2, communs: 0, membres: [noeud('go', noeud('po', noeud('k4')))] }];
+  const avec = { ...c, cousins: { nombres: [3, 1, 0, 0, 0], fratries } }, tous = 'p m pp pm mp ppp ppm oncle tante go po k1 k2 k3 k4';
+  const vers = (d, ...refs) => liens(d).filter((l) => refs.some((ref) => l.includes(`>${ref}#0 `)));
+  assert.deepEqual(vers(reduire(avec, tous), 'oncle', 'k1', 'go', 'po', 'k4'), ['go#0>po#0 0', 'oncle#0>k1#0 0', 'po#0>k4#0 0', 'pp#0>oncle#0 0', 'ppp#0>go#0 0']);
+  const sansOncle = reduire(avec, tous.replace('oncle ', '').replace('po ', '').replace('k3 ', ''));
+  assert.deepEqual(vers(sansOncle, 'k1', 'k2', 'k4'), ['go#0>k4#0 1', 'pp#0>k1#0 1', 'pp#0>k2#0 1']);
+  assert.ok(!cartes(sansOncle).includes('tante') && !cartes(sansOncle).includes('k3'));  // elle ne mène plus à personne
+  const sansGrandsParents = reduire(avec, 'p m oncle k1 k4');
+  assert.deepEqual(vers(sansGrandsParents, 'p', 'oncle', 'k1', 'k4'), ['fratrie#p#0>oncle#0 1', 'fratrie#p#0>p#0 1', 'fratrie#p#0>père>k4#0 3', 'fratrie#p#0>père>p#0 2', 'oncle#0>k1#0 0']);  // k4 : par la fratrie du grand-père, écarté lui aussi
+  const seul = reduire(avec, 'k1');  // plus un seul ascendant : relié au centre lui-même
+  assert.deepEqual([cartes(seul).includes('k1#0'), liens(seul).map((l) => l.replace(/^.*>/, '>'))], [true, ['>c#0 2', '>k1#0 2']]);
+});
+
 Deno.test('coupure en haut : la lignée s’arrête, sans « Inconnu » ; le centre reste, même hors période', () => {
   const haut = reduire(c, 'p m');
   assert.equal(cartes(haut), 'c#0 m#0 p#0');

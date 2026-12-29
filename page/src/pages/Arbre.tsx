@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { TELEPHONE, changerAdresse } from '../noyau/adresse.ts';
 import { envoyer } from '../noyau/api.ts';
 import { useDernier, useMedia, useParametre, useRetour, useTitre } from '../noyau/crochets.ts';
-import { nomComplet, prenom } from '../noyau/format.ts';
+import { nombre, nomComplet, prenom } from '../noyau/format.ts';
 import { signaler, tenter } from '../noyau/message.ts';
 import type { Fiche, Personne, PersonneLiee, Reglages } from '../noyau/modeles.ts';
 import { colorer } from '../donnees/coloration.ts';
@@ -15,7 +15,7 @@ import { chargerLiaison, chercherPlace, disposerLiaison } from '../donnees/liais
 import { restreindre } from '../donnees/restriction.ts';
 import { charger } from '../donnees/sablier.ts';
 import { Case } from '../rendu/champs.tsx';
-import { Rond } from '../rendu/elements.tsx';
+import { Discret, Rond } from '../rendu/elements.tsx';
 import { BoutonFiltrer, Filtres } from '../rendu/filtres.tsx';
 import { AvecFrise } from '../rendu/frise.tsx';
 import { ChoixCouleur, useTeintes, useVariable } from '../rendu/legende.tsx';
@@ -34,16 +34,18 @@ interface Vu { arbre: ArbreCharge; fiche: Fiche; places: Places | null; lie: boo
 
 const nommer = (p: Personne): Nomme => ({ prenom: prenom(p), complet: nomComplet(p) });
 const allerAuLien = (k: number, ref: string, autre: string) => changerAdresse({ personne: ref, lien: autre, bout: k === 1 ? 1 : null });
+const COUSINS = ['Germains', 'Issus de germains', '3e degré', '4e degré', '5e degré'];  // comme calculs/cousins.rs
+const lireCousins = (texte: string | null) => (/^[1-5]$/.test(texte ?? '') ? texte : null);
 const garder = (centre: string | undefined, filtres: Filtrage) => (p: PersonneLiee) => p.ref === centre || retenue(p, filtres);
 
 // L'arbre d'une personne, ou son lien avec l'autre.
-async function chargerArbre(ref: string, liees: [string, string] | null, cle: string): Promise<ArbreCharge> {
+async function chargerArbre(ref: string, liees: [string, string] | null, cousins: string | null, cle: string): Promise<ArbreCharge> {
   const liaison = liees && await chargerLiaison(...liees);
   if (liaison?.chemin.length) {
     return { cle, lien: true, lignee: { bouts: [liaison.chemin[0], liaison.chemin.at(-1)!] }, placer: (o) => disposerLiaison(liaison, o), avis: liaison.sang ? '' : 'Aucun ancêtre commun connu : lien par mariage.' };
   }
-  const centre = await charger(ref);
-  return { cle, lien: false, centre: centre.ref, lignee: { centre }, placer: (o) => disposer(restreindre(centre, o.garde!), o), avis: liees ? 'Aucun lien connu entre ces deux personnes.' : '' };
+  const centre = await charger(ref, cousins);
+  return { cle, lien: false, centre: centre.ref, lignee: { centre }, cousins: centre.cousins!.nombres, placer: (o) => disposer(restreindre(centre, o.garde!), o), avis: liees ? 'Aucun lien connu entre ces deux personnes.' : '' };
 }
 
 export default function Arbre() {
@@ -60,11 +62,11 @@ export default function Arbre() {
 
   // --- Personne et arbre à dessiner ---
   const noms = useRef(new Map<string, Nomme>()), [vu, setVu] = useState<Vu | null>(null), [version, setVersion] = useState(0), numero = useRef(0);
-  const cle = lie ? `${un} ${deux}` : ref;
+  const cousins = lireCousins(useParametre('cousins')), cle = lie ? `${un} ${deux}` : `${ref} ${cousins ?? ''}`;
   useEffect(() => {
     const mien = ++numero.current, relire = vu?.version !== version, memeArbre = !relire && vu?.arbre.cle === cle, connus = noms.current;
     void tenter(async () => {
-      const [arbre, fiche] = await Promise.all([memeArbre ? vu.arbre : chargerArbre(ref, lie ? [un!, deux!] : null, cle), !relire && vu?.fiche.ref === ref ? vu.fiche : chargerFiche(ref),
+      const [arbre, fiche] = await Promise.all([memeArbre ? vu.arbre : chargerArbre(ref, lie ? [un!, deux!] : null, cousins, cle), !relire && vu?.fiche.ref === ref ? vu.fiche : chargerFiche(ref),
         ...[un, deux].filter((r) => r && r !== ref && !connus.has(r)).map(async (r) => { connus.set(r!, nommer(await chargerFiche(r!))); })]);
       if (mien !== numero.current) return;  // une autre personne a été choisie entre-temps
       connus.set(ref, nommer(fiche));
@@ -73,7 +75,7 @@ export default function Arbre() {
       if (lie) change.current = null;
       if (!memeArbre && arbre.avis) signaler(arbre.avis);
     });
-  }, [ref, cle, un, deux, lie, version]);
+  }, [ref, cle, un, deux, lie, cousins, version]);
   useEffect(() => () => { numero.current++; }, []);
 
   const quitterLien = () => { setAttente(null); setPlace(null); change.current = null; };
@@ -172,9 +174,19 @@ export default function Arbre() {
                     <Rond picto="arbre" titre="Voir tout l’arbre" id="tout-voir" onClick={() => scene.current!.toutVoir()} />
                     <BoutonFiltrer cle="branche" />
                     <Rond picto="reglages" titre="Réglages d’affichage" popoverTarget="affichage" />
+                    <Rond picto="personnes" titre="Cousins" id="montrer-cousins" className={cousins ? 'rond actif' : 'rond'} hidden={!!places} popoverTarget="cousins" />
                   </div>
                   <PastilleLien noms={vu?.places?.map((r) => (r ? noms.current.get(r) ?? null : null)) ?? null} active={vu?.places ? attendue : null} annonce={annonce} surBouton={basculerLien}
                     surPlace={(k) => { setPlace(place === k ? null : k); setAnnonce(null); }} surRecherche={() => chercherPersonne(choisir)} surPoubelle={viderPlace} surFinAnnonce={() => setAnnonce(null)} />
+                </div>
+                <div id="cousins" className="boite de-cote" popover="auto">
+                  <fieldset><legend>Cousins de la même génération</legend>
+                    {[null, ...COUSINS].map((nom, k) => {
+                      const n = k ? arbre?.cousins?.[k - 1] ?? 0 : null, choisi = String(k) === (cousins ?? '0');
+                      return <label key={k} className={n === 0 ? 'discret' : undefined}><input type="radio" name="cousins" value={k} checked={choisi} disabled={n === 0 && !choisi} onChange={() => changerAdresse({ cousins: k || null })} /> {nom ?? 'Aucun'}{n !== null && <span className="total">{nombre(n)}</span>}</label>;
+                    })}
+                  </fieldset>
+                  <Discret>Chaque degré comprend les plus proches.</Discret>
                 </div>
                 <div id="affichage" className="boite" popover="auto">
                   {reglage('conjoints', 'Conjoints')}

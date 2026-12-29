@@ -60,6 +60,14 @@ Deno.test('nombres : gradient continu sur toute la lignée, valeur folle ramené
   assert.deepEqual([{ domaine: 'Commerce, transport' }, { domaine: 'Autre' }, { domaine: null }].map(colorer('domaine', { centre }).de), ['domaine-3', 'gris', null]);
 });
 
+Deno.test('cousins : la couleur du côté par lequel ils sont liés, la génération de chacun', () => {
+  const [pp, pm, mp, mm] = ['pp', 'pm', 'mp', 'mm'].map((r) => personne(r)), [pere, mere] = [personne('p', { parents: [pp, pm] }), personne('m', { parents: [mp, mm] })], noeud = (ref, ...enfants) => ({ personne: personne(ref), enfants });
+  const fratries = [[pere, 1, noeud('oncle', noeud('k1'))], [pm, 2, noeud('go', noeud('po', noeud('k2')))], [mm, 2, noeud('gt', noeud('pt', noeud('k3')))]].map(([ascendant, generation, n]) => ({ ascendant, generation, communs: 0, membres: [n] }));
+  const centre = personne('c', { parents: [pere, mere], cousins: { nombres: [], fratries } }), { de } = colorer('branche', { centre }), par = colorer('generation', { centre }).de;
+  assert.deepEqual(['oncle', 'k1', 'go', 'po', 'k2', 'k3'].map((ref) => de({ ref })), ['pere', 'pere', 'branche-1', 'branche-1', 'branche-1', 'mere']);
+  assert.deepEqual([par({ ref: 'k1' }), par({ ref: 'oncle' }), par({ ref: 'go' })], [par(centre), par(pere), par(pp)]);
+});
+
 Deno.test('consanguinité : une échelle qui double, écrite en fractions ; rien à graduer si personne n’est concerné', () => {
   const parents = [1 / 4, 1 / 64, 1 / 1024, 1 / 524288, null].map((consanguinite, k) => personne(`${k}`, { consanguinite }));
   const centre = parents.reduceRight((suite, p) => Object.assign(p, { parents: [suite, null] }), null), { de, legende } = colorer('consanguinite', { centre });
