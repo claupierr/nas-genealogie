@@ -262,6 +262,8 @@ class Pages(unittest.TestCase):
         self.assertGreater(xs[-1] - xs[0], 160)  # 120 px sous le doigt, le reste sur l'élan
         self.assertEqual(xs, sorted(xs))
         for x0, x1 in ((60, 200), (200, 60), (200, 60)):  # vers un coin sans carte : la course est raccourcie
+            n.evaluer("document.querySelector('#recadrer').click()")  # sinon le doigt seul, d'un glissé à l'autre, sortirait de l'arbre
+            n.evaluer(f"(async () => {{ {immobile}; }})()")
             n.glisser_doigt(x0, 300, x1, 300 + 2 * (x1 - x0), 60)
             n.evaluer(f"(async () => {{ {immobile}; }})()")
             n.attendre(f"{CARTES} > 0")  # posées juste après l'arrêt
