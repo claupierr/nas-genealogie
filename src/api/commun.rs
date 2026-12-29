@@ -8,6 +8,7 @@ use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use super::memoire::Memoire;
+use crate::calculs::consanguinite::Coefficients;
 use crate::calculs::profil::{self, Profil};
 use crate::calculs::statistiques::{Sens, Statistiques};
 use crate::calculs::vies::Population;
@@ -44,10 +45,12 @@ impl Application {
     }
 }
 
-/// Faits de la carte et mesures des statistiques, calculés d'avance : la première ouverture n'attend pas.
+/// Faits de la carte, mesures des statistiques et parents apparentés, calculés d'avance : la première ouverture n'attend pas.
 pub fn preparer(emplacements: &Emplacements, memoire: &Memoire) -> Resultat<()> {
     if emplacements.base.exists() {
-        memoire.statistiques(&arbre::ouvrir(&emplacements.base)?, &choix::ouvrir(&emplacements.choix)?)?;
+        let base = arbre::ouvrir(&emplacements.base)?;
+        memoire.coefficients(&base)?;
+        memoire.statistiques(&base, &choix::ouvrir(&emplacements.choix)?)?;
     }
     Ok(())
 }
@@ -209,6 +212,7 @@ impl Serialize for Ligne<'_> {
             s.serialize_element(&p.duree)?;
             s.serialize_element(&p.mariage)?;
             s.serialize_element(&p.enfants)?;
+            s.serialize_element(&p.consanguinite)?;
         }
         s.end()
     }
@@ -222,9 +226,9 @@ pub struct Lignee<'a> {
 }
 
 impl<'a> Lignee<'a> {
-    pub fn de(personnes: impl IntoIterator<Item = &'a Id>, statistiques: &'a Statistiques) -> Self {
+    pub fn de(personnes: impl IntoIterator<Item = &'a Id>, statistiques: &'a Statistiques, coefficients: &Coefficients) -> Self {
         let s = statistiques;
-        let ligne = |p: &Id| Ligne { profil: Some(profil::decrire(&s.mesures, &s.graphe, *p)), ..Ligne::de(&s.population, *p) };
+        let ligne = |p: &Id| Ligne { profil: Some(profil::decrire(&s.mesures, &s.graphe, coefficients, *p)), ..Ligne::de(&s.population, *p) };
         Self { champs: CHAMPS_PERSONNE.into_iter().chain(profil::CHAMPS).collect(), personnes: personnes.into_iter().map(ligne).collect() }
     }
 }

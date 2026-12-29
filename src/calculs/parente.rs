@@ -125,6 +125,11 @@ pub fn decrire(graphe: &Graphe, suite: &[Id], femme: impl Fn(Id) -> bool) -> Vec
     etapes
 }
 
+/// Nom d'un lien de sang de a à b, dont on connaît les générations.
+pub fn nom_du_lien(graphe: &Graphe, (a, b): (Id, Id), montees: i64, descentes: i64, femme: bool) -> String {
+    nommer(montees, descentes, femme, !graphe.fratrie_entiere(a, b))
+}
+
 /// Nom du lien de sang le plus proche de a à b, s'il existe.
 pub fn par_le_sang(graphe: &Graphe, a: Id, b: Id, femme: bool) -> Option<String> {
     if a == b {
@@ -132,7 +137,7 @@ pub fn par_le_sang(graphe: &Graphe, a: Id, b: Id, femme: bool) -> Option<String>
     }
     let (de_a, de_b) = (graphe.ascendants(a), graphe.ascendants(b));
     let (_, montees, descentes) = de_a.iter().filter_map(|(x, n)| de_b.get(x).map(|m| (n + m, *n, *m))).min()?;
-    Some(nommer(montees, descentes, femme, !graphe.fratrie_entiere(a, b)))
+    Some(nom_du_lien(graphe, (a, b), montees, descentes, femme))
 }
 
 #[cfg(test)]

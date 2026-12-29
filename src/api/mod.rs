@@ -42,6 +42,7 @@ pub fn routes() -> Router<Partagee> {
         .route("/api/centrale", servir(PUT, personnes::definir_centrale))
         .route("/api/parente", servir(GET, liens::lire_parente))
         .route("/api/liaison", servir(GET, liens::lire_liaison))
+        .route("/api/consanguinite/{ref}", servir(GET, liens::lire_consanguinite))
         .route("/api/carte", servir(GET, carte::lire_carte))
         .route("/api/carte/lieu", servir(GET, carte::lire_lieu))
         .route("/api/parcours/{ref}", servir(GET, carte::lire_parcours))

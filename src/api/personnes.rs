@@ -37,7 +37,7 @@ struct Arbre<'a> {
 pub fn lire_arbre(app: &Application, d: &Demande) -> Resultat<Reponse> {
     let (base, choisis) = app.bases()?;
     let sablier = sablier::rassembler(&*app.memoire.graphe(&base)?, consultation::trouver(&base, &d.chemin)?);
-    let statistiques = app.memoire.lignees(&base, &choisis)?;
+    let (statistiques, coefficients) = (app.memoire.lignees(&base, &choisis)?, app.memoire.coefficients(&base)?);
     let rang = |p: Id| sablier.personnes.get_index_of(&p);
     let rangs = |personnes: &[Id]| personnes.iter().filter_map(|p| rang(*p)).collect::<Vec<_>>();
     let couples = sablier.couples.iter().flat_map(|(p, unions)| unions.iter().map(|(conjoint, enfants)| (*p, conjoint, enfants)));
@@ -45,7 +45,7 @@ pub fn lire_arbre(app: &Application, d: &Demande) -> Resultat<Reponse> {
         parents: sablier.parents.iter().filter_map(|(p, (pere, mere))| Some((rang(*p)?, pere.and_then(rang), mere.and_then(rang)))).collect(),
         couples: couples.filter_map(|(p, conjoint, enfants)| Some((rang(p)?, conjoint.and_then(rang), rangs(enfants)))).collect(),
         fratrie: rangs(&sablier.fratrie),
-        lignee: Lignee::de(&sablier.personnes, &statistiques),
+        lignee: Lignee::de(&sablier.personnes, &statistiques, &coefficients),
     })
 }
 

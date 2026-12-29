@@ -1,6 +1,7 @@
 //! Ce qui relie deux personnes, pour le dessiner : leurs deux ascendances jusqu'aux ancêtres communs les plus proches, sinon le chemin par
 //! mariage.
 
+use super::consanguinite::{Branche, branches};
 use super::parente::{self, Pas};
 use crate::stockage::graphe::Graphe;
 use crate::tables::{Ensemble, Id, Table};
@@ -16,6 +17,8 @@ pub struct Liaison {
     pub parents: Table<Id, (Option<Id>, Option<Id>)>,
     /// Ils ont un ancêtre commun.
     pub sang: bool,
+    /// Tous leurs liens de sang, le chemin compris.
+    pub branches: Vec<Branche>,
 }
 
 /// Ancêtre → (générations au plus court, son enfant sur cette ligne), la personne comprise.
@@ -43,10 +46,15 @@ pub fn relier(graphe: &Graphe, a: Id, b: Id) -> Liaison {
     let plus_proche = de_a.iter().filter_map(|(x, (n, _))| de_b.get(x).map(|(m, _)| (n + m, *n, *m, *x))).min();
     let mut parents: Table<Id, (Option<Id>, Option<Id>)> = Table::default();
     let mut pas = Vec::new();
+    let branches = if plus_proche.is_some() { branches(graphe, a, b).trouvees } else { Vec::new() };
     let chemin = if let Some((_, montees, descentes, ancetre)) = plus_proche {
         pas.extend((0..montees).map(|_| Pas::Monte).chain((0..descentes).map(|_| Pas::Descend)));
         for (ascendance, limite) in [(&de_a, montees), (&de_b, descentes)] {
             parents.extend(ascendance.iter().filter(|(_, (n, _))| *n < limite).filter_map(|(p, _)| Some((*p, graphe.pere_et_mere(*p)?))));
+        }
+        // une branche plus longue que le chemin monte au-delà
+        for p in branches.iter().flat_map(|b| &b.lignes).flat_map(|l| &l[..l.len() - 1]) {
+            parents.extend(graphe.pere_et_mere(*p).map(|couple| (*p, couple)));
         }
         let mut chemin = ligne(&de_a, ancetre);
         chemin.reverse();
@@ -68,7 +76,7 @@ pub fn relier(graphe: &Graphe, a: Id, b: Id) -> Liaison {
         chemin
     };
     let personnes = chemin.iter().chain(parents.keys()).copied().chain(parents.values().flat_map(|(pere, mere)| [*pere, *mere]).flatten()).collect();
-    Liaison { personnes, chemin, pas, parents, sang: plus_proche.is_some() }
+    Liaison { personnes, chemin, pas, parents, sang: plus_proche.is_some(), branches }
 }
 
 #[cfg(test)]
@@ -108,6 +116,15 @@ mod tests {
         assert_eq!((l.parents[&9], l.parents[&8]), ((Some(40), None), (Some(40), None)));
         let l = relier(&g, 1, 99);
         assert!(l.chemin.is_empty() && l.parents.is_empty() && !l.sang);
+    }
+
+    /// 9 descend de 1 et 2 par son père, et par sa mère à une génération de plus : de quoi dessiner aussi cette ligne-là.
+    #[test]
+    fn branche_plus_longue() {
+        let l = relier(&graphe(&[(1, 2, &[3, 4]), (4, 5, &[6]), (3, 6, &[9])]), 9, 1);
+        assert_eq!(l.chemin, [9, 3, 1]);
+        assert_eq!(l.branches.iter().map(|b| b.lignes[0].clone()).collect::<Vec<_>>(), [vec![9, 3, 1], vec![9, 6, 4, 1]]);
+        assert_eq!(l.parents[&4], (Some(1), Some(2)));
     }
 
     /// Une boucle ne bloque pas ; un fichier donne une autre mère : le chemin par elle reste une descente, avec son couple.

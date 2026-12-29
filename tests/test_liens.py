@@ -27,9 +27,9 @@ class Liens(unittest.TestCase):
     def test_profil(self):
         """De quoi colorer chaque personne : métier et domaine, âges, enfants ; None pour l'inconnu."""
         r = self.lire("/api/arbre/1-I1")
-        lues = {p["ref"]: [p[c] for c in ("metier", "domaine", "duree", "mariage", "enfants")] for p in (dict(zip(r["champs"], ligne)) for ligne in r["personnes"])}
-        self.assertEqual(lues["1-I1"], ["Instituteur", "Administration, école, santé", 75, 28, 1])
-        self.assertEqual(lues["1-I10"], [None, None, None, None, 1])
+        lues = {p["ref"]: [p[c] for c in ("metier", "domaine", "duree", "mariage", "enfants", "consanguinite")] for p in (dict(zip(r["champs"], ligne)) for ligne in r["personnes"])}
+        self.assertEqual(lues["1-I1"], ["Instituteur", "Administration, école, santé", 75, 28, 1, 1 / 64])
+        self.assertEqual(lues["1-I10"], [None, None, None, None, 1, None])
 
     def test_parente(self):
         lien = self.lire("/api/parente?de=1-I1&a=1-I4")
@@ -38,6 +38,35 @@ class Liens(unittest.TestCase):
         self.assertIsNone(lien["sang"])
         self.assertEqual([e["lien"] for e in self.lire("/api/parente?de=1-I5&a=1-I3")["etapes"]], ["conjoint", "fille"])
         self.assertEqual(self.lire("/api/parente?de=1-I3&a=1-I3")["etapes"], [])
+
+    def test_parents_apparentes(self):
+        """Auguste et Marie, les parents d'Henri, sont cousins issus de germains par Antoine et Claudine."""
+        ref = {cle: f"1-I{[p[0] for p in fictif.MOREL].index(cle) + 1}" for cle in ("henri", "auguste", "marie", "antoine", "claudine", "emile")}
+        r = self.lire(f"/api/consanguinite/{ref['henri']}")
+        self.assertEqual((r["coefficient"], r["pere"]["ref"], r["mere"]["ref"], r["total"], r["ancetres"]), (1 / 64, ref["auguste"], ref["marie"], 1, []))
+        (branche,) = r["branches"]
+        self.assertEqual((branche["lien"], branche["montees"], branche["descentes"]), ("cousin issu de germains", 3, 3))
+        self.assertEqual([a["ref"] for a in branche["ancetres"]], [ref["antoine"], ref["claudine"]])
+        self.assertEqual((len(branche["chemin"]), branche["chemin"][0], branche["chemin"][-1]), (7, ref["auguste"], ref["marie"]))
+        r = self.lire(f"/api/consanguinite/{ref['emile']}")  # son père, oui ; lui, non
+        self.assertEqual((r["coefficient"], r["branches"], [(p["ref"], c) for p, c in r["ancetres"]]), (None, [], [(ref["henri"], 1 / 64)]))
+        r = self.lire(f"/api/consanguinite/{ref['antoine']}")
+        self.assertEqual((r["coefficient"], r["pere"], r["mere"], r["ancetres"]), (None, None, None, []))
+        self.assertEqual(self.client.get("/api/consanguinite/9-I9").status_code, 404)
+
+    def test_toutes_les_branches(self):
+        """Henri descend d'Antoine par son père et par sa mère : la phrase et le dessin ont les deux lignes."""
+        henri, antoine = (f"1-I{[p[0] for p in fictif.MOREL].index(cle) + 1}" for cle in ("henri", "antoine"))
+        r = self.lire(f"/api/parente?de={henri}&a={antoine}")
+        self.assertEqual((r["total"], [b["lien"] for b in r["branches"]]), (2, ["arrière-arrière-petit-fils"] * 2))
+        self.assertEqual({(b["chemin"][0], b["chemin"][-1], len(b["chemin"])) for b in r["branches"]}, {(henri, antoine, 5)})
+        r = self.lire(f"/api/liaison?de={henri}&a={antoine}")
+        ref = [p[r["champs"].index("ref")] for p in r["personnes"]]
+        lignes = [[[ref[k] for k in ligne] for ligne in b] for b in r["branches"]]
+        self.assertEqual(([b[1] for b in lignes], len({tuple(b[0]) for b in lignes})), ([[antoine]] * 2, 2))
+        self.assertIn([ref[k] for k in r["chemin"]], [b[0] for b in lignes])
+        r = self.lire("/api/parente?de=1-I5&a=1-I3")  # par alliance seulement
+        self.assertEqual((r["branches"], r["total"]), ([], 0))
 
     def test_refus(self):
         for chemin in ("/api/parente?de=1-I1&a=9-I9", "/api/liaison?de=1-I1&a=9-I9"):

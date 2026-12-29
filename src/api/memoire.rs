@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rusqlite::Connection;
 
+use crate::calculs::consanguinite::Coefficients;
 use crate::calculs::deplacements::{self, Faits};
 use crate::calculs::libelles::Domaines;
 use crate::calculs::localisation::{self, Site};
@@ -58,6 +59,7 @@ struct Gens {
 struct Deduit {
     marque: Marque,
     graphe: Arc<Graphe>,
+    coefficients: Option<Arc<Coefficients>>,
     attestes: Option<Arc<Attestes>>,
     gens: Option<Gens>,
 }
@@ -152,7 +154,7 @@ impl Memoire {
         let marque = marque(base)?;
         if garde.as_ref().is_none_or(|d| d.marque != marque) {
             *garde = None; // l'ancienne mémoire est rendue avant de prendre la nouvelle
-            *garde = Some(Deduit { marque, graphe: Arc::new(Graphe::lire(base)?), attestes: None, gens: None });
+            *garde = Some(Deduit { marque, graphe: Arc::new(Graphe::lire(base)?), coefficients: None, attestes: None, gens: None });
         }
         faire(garde.as_mut().expect("posé à l'instant"))
     }
@@ -171,6 +173,11 @@ impl Memoire {
 
     pub fn graphe(&self, base: &Connection) -> Resultat<Arc<Graphe>> {
         self.avec(base, |d| Ok(d.graphe.clone()))
+    }
+
+    /// Consanguinité de toute la base.
+    pub fn coefficients(&self, base: &Connection) -> Resultat<Arc<Coefficients>> {
+        self.avec(base, |d| Ok(d.coefficients.get_or_insert_with(|| Arc::new(Coefficients::calculer(&d.graphe))).clone()))
     }
 
     pub fn population(&self, base: &Connection, choisis: &Connection) -> Resultat<Population> {
