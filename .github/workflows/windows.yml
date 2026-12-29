@@ -59,11 +59,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: Genealogie-Windows.zip
           skip-decompress: true  # sinon l'action extrait le ZIP, et il n'y a plus rien à publier
-      - run: gh release create "$GITHUB_REF_NAME" Genealogie-Windows.zip --repo "$GITHUB_REPOSITORY" --title "Généalogie $GITHUB_REF_NAME" --notes "$NOTES"
+      - run: gh release create "$GITHUB_REF_NAME" Genealogie-Windows.zip --repo "$GITHUB_REPOSITORY" --title "Généalogie $GITHUB_REF_NAME" --notes-file .github/notes-de-version.md
         env:
           GH_TOKEN: ${{ github.token }}
-          NOTES: "**Windows 10 ou 11** : télécharger `Genealogie-Windows.zip`, l'extraire (clic droit, « Extraire tout… »), puis double-cliquer sur « Lancer Genealogie ». Mode d'emploi dans `LISEZ-MOI.txt`."

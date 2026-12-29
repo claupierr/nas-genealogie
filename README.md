@@ -57,7 +57,7 @@ du plus sûr au moins sûr :
 | **[Tailscale](https://tailscale.com)** (conseillé) | sur le serveur : `sudo tailscale serve --bg 8103`, puis ouvrir l'adresse affichée. **Jamais `funnel`**, qui publie sur Internet. Le nom de la machine paraît dans un registre public de certificats | les appareils de votre réseau Tailscale |
 | **Tunnel SSH** | sur votre ordinateur : `ssh -L 8103:127.0.0.1:8103 vous@serveur`, puis http://localhost:8103 | vous, tant que le tunnel est ouvert |
 | **Relais avec mot de passe** (Caddy, Nginx, Authelia…) sur le même ordinateur | l'envoyer vers `127.0.0.1:8103`, en HTTPS ; dans `.env` : `GENEALOGIE_NOMS=arbre.exemple.fr` | ceux que le relais accepte |
-| **Réseau local** | dans `.env` : `GENEALOGIE_ECOUTE=192.168.1.10` (l'adresse du serveur) | **tous les appareils du réseau**, invités et objets connectés compris |
+| **Réseau local** | dans `.env` : `GENEALOGIE_ECOUTE=192.168.1.10` (l'adresse du serveur), puis ouvrir `http://192.168.1.10:8103`, y compris sur le serveur : `localhost` ne répond plus | **tous les appareils du réseau**, invités et objets connectés compris |
 
 Après un changement dans `.env` (à créer à côté de `docker-compose.yml`, modèle : `.env.example`) : `docker compose up -d`.
 
@@ -117,35 +117,40 @@ L'arbre se reconstruit depuis vos `.ged` ; seuls vos choix (`choix.sqlite`) ne s
 
 ## Installer sans Docker
 
-Python 3.12 ou plus récent (essayé sous Linux, avec Python 3.12 et 3.14 ; pour Windows, prendre le ZIP ci-dessus). Sous Ubuntu et Debian, installez d'abord
-`sudo apt install python3-venv`.
+Pour Linux (pour Windows, prendre le ZIP ci-dessus). Il faut Git, un compilateur C (`sudo apt install build-essential`),
+[Rust](https://rustup.rs) et [Deno](https://docs.deno.com/runtime/getting_started/installation/). Comptez plusieurs minutes et 2 Go de disque.
 
 ```bash
 git clone https://github.com/claupierr/nas-genealogie.git genealogie && cd genealogie
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/python -m uvicorn principal:app --app-dir serveur --host 127.0.0.1 --port 8103
+(cd page && deno task construire)                                 # la page, dans web/
+cargo build --release                                             # le programme
+install -D target/release/genealogie bin/genealogie
+bin/genealogie servir                                             # http://localhost:8103, pour cet ordinateur seulement
 ```
 
-`--host 127.0.0.1` réserve le site à cet ordinateur ; `--host 0.0.0.0` l'ouvre à tout le réseau.
+Le programme doit rester sous le dossier du projet : il y cherche la page, `.env`, `gedcom` et `data`. Pour mettre à jour : `git pull`, les
+trois commandes suivantes, puis relancer. `bin/genealogie sauvegarder` copie vos choix. `--adresse` et `--port` changent l'adresse d'écoute ;
+avant d'ouvrir l'application à d'autres appareils, lire [Y accéder depuis un autre appareil](#y-accéder-depuis-un-autre-appareil).
 
 <details>
 <summary>Lancer Généalogie au démarrage de Linux, avec systemd</summary>
 
 Le dossier `systemd/` contient le service, durci (système en lecture seule sauf les données, aucune connexion vers Internet), et une
-sauvegarde des choix chaque jeudi. Les chemins y sont ceux du serveur de l'auteur ; ces commandes les adaptent et autorisent le réseau
-local. Le projet doit être hors de `/home`, que le service ne voit pas : par exemple `/opt/genealogie`.
+sauvegarde des choix chaque jeudi. Les chemins et l'adresse d'écoute y sont ceux du serveur de l'auteur ; ces commandes les adaptent et
+réservent l'application à cet ordinateur. Le projet doit être hors de `/home`, que le service ne voit pas : par exemple `/opt/genealogie`.
 
 ```bash
 cd /opt/genealogie && mkdir -p data
 for u in genealogie-web.service genealogie-sauvegarde.service genealogie-sauvegarde.timer; do
-  sed -e "s#/srv/data/server/genealogie#$PWD#g" -e "s#/opt/miniconda3/bin/python#$PWD/.venv/bin/python#" -e '/^RequiresMountsFor=/d' \
-      -e "s#^User=.*#User=$(id -un)#" -e "s#^Group=.*#Group=$(id -gn)#" \
-      -e 's#^IPAddressAllow=.*#& 192.168.0.0/16 10.0.0.0/8#' systemd/$u | sudo tee /etc/systemd/system/$u > /dev/null
+  sed -e "s#/srv/data/server/genealogie#$PWD#g" -e '/^RequiresMountsFor=/d' -e 's#--adresse 0.0.0.0#--adresse 127.0.0.1#' \
+      -e "s#^User=.*#User=$(id -un)#" -e "s#^Group=.*#Group=$(id -gn)#" systemd/$u | sudo tee /etc/systemd/system/$u > /dev/null
 done
 sudo systemctl daemon-reload && sudo systemctl enable --now genealogie-web genealogie-sauvegarde.timer
 curl -s http://localhost:8103/sante        # ok
 ```
+
+Pour répondre à un réseau local, changer `--adresse` et ajouter ce réseau (par exemple `192.168.1.0/24`) à `IPAddressAllow` dans
+`/etc/systemd/system/genealogie-web.service`.
 </details>
 
 ## Vie privée
@@ -157,29 +162,32 @@ curl -s http://localhost:8103/sante        # ok
 
 ## Contribuer
 
-Serveur en Python (FastAPI, SQLite), pages en JavaScript natif : ni framework, ni étape de construction. Le code, les commentaires et la
-documentation sont en français.
+Serveur en Rust (axum, SQLite), page en React et TypeScript, construite par Vite avec Deno : ni Node ni npm à installer. Le code, les
+commentaires et la documentation sont en français.
 
 ```
-serveur/     principal.py (point d'entrée) · api/ (routes) · gedcom/ (lecture) · importation/ · rapprochement/ · calculs/ · stockage/ (SQLite)
-web/         pages, css/app.css, js/ : noyau/ · donnees/ (calculs purs) · rendu/ · gestes/ · pages/ ; carte/ ; vendor/
-tests/       unittest (Python) et Deno (js/), sur des familles fictives
+src/         main.rs (commandes) · serveur.rs · api/ (routes) · gedcom/ (lecture) · importation/ · rapprochement/ · calculs/ · stockage/ (SQLite)
+page/src/    noyau/ · donnees/ (calculs purs) · rendu/ · gestes/ · pages/ · css/ ; construite dans web/, hors git
+referentiels/  villes, pays et domaines d'activité, réunis dans le programme
+tests/       API et Firefox (Python, bibliothèque standard seule), calculs de la page (Deno), sur des familles fictives
 systemd/     service et sauvegarde hebdomadaire
-windows/     .bat, mode d'emploi et fabrication du ZIP (essayé et publié par .github/workflows/windows.yml)
+windows/     .bat, mode d'emploi et fabrication du ZIP (compilé, essayé et publié par .github/workflows/windows.yml)
 ```
 
 ```bash
-.venv/bin/pip install httpx websockets
-cd tests
-GENEALOGIE_TESTS_RAPIDES=1 ../.venv/bin/python -m unittest      # sans navigateur ; Deno facultatif (calculs des pages)
-../.venv/bin/python -m unittest                                 # tout, avec Firefox
+cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+(cd page && deno task construire && deno task essayer)
+cargo build --release && cd tests
+GENEALOGIE_TESTS_RAPIDES=1 python3 -m unittest      # sans navigateur
+python3 -m unittest                                 # tout, avec Firefox
 ```
 
-Chaque fonction va dans le module de son rôle, avec des dépendances à sens unique : `pages → rendu → donnees → noyau` pour les pages,
+Chaque fonction va dans le module de son rôle, avec des dépendances à sens unique : `pages → rendu → donnees → noyau` pour la page,
 `api → importation → calculs → stockage → rapprochement → gedcom` pour le serveur.
 
 ## Licence
 
 [MIT](LICENSE). Fournis avec l'application, sous leurs propres licences : fond de carte [Natural Earth](https://www.naturalearthdata.com/)
-(domaine public) et villes [GeoNames](https://www.geonames.org/) (CC BY 4.0) ; polices Roboto et Noto Sans ; MapLibre GL JS, PMTiles et D3
-(`web/vendor/`). Détail : [web/carte/ORIGINE.md](web/carte/ORIGINE.md).
+(domaine public) et villes [GeoNames](https://www.geonames.org/) (CC BY 4.0) ; polices Roboto et Noto Sans ; bibliothèques de la page
+(`web/licences.md`, écrit à la construction) et du programme (`bin/licences.txt` du ZIP Windows). Détail du fond de carte :
+[page/public/fond/ORIGINE.md](page/public/fond/ORIGINE.md).
