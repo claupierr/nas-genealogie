@@ -15,7 +15,7 @@ export interface Carte {
 }
 interface Depart { haut: Carte; dx: number }
 export interface Lien { cle: string; haut: Carte; dx: number; bas: Carte; de: PersonneLiee | null; sautees: number }
-export interface Disposition { cartes: Carte[]; liens: Lien[]; cadre: Cadre; proche: Cadre; chemin?: Chemin }
+export interface Disposition { cartes: Carte[]; liens: Lien[]; cadre: Cadre; proche: Cadre; large?: Cadre; chemin?: Chemin }
 export interface Chemin { cartes: Set<string>; liens: Set<string> }
 interface Groupe extends Depart { enfants: PersonneLiee[] }
 interface Bloc { cartes: Carte[]; attaches: Groupe[] }

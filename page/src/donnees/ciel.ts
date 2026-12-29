@@ -89,22 +89,36 @@ export function famille(ciel: Ciel, k: number) {
   return new Set([k, ...p.parents, ...p.conjoints, ...p.enfants]);
 }
 
-// De la personne au centre, de proche en proche.
-export function fil(ciel: Ciel, k: number) {
-  const suite: number[] = [];
-  for (let j: number | null = k; j !== null; j = ciel.personnes[j].vers) suite.push(j);
-  return suite;
+export type Pas = [number, number];  // d'une personne à l'un de ses proches
+
+export const enPas = (suite: number[]): Pas[] => suite.slice(1).map((b, i) => [suite[i], b]);
+
+// De la personne au centre, par toutes les branches, pas à pas.
+export function fil({ personnes, sens }: Ciel, k: number) {
+  const pas: Pas[] = [], vus = new Set([k]);
+  // Un conjoint n'est relié au centre que par celui, ou celle, dont il partage la vie.
+  const suivants = ({ parents, enfants, vers }: PersonneCiel) => {
+    const siens = sens === SENS[0] ? enfants : parents.filter((j) => !j || personnes[j].parents.length);
+    return siens.length ? siens : vers === null ? [] : [vers];
+  };
+  for (const a of vus) {  // l'ensemble s'allonge pendant le parcours
+    if (!a) continue;
+    for (const b of new Set(suivants(personnes[a]))) { pas.push([a, b]); vus.add(b); }
+  }
+  return pas;
 }
 
 // Par où passe le lien d'un enfant : chacun de ses parents a le sien quand on remonte ; quand on descend, il part du milieu du couple.
 export const departs = ({ sens }: Ciel, { parents }: Pick<CoupleCiel, 'parents'>) => (sens === SENS[0] ? parents.map((k) => [k]) : [parents]);
 
-// Liens à suivre d'une personne à la suivante dans une suite de proches : [départ, parents par où passe le lien, arrivée, générations écartées]. Entre
+// Liens à suivre, pour chaque pas une seule fois : [départ, parents par où passe le lien, arrivée, générations écartées]. Entre
 // conjoints, il est direct. Deux personnes sans lien dans le dessin sont ignorées.
-export function lienSuivi(ciel: Ciel, suite: number[]) {
-  const liens: [number, number[], number, number][] = [];
-  for (let i = 1; i < suite.length; i++) {
-    const a = suite[i - 1], b = suite[i];
+export function lienSuivi(ciel: Ciel, pas: Pas[]) {
+  const liens: [number, number[], number, number][] = [], vus = new Set<string>();
+  for (const [a, b] of pas) {
+    const cle = `${Math.min(a, b)} ${Math.max(a, b)}`;
+    if (vus.has(cle)) continue;
+    vus.add(cle);
     const couple = ciel.couples.find(({ parents, enfants }) => (enfants.includes(a) && parents.includes(b)) || (enfants.includes(b) && parents.includes(a)));
     if (couple) {
       const [enfant, parent] = couple.enfants.includes(a) && couple.parents.includes(b) ? [a, b] : [b, a];

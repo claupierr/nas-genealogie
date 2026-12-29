@@ -165,12 +165,14 @@ export default function Arbre() {
                 <canvas id="dessin" aria-hidden="true" ref={canvas} />
                 <div id="blocs" ref={blocs} />
                 <div className="commandes">
-                  <Rond picto="plus" titre="Agrandir" id="zoom-plus" onClick={() => scene.current!.zoomer(1.3)} />
-                  <Rond picto="moins" titre="Réduire" id="zoom-moins" onClick={() => scene.current!.zoomer(1 / 1.3)} />
-                  <Rond picto="recadrer" titre="Revenir près de la personne centrale" id="recadrer" onClick={() => scene.current!.recadrer()} />
-                  <Rond picto="arbre" titre="Voir tout l’arbre" id="tout-voir" onClick={() => scene.current!.toutVoir()} />
-                  <BoutonFiltrer cle="branche" />
-                  <Rond picto="reglages" titre="Réglages d’affichage" popoverTarget="affichage" />
+                  <div className="ronds">
+                    <Rond picto="plus" titre="Agrandir" id="zoom-plus" onClick={() => scene.current!.zoomer(1.3)} />
+                    <Rond picto="moins" titre="Réduire" id="zoom-moins" onClick={() => scene.current!.zoomer(1 / 1.3)} />
+                    <Rond picto="recadrer" titre="Revenir près de la personne centrale" id="recadrer" onClick={() => scene.current!.recadrer()} />
+                    <Rond picto="arbre" titre="Voir tout l’arbre" id="tout-voir" onClick={() => scene.current!.toutVoir()} />
+                    <BoutonFiltrer cle="branche" />
+                    <Rond picto="reglages" titre="Réglages d’affichage" popoverTarget="affichage" />
+                  </div>
                   <PastilleLien noms={vu?.places?.map((r) => (r ? noms.current.get(r) ?? null : null)) ?? null} active={vu?.places ? attendue : null} annonce={annonce} surBouton={basculerLien}
                     surPlace={(k) => { setPlace(place === k ? null : k); setAnnonce(null); }} surRecherche={() => chercherPersonne(choisir)} surPoubelle={viderPlace} surFinAnnonce={() => setAnnonce(null)} />
                 </div>
@@ -183,7 +185,7 @@ export default function Arbre() {
               {frise}
             </div>
             <Panneau fiche={vu?.fiche ?? null} arrivee={vu?.fiche.ref === ref} lien={lien} centrale={etat.centrale} chercherPersonne={chercherPersonne} surChoix={choisir} surValeur={() => setVersion(version + 1)}
-              surCentrale={(centrale) => modifierEtat({ centrale })} vers={['/constellation', 'temps', 'Voir dans le temps']} classes={[vu?.lie && 'lie', vu?.places && 'mode-lien'].filter(Boolean).join(' ')}
+              surCentrale={(centrale) => modifierEtat({ centrale })} surBranches={(ancetre) => allerAuLien(2, ref, ancetre)} vers={['/constellation', 'temps', 'Voir dans le temps']} classes={[vu?.lie && 'lie', vu?.places && 'mode-lien'].filter(Boolean).join(' ')}
               legende={telephone ? <></> : legende} apres={<Rond picto="accueil" titre="Revenir à la personne centrale" id="accueil" onClick={revenirAccueil} />} />
           </>
         )}</AvecFrise>

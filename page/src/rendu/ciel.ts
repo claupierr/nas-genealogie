@@ -1,7 +1,7 @@
 // Dessin de la constellation sur un Canvas : des milliers de bulles et leurs liens restent fluides, là où autant d'éléments de page ne le seraient pas.
 import type { PersonneLiee } from '../noyau/modeles.ts';
 import type { Cercle, Point, Pose } from '../noyau/repere.ts';
-import type { Ciel, PersonneCiel } from '../donnees/ciel.ts';
+import type { Ciel, Pas, PersonneCiel } from '../donnees/ciel.ts';
 import type { Coloration } from '../donnees/coloration.ts';
 import type { Version } from '../donnees/etiquettes.ts';
 import { departs, lienSuivi } from '../donnees/ciel.ts';
@@ -12,7 +12,7 @@ import { INCONNUE } from './couleurs.ts';
 import type { Trace } from './lignee.ts';
 import { ToileLignee } from './lignee.ts';
 
-export interface EtatCiel { ciel: Ciel; coloration: Coloration; choisie: number | null; accent: Set<number> | null; suite: number[]; garde: (p: PersonneLiee) => boolean }
+export interface EtatCiel { ciel: Ciel; coloration: Coloration; choisie: number | null; accent: Set<number> | null; suite: Pas[]; garde: (p: PersonneLiee) => boolean }
 interface VersionNom extends Version { textes: string[]; pont?: boolean }
 
 const RAYON_NOM = 5;        // pixels : en deçà, une bulle ne porte pas de nom
@@ -43,7 +43,7 @@ export class DessinCiel extends ToileLignee {
     super(canvas);
   }
 
-  // etat : { ciel, coloration (donnees/coloration.ts), choisie (k ou null), accent (Set de k, ou null), suite (k du lien à suivre, dans l'ordre),
+  // etat : { ciel, coloration (donnees/coloration.ts), choisie (k ou null), accent (Set de k, ou null), suite (pas du lien à suivre, toutes branches comprises),
   // garde(p) : faux pour une personne que les filtres écartent, pendant un geste }
   montrer(etat: EtatCiel) {
     if (etat.ciel !== this.etat?.ciel || etat.coloration !== this.etat.coloration) {
@@ -51,7 +51,7 @@ export class DessinCiel extends ToileLignee {
       this.oublierTeintes();
     }
     this.etat = etat;
-    this.suivis = new Set(etat.suite);
+    this.suivis = new Set(etat.suite.flat());
     this.lien = lienSuivi(etat.ciel, etat.suite);
     this.demander();
   }

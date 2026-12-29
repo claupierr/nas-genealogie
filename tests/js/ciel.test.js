@@ -2,25 +2,28 @@
 import assert from 'node:assert/strict';
 import { Attraction } from '../../page/src/donnees/attraction.ts';
 import { cercleSous } from '../../page/src/noyau/repere.ts';
-import { famille, fil, lienSuivi, lireCiel, orientations } from '../../page/src/donnees/ciel.ts';
+import { enPas, famille, fil, lienSuivi, lireCiel, orientations } from '../../page/src/donnees/ciel.ts';
 import { sansCollision } from '../../page/src/donnees/etiquettes.ts';
 import { lireFiltres, retenue } from '../../page/src/donnees/filtres.ts';
 import { dimensionner } from '../../page/src/donnees/tailles.ts';
-import { de, phraseDuLien } from '../../page/src/donnees/parente.ts';
+import { de, direBranches, generations, phraseDuLien, reunirAncetres } from '../../page/src/donnees/parente.ts';
 
 const personne = (ref, plus = {}) => ({ ref, branche: 1, ...plus });
 
 // Ascendance dont deux lignes se rejoignent : f et m ont le même père, g.
 const g = personne('g'), f = personne('f', { parents: [g, null] }), m = personne('m', { parents: [g, personne('h')] }), moi = personne('moi', { parents: [f, m] });
 
-Deno.test('ascendants : une bulle par personne, même ancêtre par deux chemins ; fil jusqu’au centre', () => {
+Deno.test('ascendants : une bulle par personne, même ancêtre par deux chemins ; fil jusqu’au centre, par toutes les branches', () => {
   const ciel = lireCiel(moi, 'ascendants'), k = (ref) => ciel.rang.get(ref);
   assert.deepEqual(ciel.personnes.map((p) => [p.ref, p.generation]), [['moi', 0], ['f', 1], ['m', 1], ['g', 2], ['h', 2]]);
   assert.equal(ciel.generations, 2);
   assert.deepEqual(ciel.couples, [{ parents: [1, 2], enfants: [0], sautees: [0] }, { parents: [3], enfants: [1], sautees: [0] }, { parents: [3, 4], enfants: [2], sautees: [0] }]);
-  assert.deepEqual(fil(ciel, k('h')).map((j) => ciel.personnes[j].ref), ['h', 'm', 'moi']);
+  const pas = (ref) => fil(ciel, k(ref)).map((ab) => ab.map((j) => ciel.personnes[j].ref).join('-'));
+  assert.deepEqual([pas('h'), pas('g'), pas('moi')], [['h-m', 'm-moi'], ['g-f', 'g-m', 'f-moi', 'm-moi'], []]);
+  assert.deepEqual(lienSuivi(ciel, fil(ciel, k('g'))).length, 4);
+  assert.deepEqual(lienSuivi(ciel, [...enPas([3, 1, 0]), ...enPas([0, 1])]).map(([a, , b]) => [a, b]), [[3, 1], [1, 0]]);  // un pas commun à deux branches : un trait
   assert.deepEqual(lienSuivi(ciel, fil(ciel, k('h'))), [[k('h'), [4], k('m'), 0], [k('m'), [2], k('moi'), 0]]);  // en remontant, chaque parent a son trait
-  assert.deepEqual(lienSuivi(ciel, [1, 2, 4, 1]), [[1, [1, 2], 2, 0], [2, [4], 4, 0]]);  // conjoints : direct ; sans lien : ignorés
+  assert.deepEqual(lienSuivi(ciel, enPas([1, 2, 4, 1])), [[1, [1, 2], 2, 0], [2, [4], 4, 0]]);  // conjoints : direct ; sans lien : ignorés
   assert.deepEqual([...famille(ciel, k('m'))].sort(), [0, 1, 2, 3, 4]);
   assert.deepEqual(lireCiel(moi, 'descendants').personnes.length, 1);
 });
@@ -32,7 +35,9 @@ Deno.test('descendants : conjoints compris, enfants de chaque union, cousins mar
   const ciel = lireCiel(personne('c', { couples: [{ conjoint: x, enfants: [a] }, { conjoint: null, enfants: [b] }] }), 'descendants');
   assert.deepEqual(ciel.personnes.map((p) => [p.ref, p.generation, p.conjoint]), [['c', 0, false], ['x', 0, true], ['a', 1, false], ['b', 1, false], ['petit', 2, false]]);
   assert.deepEqual(ciel.couples.map((c) => [c.parents, c.enfants]), [[[0, 1], [2]], [[0], [3]], [[2, 3], [4]]]);
-  assert.deepEqual(lienSuivi(ciel, [4, 2]), [[4, [2, 3], 2, 0]]);  // en descendant, par le milieu du couple
+  const pas = (ref) => fil(ciel, ciel.rang.get(ref)).map((ab) => ab.map((j) => ciel.personnes[j].ref).join('-'));
+  assert.deepEqual([pas('petit'), pas('x')], [['petit-a', 'petit-b', 'a-c', 'b-c'], ['x-c']]);  // un conjoint : par celui dont il partage la vie
+  assert.deepEqual(lienSuivi(ciel, enPas([4, 2])), [[4, [2, 3], 2, 0]]);  // en descendant, par le milieu du couple
 });
 
 // Huit générations complètes : 511 personnes.
@@ -97,4 +102,19 @@ Deno.test('lien en toutes lettres', () => {
     'Conjointe de Paul Blanc, sœur d’un ancêtre de Rose Blanc.');
   assert.match(phraseDuLien(rose, { etapes: [{ lien: 'conjointe', personne: nom('Paul', 'BLANC') }], sang: 'cousine germaine' }), /Aussi parente par le sang : cousine germaine\.$/);
   assert.equal(phraseDuLien(rose, { etapes: [], sang: null }), 'Aucun lien connu dans les fichiers.');
+});
+
+Deno.test('plusieurs branches : dites dans la phrase, réunies par ancêtre commun', () => {
+  const paul = { ref: 'p', prenoms: 'Paul', nom: 'BLANC' }, homme = { sexe: 'M' }, branche = (lien, montees, descentes, ...ancetres) => ({ lien, montees, descentes, ancetres: ancetres.map((ref) => ({ ref })), chemin: [] });
+  const germains = [branche('cousin germain', 2, 2, 'x', 'y'), branche('cousin germain', 2, 2, 'z')], loin = branche("cousin au 3e degré à 1 génération d'écart", 4, 5, 'y', 'x');
+  const dire = (branches, total = branches.length) => phraseDuLien(homme, { etapes: [{ lien: 'cousin germain', personne: paul }], sang: null, branches, total });
+  assert.equal(dire(germains.slice(0, 1)), 'Cousin germain de Paul Blanc.');
+  assert.equal(dire(germains), 'Cousin germain de Paul Blanc, par 2 branches.');
+  assert.equal(dire([germains[0], loin]), 'Cousin germain de Paul Blanc. Aussi cousin au 3e degré à 1 génération d’écart.');
+  assert.equal(dire([...germains, loin], 9), 'Cousin germain de Paul Blanc, par 2 branches. Aussi cousin au 3e degré à 1 génération d’écart et 6 autres liens.');
+  assert.equal(phraseDuLien(homme, { etapes: [{ lien: 'conjoint', personne: paul }], sang: 'cousin germain', branches: germains, total: 2 }), 'Conjoint de Paul Blanc. Aussi parent par le sang : cousin germain (2 branches).');
+  assert.equal(direBranches([...germains, loin]), 'cousin germain (2 branches) et cousin au 3e degré à 1 génération d’écart');
+  const reunis = reunirAncetres([...germains, loin]);
+  assert.deepEqual(reunis.map((a) => [a.ancetres.map((p) => p.ref).join(''), a.montees, a.descentes, a.n]), [['xy', [2, 4], [2, 5], 2], ['z', [2, 2], [2, 2], 1]]);
+  assert.deepEqual([generations([1, 1], 'du père'), generations([2, 5], 'de la mère'), generations([0, 0], 'du père')], ['1 génération au-dessus du père', '2 à 5 générations au-dessus de la mère', 'le père lui-même']);
 });

@@ -95,7 +95,9 @@ export class SceneArbre {
   }
 
   #presDuCentre() {
-    return this.#cadrage(this.disposition!.proche, this.affichage!.arbre.lien ? LISIBLE : ECHELLE_MIN);  // les deux bouts d'un lien, même plus petits
+    const { proche, large } = this.disposition!;
+    if (!this.affichage!.arbre.lien) return this.#cadrage(proche, ECHELLE_MIN);
+    return this.#cadrage(large && this.#echellePour(large) >= LISIBLE ? large : proche, LISIBLE);  // toutes les branches d'un lien si elles se lisent, au moins ses deux bouts
   }
 
   #redimensionner() {

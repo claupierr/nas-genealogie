@@ -12,6 +12,7 @@ import type { NomPicto } from '../noyau/pictos.tsx';
 import { Picto } from '../noyau/pictos.tsx';
 import { chargerParente, phraseDuLien } from '../donnees/parente.ts';
 import { refermer } from './animation.ts';
+import { Apparentes } from './consanguinite.tsx';
 import { Bouton, Discret, Rond } from './elements.tsx';
 import { FicheComplete, Identite, Resume } from './fiche.tsx';
 
@@ -43,6 +44,7 @@ interface Propres {
   surValeur: () => void;              // une valeur retenue a changé : tout relire
   surCentrale: (ref: string) => void; // la personne centrale par défaut a changé
   surLien?: () => void;               // l'autre personne du lien vient de changer dans l'adresse
+  surBranches?: (ancetre: string) => void;  // montrer ici les branches qui mènent à cet ancêtre commun
   vers: [chemin: string, picto: NomPicto, texte: string];
   classes?: string;
   legende?: ReactNode;
@@ -50,7 +52,7 @@ interface Propres {
   apres?: ReactNode;
 }
 
-export function Panneau({ fiche, arrivee, lien, centrale, chercherPersonne, surChoix, surValeur, surCentrale, surLien, vers: [chemin, picto, texte], classes = '', legende, children, apres }: Propres) {
+export function Panneau({ fiche, arrivee, lien, centrale, chercherPersonne, surChoix, surValeur, surCentrale, surLien, surBranches, vers: [chemin, picto, texte], classes = '', legende, children, apres }: Propres) {
   const demandee = useParametre('fiche') !== null, volet = useRef<HTMLElement>(null), contenu = useRef<HTMLDivElement>(null), etait = useRef(false);
   const ouverte = demandee && !!fiche && (arrivee || etait.current);  // elle s'ouvre une fois arrivée ; déjà ouverte, elle garde la précédente en attendant
   const [refus, setRefus] = useState(0), [enCours, setEnCours] = useState(false);
@@ -79,6 +81,7 @@ export function Panneau({ fiche, arrivee, lien, centrale, chercherPersonne, surC
       </div>
       <div id="contenu" ref={contenu}>
         {fiche && (ouverte ? <FicheComplete key={`${fiche.ref} ${refus}`} fiche={fiche} surChoix={surChoix} surValeur={retenir} /> : <Resume fiche={fiche} surChoix={surChoix} />)}
+        {fiche && <Apparentes fiche={fiche} complete={ouverte} surChoix={surChoix} surBranches={surBranches} />}
       </div>
       <div id="parente">{fiche && <LienParente lien={lien} chercherPersonne={chercherPersonne} surLien={surLien} />}</div>
       {legende && <div id="place-legende" hidden={ouverte}>{legende}</div>}

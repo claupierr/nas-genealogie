@@ -249,6 +249,7 @@ class Onglet:
     # Animations finies (hors animations sans fin, p. ex. un picto qui tourne) : un menu qui se déplie, une fenêtre qui apparaît bougent
     # encore ; mesurer la position pendant ce temps fait tomber le clic à côté (échec intermittent, plus fréquent sur le nas chargé).
     ANIMATIONS_FINIES = ("document.getAnimations().every((a) => a.playState !== 'running'"
+                         " || a.effect?.target?.checkVisibility() === false"  # dans un « details » replié, une transition attend sans fin
                          " || a.effect?.getComputedTiming().iterations === Infinity)")
 
     def centre(self, selecteur: str) -> tuple[int, int]:

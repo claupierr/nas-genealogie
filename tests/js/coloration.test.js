@@ -60,6 +60,17 @@ Deno.test('nombres : gradient continu sur toute la lignée, valeur folle ramené
   assert.deepEqual([{ domaine: 'Commerce, transport' }, { domaine: 'Autre' }, { domaine: null }].map(colorer('domaine', { centre }).de), ['domaine-3', 'gris', null]);
 });
 
+Deno.test('consanguinité : une échelle qui double, écrite en fractions ; rien à graduer si personne n’est concerné', () => {
+  const parents = [1 / 4, 1 / 64, 1 / 1024, 1 / 524288, null].map((consanguinite, k) => personne(`${k}`, { consanguinite }));
+  const centre = parents.reduceRight((suite, p) => Object.assign(p, { parents: [suite, null] }), null), { de, legende } = colorer('consanguinite', { centre });
+  const rangs = parents.slice(0, 4).map((p) => Number(de(p).slice(5)));
+  assert.ok(rangs[0] === RANGS && rangs[3] === 0 && rangs[1] > 60 && rangs[2] > 40, rangs.join());  // à échelle égale, tous seraient à 0 sauf un ou deux
+  assert.equal(de(parents[4]), null);
+  assert.ok(legende.graduations.length <= 4 && legende.graduations.every(([, texte]) => /^1\/[\d\s]+$/.test(texte)), JSON.stringify(legende.graduations));
+  const aucune = colorer('consanguinite', { centre: personne('seul') });
+  assert.deepEqual([aucune.legende, aucune.de({ consanguinite: null })], [{ classes: [[null, 'Aucune connue']] }, null]);
+});
+
 const ecart = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 
 Deno.test('dégradés : toujours détachés du fond, sans saut ni couleur répétée ; du pâle au foncé, sauf jet', () => {

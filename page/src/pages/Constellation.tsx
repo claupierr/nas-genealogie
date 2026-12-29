@@ -8,7 +8,7 @@ import type { Fiche, Personne, PersonneLiee } from '../noyau/modeles.ts';
 import { Picto } from '../noyau/pictos.tsx';
 import { retenir, session } from '../noyau/session.ts';
 import type { Ciel } from '../donnees/ciel.ts';
-import { famille, fil, lireCiel } from '../donnees/ciel.ts';
+import { enPas, famille, fil, lireCiel } from '../donnees/ciel.ts';
 import { colorer } from '../donnees/coloration.ts';
 import { chargerFiche } from '../donnees/fiche.ts';
 import type { Filtres as Filtrage } from '../donnees/filtres.ts';
@@ -71,6 +71,11 @@ export default function Constellation() {
     const montre = scene.current!.ciel;
     aller({ personne: choisie, autour: montre?.rang.has(choisie) && choisie !== montre.racine ? montre.racine : null });
   };
+  // Lien de la personne choisie à l'un de ses ancêtres : dans ce dessin s'ils y sont tous deux, sinon dans celui de ses ascendants.
+  const voirBranches = (ancetre: string) => {
+    const montre = scene.current!.ciel, tient = montre?.sens === SENS[0] && [ref, ancetre].every((r) => montre.rang.has(r));
+    aller({ lien: ancetre, ...(tient ? {} : { autour: null, sens: null }) });
+  };
   // Plus rien en évidence : ni proches, ni lien demandé (Précédent le rétablit).
   const lacher = () => {
     setAppuyee(false);
@@ -98,12 +103,13 @@ export default function Constellation() {
     };
   }, [derniers]);
 
-  const lien = useParente(vu?.fiche ?? null, etat.centrale), chemin = lienDemande && lien?.demande ? lien.parente.chemin : null;  // les personnes, dans l'ordre
+  const lien = useParente(vu?.fiche ?? null, etat.centrale), parente = lienDemande && lien?.demande ? lien.parente : null, chemin = parente?.chemin ?? null;  // les personnes du plus court, dans l'ordre
+  const lignes = useMemo(() => parente && [parente.chemin.map((p) => p.ref), ...parente.branches.map((b) => b.chemin)], [parente]);  // lui, et toutes les branches
   const { retenus, montres } = useFiltres(), variable = useVariable(), teintes = useTeintes(), lignee = vu?.lignee, fiche = vu?.fiche;
   const coloration = useMemo(() => lignee && colorer(variable, { centre: lignee.centre }, lignee.sens), [lignee, variable]);
   // À montrer : la période et la branche choisies, et toujours le centre, la personne choisie et le lien demandé.
   const garder = (filtres: Filtrage) => {
-    const toujours = new Set([lignee!.centre.ref, fiche!.ref, ...(chemin ?? []).map((p) => p.ref)]);
+    const toujours = new Set([lignee!.centre.ref, fiche!.ref, ...(lignes ?? []).flat()]);
     return (p: Personne & Pick<PersonneLiee, 'fin'>) => toujours.has(p.ref) || retenue(p, filtres);
   };
 
@@ -122,10 +128,10 @@ export default function Constellation() {
   useLayoutEffect(() => {
     const montre = scene.current!.ciel;
     if (!montre || !coloration || !fiche) return;
-    const k = montre.rang.get(fiche.ref) ?? null, rangs = chemin && chemin.map((p) => montre.rang.get(p.ref)).filter((j) => j !== undefined);
-    const suite = rangs ?? (appuyee && k ? fil(montre, k) : []), sous = survol?.ciel === montre ? survol.k : null;
+    const k = montre.rang.get(fiche.ref) ?? null, suivies = lignes && lignes.map((l) => l.map((r) => montre.rang.get(r)).filter((j) => j !== undefined)), rangs = suivies?.flat() ?? null;
+    const suite = suivies ? suivies.flatMap(enPas) : appuyee && k ? fil(montre, k) : [], sous = survol?.ciel === montre ? survol.k : null;
     const pres = sous ?? (rangs || !suite.length ? null : k);  // celle dont on montre les proches ; le lien suivi reste visible pendant le survol
-    const accent = pres === null ? rangs && new Set(rangs) : new Set([...famille(montre, pres), ...suite]);
+    const accent = pres === null ? rangs && new Set(rangs) : new Set([...famille(montre, pres), ...suite.flat()]);
     scene.current!.montrer({ coloration, choisie: k, accent, suite, garde: garder(montres) });
     if (aViser.current && k !== null) scene.current!.viser(montre.personnes[k]);
     aViser.current = false;
@@ -178,7 +184,7 @@ export default function Constellation() {
               </section>
             </div>
             <Panneau fiche={fiche ?? null} arrivee={fiche?.ref === ref} lien={lien} centrale={etat.centrale} chercherPersonne={chercherPersonne} surChoix={choisir} surValeur={() => setVersion(version + 1)}
-              surCentrale={(centrale) => { modifierEtat({ centrale }); setVisee(visee + 1); }} vers={['/', 'arbre', 'Voir dans l’arbre']} />
+              surCentrale={(centrale) => { modifierEtat({ centrale }); setVisee(visee + 1); }} vers={['/', 'arbre', 'Voir dans l’arbre']} surBranches={voirBranches} />
           </>
         )}</AvecFrise>
       </main>

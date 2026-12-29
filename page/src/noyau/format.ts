@@ -55,5 +55,7 @@ export function dates(p: Personne) {
 export const vie = (p: Personne) => [naissance(p), deces(p)].filter(Boolean).join(', ');
 
 export const nombre = (n: number) => n.toLocaleString('fr-FR');
+// Petite part, telle que « 1/16 ».
+export const fraction = (part: number) => { const n = 1 / part; return `1/${nombre(n < 100 ? Math.round(n * 10) / 10 : Math.round(n))}`; };
 export const pluriel = (n: number, mot: string) => `${nombre(n)} ${mot}${n > 1 ? 's' : ''}`;
 export const dateHeure = (iso: string) => new Date(iso).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });

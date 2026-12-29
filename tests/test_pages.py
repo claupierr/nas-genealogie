@@ -155,8 +155,9 @@ class Pages(unittest.TestCase):
         n.evaluer(TOUCHER % "1-I3")  # pas avec soi-même
         n.attendre("document.querySelector('#message:popover-open')?.textContent.includes('déjà la personne 1')")
         n.evaluer(TOUCHER % "1-I6")
-        n.attendre(f"{LIGNE} === 'Auguste,Henri,Émile' && {PLACES} === 'Émile / Auguste' && {NUMEROS} === '1Émile,2Auguste' && {IMMOBILE} && document.querySelector('#consigne').hidden")
-        n.attendre("document.querySelector('#phrase')?.textContent === 'Grand-père d’Émile Morel.'")
+        n.attendre(f"{LIGNE} === 'Anne,Antoine,Antoine,Auguste,Claudine,Claudine,Henri,Jules,Marie,Noémie,Pierre,Émile' && {PLACES} === 'Émile / Auguste' && {NUMEROS} === '1Émile,2Auguste' && {IMMOBILE} && document.querySelector('#consigne').hidden")
+        # par Marie aussi, cousine d'Auguste : la seconde branche monte plus haut que lui
+        n.attendre("document.querySelector('#phrase')?.textContent === 'Grand-père d’Émile Morel. Aussi cousin issu de germains à 2 générations d’écart.'")
         n.evaluer(TOUCHER % "1-I1")  # Henri : aussi loin de l'un que de l'autre, la seconde change
         n.attendre(f"{LIGNE} === 'Henri,Émile' && {PLACES} === 'Émile / Henri+' && {CONSIGNE} === 'Henri remplace Auguste' && {IMMOBILE}")
         n.evaluer(TOUCHER % "1-I3")  # l'autre bout : sa fiche, sans changer le lien
@@ -239,6 +240,56 @@ class Pages(unittest.TestCase):
         # la consigne laisse passer l'appui vers la carte qu'elle recouvre, sauf sur « cherchez »
         self.assertLess(n.evaluer("document.querySelector('#consigne').offsetHeight"), 65)  # deux lignes au plus
         self.assertEqual(n.evaluer("['#consigne > span', '#chercher-place', '#vider-place'].map((s) => { const c = document.querySelector(s).getBoundingClientRect(); return document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2).closest('#consigne') !== null; })"), [False, True, True])
+
+    BRANCHES = "Antoine,Antoine,Anne,Auguste,Henri,Jules,Marie,Noémie,Pierre"  # les deux lignes d'Henri à Antoine, atteint de chaque côté
+    APPARENTES = "document.querySelector('.apparentes')?.innerText.replace(/\\s+/g, ' ') ?? ''"
+
+    def test_parents_apparentes(self):
+        """Le panneau dit si les parents sont apparentés, et par qui ; « Voir les branches » les montre toutes, dans l'arbre et dans la constellation."""
+        n = self.ouvrir("?personne=1-I1")
+        n.attendre(f"({self.APPARENTES}).includes('Parents apparentés : 1/64')")
+        texte = n.evaluer(self.APPARENTES)
+        for attendu in ("Auguste Morel est cousin issu de germains de Marie Fabre.", "Antoine Morel et Claudine", "3 générations au-dessus du père, 3 générations au-dessus de la mère"):
+            self.assertIn(attendu, texte)
+        n.evaluer("document.querySelector('.voir-branches').click()")
+        n.attendre(f"location.search.includes('lien=') && ({LIGNE}).split(',').sort().join() === '{self.BRANCHES}'.split(',').sort().join() && {IMMOBILE}")
+        n.attendre("document.querySelector('#phrase')?.textContent === 'Arrière-arrière-petit-fils d’Antoine Morel, par 2 branches.'")
+        n.evaluer("history.back()")
+        n.attendre(f"!location.search.includes('lien') && {LIGNE} === '' && {IMMOBILE}")
+        n = self.ouvrir("?personne=1-I3&fiche=1")  # ses parents, non ; son père, oui
+        n.attendre(f"({self.APPARENTES}).includes('Aucun ancêtre commun connu entre ses parents.')")
+        n.evaluer("document.querySelector('.apparentes summary').click()")
+        self.assertIn("1 ancêtre aux parents apparentés Henri Louis Morel : 1/64", n.evaluer(self.APPARENTES))
+        n.evaluer("document.querySelector('.apparentes details button').click()")
+        n.attendre("document.querySelector('#identite h2').textContent.startsWith('Henri')")
+        n = self.ouvrir("?personne=1-I6&fiche=1")  # mère inconnue
+        n.attendre(f"({self.APPARENTES}).includes('Il faudrait connaître ses deux parents.')")
+
+    def test_parents_apparentes_constellation(self):
+        n = self.ouvrir_ciel("?personne=1-I1&autour=1-I1&fiche=1")
+        n.attendre("document.querySelector('.voir-branches')")
+        avant = self.image(n)
+        n.evaluer("document.querySelector('.voir-branches').click()")
+        n.attendre("document.querySelector('#phrase')?.textContent === 'Arrière-arrière-petit-fils d’Antoine Morel, par 2 branches.'")
+        self.assertEqual(n.evaluer("location.pathname"), "/constellation")
+        suivi = self.image(n)
+        self.assertNotEqual(suivi, avant)
+        n.evaluer("history.back()")
+        n.attendre("!location.search.includes('lien')")
+        self.assertNotEqual(self.image(n), suivi)
+        n = self.ouvrir_statistiques("?personne=1-I1&fiche=1")  # un écran sans dessin de la lignée : la constellation s'ouvre
+        n.attendre("document.querySelector('a.voir-branches')")
+        n.evaluer("document.querySelector('a.voir-branches').click()")
+        n.attendre(f"location.pathname === '/constellation' && location.search.includes('lien=') && {CIEL_PRET}")
+
+    def test_parents_apparentes_telephone(self):
+        n = self.ouvrir_ciel("?personne=1-I1&autour=1-I1&fiche=1", 360, 640)
+        n.attendre("document.querySelector('.voir-branches')")
+        n.evaluer("document.querySelector('.voir-branches').scrollIntoView({ block: 'center' })")
+        n.attendre(n.ANIMATIONS_FINIES)
+        self.assertEqual(n.evaluer("[document.documentElement.scrollWidth, document.querySelector('#contenu').scrollWidth - document.querySelector('#contenu').clientWidth]"), [360, 0])
+        n.toucher(*n.centre(".voir-branches"))
+        n.attendre("location.search.includes('lien=')")
 
     def test_deplacer_et_zoomer(self):
         n = self.ouvrir()
@@ -707,6 +758,11 @@ class Pages(unittest.TestCase):
         durees = n.evaluer(teintes)
         self.assertTrue(durees["1-I1"].startswith("rgb("), durees)
         self.assertTrue(n.evaluer("document.querySelector(\".personne[data-ref='1-I14']\").matches('.sans-valeur')"))
+        self.retenu("coloration", "duree")
+        self.choisir_couleur(n, "consanguinite")  # Henri seul a des parents apparentés
+        n.attendre("document.querySelector('.degrade')?.innerText.includes('1/64') && document.querySelector('.legende').innerText.includes('Aucune connue')")
+        self.assertEqual(n.evaluer("[...document.querySelectorAll('.personne[data-ref]:not(.sans-valeur, .centrale)')].map((e) => e.dataset.ref)"), ["1-I1"])
+        self.choisir_couleur(n, "duree")
         self.retenu("coloration", "duree")
         n.cliquer("#theme")  # le gradient suit le fond
         n.attendre(f"document.documentElement.dataset.theme === 'sombre' && ({teintes})['1-I1'] !== ''")
