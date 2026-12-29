@@ -29,9 +29,10 @@ const demander = <R,>(quoi: 'liste' | 'valeurs', filtres: Filtrage, criteres: Re
   lire<R>(`/api/statistiques/${quoi}?${new URLSearchParams({ ...filtres, ...criteres } as Record<string, string>)}`));
 const demanderValeurs = ({ valeurs: mesure, tri = 'nombre' }: CriteresLus, filtres: Filtrage, q: string, debut: number) => demander<ValeursComptees>('valeurs', filtres, { mesure, tri, q, debut });
 
-export async function chargerListe(criteres: CriteresLus, filtres: Filtrage): Promise<ListeRecue> {
+export async function chargerListe({ sans_filtre, ...criteres }: CriteresLus, tous: Filtrage): Promise<ListeRecue> {
+  const filtres = sans_filtre ? { focus: tous.focus } : tous;
   return criteres.valeurs ? { criteres, filtres, valeurs: await demanderValeurs(criteres, filtres, '', 0) }
-    : { criteres, filtres, personnes: await demander<PersonnesComptees>('liste', filtres, criteres) };
+    : { criteres: sans_filtre ? { ...criteres, sans_filtre } : criteres, filtres, personnes: await demander<PersonnesComptees>('liste', filtres, criteres) };
 }
 
 // Lignes déjà reçues, puis un bouton pour la suite. suite(debut) rend la page suivante.

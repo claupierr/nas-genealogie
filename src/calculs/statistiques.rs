@@ -25,10 +25,15 @@ const CHIFFRES_GARDES: usize = 500;
 pub enum Sens {
     Ascendants,
     Descendants,
+    /// Les uns et les autres, et la personne.
+    Lignee,
+    /// Tout le monde.
+    Base,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Filtre {
+    /// 0 pour toute la base : les nombres gardés servent alors quelle que soit la personne choisie.
     pub focus: Id,
     pub sens: Sens,
     pub de: Option<i64>,
@@ -37,14 +42,24 @@ pub struct Filtre {
     pub sexe: Option<&'static str>,
 }
 
-/// Les ascendants ou les descendants de la personne, sans elle ; `fratries` : les frères et sœurs de ces ascendants, à leur place. Mêmes règles
-/// que web/js/donnees/filtres.js : la période est celle où la personne a vécu.
+/// Frères et sœurs des ascendants de la personne, sans elle.
+fn fratries_des_ascendants(graphe: &Graphe, focus: Id) -> Ensemble<Id> {
+    let mut fratries = graphe.freres_et_soeurs(&graphe.seuls(focus, true));
+    fratries.shift_remove(&focus);
+    fratries
+}
+
+/// Les personnes que compte un sens, dans les filtres ; `fratries` : les frères et sœurs des ascendants, à leur place. Mêmes règles que
+/// page/src/donnees/filtres.ts : la période est celle où la personne a vécu.
 fn retenir(population: &Population, graphe: &Graphe, f: &Filtre, fratries: bool) -> Ensemble<Id> {
-    let mut lignee = graphe.seuls(f.focus, f.sens == Sens::Ascendants);
-    if fratries && f.sens == Sens::Ascendants {
-        lignee = graphe.freres_et_soeurs(&lignee);
-        lignee.shift_remove(&f.focus);
-    }
+    let mut lignee: Ensemble<Id> = match f.sens {
+        Sens::Base => population.personnes.keys().copied().collect(),
+        Sens::Descendants => graphe.seuls(f.focus, false),
+        Sens::Ascendants if fratries => fratries_des_ascendants(graphe, f.focus),
+        Sens::Ascendants => graphe.seuls(f.focus, true),
+        Sens::Lignee if fratries => fratries_des_ascendants(graphe, f.focus).into_iter().chain(graphe.seuls(f.focus, false)).collect(),
+        Sens::Lignee => graphe.lignee(f.focus, false),
+    };
     lignee.retain(|p| {
         let periode = || population.vies.get(p).is_some_and(|v| f.a.is_none_or(|a| v.debut <= a) && f.de.is_none_or(|de| v.fin >= de));
         f.sexe.is_none_or(|s| population.personnes[p].sexe == s) && (f.de.is_none() && f.a.is_none() || periode())
@@ -115,6 +130,14 @@ pub struct Chiffres {
     evolution: Option<Vec<Point>>,
 }
 
+/// Chacun compté une fois, même atteint par plusieurs branches.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Effectif {
+    total: usize,
+    /// Dans les filtres.
+    retenus: usize,
+}
+
 /// Élément, et la personne qui le représente.
 type Element = (Id, Id);
 
@@ -174,6 +197,15 @@ impl Statistiques {
         let mut gardees = self.retenues.lock().unwrap_or_else(PoisonError::into_inner);
         gardees.retain(|(f, _), _| f == filtre);
         gardees.entry((*filtre, fratries)).or_insert_with(|| Arc::new(retenir(&self.population, &self.graphe, filtre, fratries))).clone()
+    }
+
+    /// Ascendants, ou descendants, de la personne du filtre.
+    pub fn effectif(&self, filtre: &Filtre, sens: Sens) -> Effectif {
+        let seuls = Filtre { sens, ..*filtre };
+        Effectif {
+            total: self.graphe.seuls(filtre.focus, sens == Sens::Ascendants).len(),
+            retenus: retenir(&self.population, &self.graphe, &seuls, false).len(),
+        }
     }
 
     pub fn chiffres(&self, nom: &str, filtre: &Filtre) -> Arc<Chiffres> {

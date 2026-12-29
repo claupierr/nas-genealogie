@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 use super::commun::{Application, CHAMPS_PERSONNE, Demande, Ligne, Reponse, SENS, personne_focus, rendre};
 use crate::calculs::libelles::Cle;
 use crate::calculs::mesures::COUPLES;
-use crate::calculs::statistiques::{self as calcul, Chiffres, Critere, Filtre, Libelle, Sens, Statistiques, par_anciennete};
+use crate::calculs::statistiques::{self as calcul, Chiffres, Critere, Effectif, Filtre, Libelle, Sens, Statistiques, par_anciennete};
 use crate::calculs::variantes::{Domaine, Regroupements};
 use crate::erreur::{Erreur, Resultat, introuvable};
 use crate::rapprochement::texte::neutraliser;
@@ -32,14 +32,15 @@ fn domaine_de(mesure: &str) -> Option<Domaine> {
     }
 }
 
-/// `focus` : personne dont on compte les ascendants ou les descendants.
+/// `focus` : personne dont on compte les ascendants, les descendants, ou toute la lignée.
 fn filtre(base: &Connection, choisis: &Connection, d: &Demande) -> Resultat<Filtre> {
+    let sens = d.parmi("sens", &SENS)?.unwrap_or(Sens::Ascendants);
     Ok(Filtre {
-        sens: d.parmi("sens", &SENS)?.unwrap_or(Sens::Ascendants),
+        sens,
         de: d.entier("de")?,
         a: d.entier("a")?,
         sexe: d.parmi("sexe", &[("F", "F"), ("M", "M")])?,
-        focus: personne_focus(base, choisis, d.texte("focus"))?,
+        focus: if sens == Sens::Base { 0 } else { personne_focus(base, choisis, d.texte("focus"))? },
     })
 }
 
@@ -52,6 +53,11 @@ struct Nombres<'a> {
     focus: Map<String, Value>,
     /// Retenues en tout.
     personnes: usize,
+    /// Avec la lignée entière.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ascendants: Option<Effectif>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    descendants: Option<Effectif>,
     mesures: Table<&'a str, Arc<Chiffres>>,
 }
 
@@ -63,10 +69,13 @@ pub fn lire(app: &Application, d: &Demande) -> Resultat<Reponse> {
         return Err(Erreur::MalFormee("mesure : manquante".to_owned()));
     }
     let s = app.memoire.statistiques(&base, &choisis)?;
-    let valeurs = serde_json::to_value(Ligne::de(&s.population, filtre.focus))?;
+    let valeurs = serde_json::to_value(Ligne::de(&s.population, personne_focus(&base, &choisis, d.texte("focus"))?))?;
+    let effectif = |sens| (filtre.sens == Sens::Lignee).then(|| s.effectif(&filtre, sens));
     rendre(&Nombres {
         focus: CHAMPS_PERSONNE.map(str::to_owned).into_iter().zip(valeurs.as_array().into_iter().flatten().cloned()).collect(),
         personnes: s.retenues(&filtre, false).len(),
+        ascendants: effectif(Sens::Ascendants),
+        descendants: effectif(Sens::Descendants),
         mesures: d.liste("mesure").map(|nom| Ok((nom, s.chiffres(connue(&s, nom)?, &filtre)))).collect::<Resultat<_>>()?,
     })
 }

@@ -18,17 +18,19 @@ enum Perimetre {
     Tous,
     Ascendants,
     Descendants,
+    Lignee,
 }
 
-const PERIMETRES: [(&str, Perimetre); 5] = [
+const PERIMETRES: [(&str, Perimetre); 6] = [
     ("directe", Perimetre::Directe),
     ("famille", Perimetre::Famille),
     ("tous", Perimetre::Tous),
     ("ascendants", Perimetre::Ascendants),
     ("descendants", Perimetre::Descendants),
+    ("lignee", Perimetre::Lignee),
 ];
 
-/// Personnes du périmètre demandé, triées. `autour` : celle dont on montre les ascendants ou les descendants.
+/// Personnes du périmètre demandé, triées. `autour` : celle dont on montre les ascendants, les descendants, ou les deux.
 fn personnes(base: &Connection, choisis: &Connection, d: &Demande, graphe: &Graphe, faits: &Faits) -> Resultat<Vec<Id>> {
     let perimetre = d.parmi("perimetre", &PERIMETRES)?.unwrap_or(Perimetre::Directe);
     let autour = personne_focus(base, choisis, d.texte("autour"))?;
@@ -37,6 +39,7 @@ fn personnes(base: &Connection, choisis: &Connection, d: &Demande, graphe: &Grap
         Perimetre::Tous => faits.keys().copied().collect(),
         Perimetre::Ascendants => graphe.seuls(autour, true).into_iter().collect(),
         Perimetre::Descendants => graphe.seuls(autour, false).into_iter().collect(),
+        Perimetre::Lignee => graphe.lignee(autour, false).into_iter().collect(),
         Perimetre::Directe => lignee(false)?.into_iter().collect(),
         Perimetre::Famille => lignee(true)?.into_iter().collect(),
     };

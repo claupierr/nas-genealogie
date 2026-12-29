@@ -36,8 +36,9 @@ export function AvecFrise({ children, ...reste }: ComponentProps<typeof Frise> &
   return <>{enColonne && frise}{children(enColonne ? null : frise)}</>;
 }
 
-// en : sa balise et son intitulé, selon l'écran
-export function Frise({ annees: connues, en: Balise = 'div', ...reste }: { annees: EtendueConnue; en?: 'div' | 'section'; className?: string; 'aria-label': string }) {
+// en : sa balise et son intitulé, selon l'écran ; repere : une année à situer sur la piste, d'un trait
+export interface Repere { annee: number; titre: string }
+export function Frise({ annees: connues, en: Balise = 'div', repere, ...reste }: { annees: EtendueConnue; en?: 'div' | 'section'; repere?: Repere | null; className?: string; 'aria-label': string }) {
   const barre = { de: lireEntier(useSession('barre_de')), a: lireEntier(useSession('barre_a')) }, annees = anneesDe(connues), echelle = lireEchelle(barre, annees);
   const enColonne = useMedia(TELEPHONE_DROIT), periode = { de: lireEntier(useParametre('de', true)), a: lireEntier(useParametre('a', true)) };
   const [debut, fin] = etendue(periode, echelle), menus = choixBarre(barre, annees);
@@ -62,6 +63,7 @@ export function Frise({ annees: connues, en: Balise = 'div', ...reste }: { annee
     <span className={partie} tabIndex={0} role="slider" aria-label={titre} data-partie={partie} aria-valuemin={echelle.min} aria-valuemax={echelle.max} aria-valuenow={annee} {...plus} />
   );
   const classes = [reste.className, enColonne && 'verticale', (periode.de !== null || periode.a !== null) && 'active'].filter(Boolean).join(' ');
+  const situe = repere && repere.annee >= echelle.min && repere.annee <= echelle.max;  // au-delà, il serait faux de le poser au bout
   return (
     <Balise role={Balise === 'div' ? 'group' : undefined} {...reste} id="frise" className={classes}>
       <Rond picto="bornes" titre="Début et fin de la barre" id="regler-frise" popoverTarget="bornes" />
@@ -69,6 +71,7 @@ export function Frise({ annees: connues, en: Balise = 'div', ...reste }: { annee
       {champ('de', 'À partir de l’année', annees.premiere)}
       <div className="piste" ref={piste} style={{ '--de': part(debut, echelle), '--a': part(fin, echelle) } as CSSProperties}>
         {poignee('plage', 'Déplacer la période', debut, { 'aria-valuetext': libelle(periode) })}
+        {situe && <i className="naissance" role="img" aria-label={repere.titre} style={{ '--ici': part(repere.annee, echelle) } as CSSProperties} />}
         {poignee('de', 'Début de la période', debut, { children: debut })}
         {poignee('a', 'Fin de la période', fin, { children: fin })}
       </div>

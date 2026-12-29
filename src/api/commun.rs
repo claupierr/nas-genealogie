@@ -150,7 +150,8 @@ impl Demande {
     }
 }
 
-pub const SENS: [(&str, Sens); 2] = [("ascendants", Sens::Ascendants), ("descendants", Sens::Descendants)];
+pub const SENS: [(&str, Sens); 4] =
+    [("ascendants", Sens::Ascendants), ("descendants", Sens::Descendants), ("lignee", Sens::Lignee), ("base", Sens::Base)];
 
 /// Personne demandée ; à défaut, la personne centrale.
 pub fn personne_focus(base: &Connection, choisis: &Connection, reference: Option<&str>) -> Resultat<Id> {

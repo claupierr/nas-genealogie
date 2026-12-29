@@ -28,12 +28,12 @@ const evolue = (mesure: string, mots: Mots): Bloc => ({ mesure, forme: 'evolutio
 const MAL_RECENSES = 'Les décès d’enfants sont souvent mal recensés : le taux réel est sans doute plus élevé.';
 
 // vue : { nom, phrase, blocs: [{ mesure, titre, forme }] } ; forme : 'evolution' (un graphe ; mots : voir donnees/evolution.ts), 'aires' (la part de chaque valeur, période par période), 'periodes' (la première valeur de chaque période), 'anciennete' (première apparition), sinon les plus fréquentes.
-// note : un texte, ou un par sens de la lignée.
+// note : un texte, ou un par population comptée.
 export const CARTES: CarteStat[] = [
   { titre: 'Âge au décès', picto: 'duree', note: 'À partir de 5 ans : plus tôt, un décès compte dans la mortalité avant 5 ans.', vues: [
     { nom: 'Évolution', phrase: connus('Connu'), blocs: [evolue('durees', { unite: 'an', qui: 'personne' })] },
     { nom: 'Répartition', phrase: connus('Connu'), moitie: { tous: 'ont vécu', suite: 'ans' }, blocs: [{ mesure: 'durees' }] }] },
-  { titre: 'Mortalité avant 5 ans', picto: 'deces', note: { ascendants: `Un ancêtre n’est jamais mort enfant : on compte ici les frères et sœurs des ancêtres. ${MAL_RECENSES}`, descendants: MAL_RECENSES }, vues: [
+  { titre: 'Mortalité avant 5 ans', picto: 'deces', note: { lignee: `Un ancêtre n’est jamais mort enfant : on compte ici les frères et sœurs des ancêtres, et les descendants. ${MAL_RECENSES}`, base: MAL_RECENSES }, vues: [
     { nom: 'Évolution', phrase: SORT_CONNU, blocs: [evolue('mortalite', { qui: 'enfant', taux: 'morts avant 5 ans' })] },
     { nom: 'Répartition', phrase: SORT_CONNU, blocs: [{ mesure: 'mortalite' }] }] },
   { titre: 'Âge au premier mariage', picto: 'mariage', vues: [
@@ -94,7 +94,7 @@ export function colonnes(evolution: [number, number][]) {
 
 // --- Liste ouverte, gardée dans un seul paramètre de l'adresse ---
 
-// criteres : { mesure, cle, tranche, commune, ensemble, sexe } pour des personnes ; { valeurs: mesure, tri, sexe } pour des valeurs.
+// criteres : { mesure, cle, tranche, commune, ensemble, sexe } pour des personnes ; { sens, sans_filtre } : une moitié de la lignée, hors de la période et du sexe choisis ; { valeurs: mesure, tri, sexe } pour des valeurs.
 export const ecrireListe = (criteres: Criteres) => new URLSearchParams(Object.entries(criteres).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([c, v]) => [c, String(v)])).toString();
 export const lireListe = (texte: string | null): Record<string, string> | null => (texte ? Object.fromEntries(new URLSearchParams(texte)) : null);
 
@@ -109,8 +109,9 @@ const ENSEMBLES: Record<string, string> = { durees: 'Personnes décédées, sauf
 const nature = (mesure: string) => mesure.replace(/_tous$/, '');
 
 // { titre, sousTitre } d'une liste de personnes ; libelle : celui de la valeur, donné par le serveur.
-export function titreListe({ mesure, cle, ensemble, sexe }: Record<string, string>, libelle: string) {
+export function titreListe({ mesure, cle, ensemble, sexe, sens }: Record<string, string>, libelle: string) {
   const m = nature(mesure), qui = ({ F: ', femmes', M: ', hommes' } as Record<string, string>)[sexe] ?? '';
+  if (sens) return { titre: sens === 'ascendants' ? 'Ascendants' : 'Descendants', sousTitre: '' };
   if (ensemble) return { titre: ENSEMBLES[m] ?? (/deces|distances/.test(m) ? 'Personnes décédées' : /transmis/.test(m) ? 'Parent ou grand-parent connu' : 'Toutes les personnes'), sousTitre: '' };
   return cle === undefined ? { titre: NATURES[m][1], sousTitre: '' } : { titre: enTitre(libelle), sousTitre: `${NATURES[m][0]}${qui}` };
 }

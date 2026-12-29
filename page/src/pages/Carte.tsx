@@ -31,7 +31,7 @@ import { useEcran } from './Ecran.tsx';
 const INTERVALLE_LISTE = 250;    // ms : pendant un geste sur la frise, la liste ne suit pas chaque image
 const REGLAGES: Reglage[] = [{ nom: 'Cercles des naissances et décès', cles: ['cercle_min', 'cercle_max'], bornes: [[3, 20], [10, 120]], pas: 1, defaut: [6, 38] },
   { nom: 'Réunir les lieux à moins de, en pixels', cles: ['regroupement'], bornes: [[5, 120]], pas: 1, defaut: [40] }];  // bornes : comme stockage/session.rs
-const PERIMETRES = [['directe', 'Lignée directe'], ['famille', 'Toute la famille'], ['ascendants', 'Ascendants de la personne choisie'], ['descendants', 'Descendants de la personne choisie'], ['tous', 'Tout le monde']];
+const PERIMETRES = [['directe', 'Lignée directe'], ['famille', 'Toute la famille'], ['ascendants', 'Ascendants de la personne choisie'], ['descendants', 'Descendants de la personne choisie'], ['lignee', 'Ascendants et descendants de la personne choisie'], ['tous', 'Tout le monde']];
 
 interface Lieu { nom: string; faits: FaitDuLieu[] }
 interface LieuRecu { champs_personne: string[]; personnes: unknown[][]; commune: string; faits: [number, string, number | null, string][] }
@@ -53,7 +53,7 @@ export default function Carte() {
   const { etat, modifierEtat, chercherPersonne } = useEcran({ surPersonne: (ref) => choisir(ref) }), telephone = useMedia(TELEPHONE);
   const personne = useParametre('personne'), ref = useParametre('parcours') === 'non' ? null : personne, cle = useParametre('lieu'), perimetre = useParametre('perimetre') ?? (telephone ? 'directe' : 'famille');
   // sans choix : la lignée directe sur téléphone, toute la famille sur ordinateur ; une lignée garde sa personne de départ : en choisir une autre sur la carte ne la change pas
-  const demandee = useParametre('autour'), autour = SENS.includes(perimetre) ? demandee ?? personne ?? etat.centrale : null;
+  const demandee = useParametre('autour'), autour = [...SENS, 'lignee'].includes(perimetre) ? demandee ?? personne ?? etat.centrale : null;
   useLayoutEffect(() => { if (autour !== demandee) changerAdresse({ autour }, true); }, [autour, demandee]);
 
   const [vu, setVu] = useState<Vu | null>(null), [version, setVersion] = useState(0), [groupe, setGroupe] = useState<Groupe | null>(null), numero = useRef(0), aCadrer = useRef(false);

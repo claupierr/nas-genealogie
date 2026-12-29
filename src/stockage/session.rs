@@ -15,16 +15,17 @@ use crate::texte::joindre;
 
 /// « tout » : aucune limite de ce côté.
 const ANNEE: &str = r"tout|\d{1,4}";
-const TEXTES: [(&str, &str); 14] = [
+const TEXTES: [(&str, &str); 15] = [
     ("personne", r"\d{1,9}-[^\s@]{1,40}"),
     ("sens", "ascendants|descendants"),
+    ("population", "base"),
     ("de", ANNEE),
     ("a", ANNEE),
     ("barre_de", ANNEE),
     ("barre_a", ANNEE),
     ("branche", r"\d{1,4}"),
     ("sexe", "F|M"),
-    ("perimetre", "directe|famille|tous|ascendants|descendants"),
+    ("perimetre", "directe|famille|tous|ascendants|descendants|lignee"),
     ("mode", "points"),
     ("faits", "naissance|deces"),
     ("prenoms", "tous"),

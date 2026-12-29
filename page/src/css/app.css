@@ -211,6 +211,7 @@ summary { min-height: 32px; line-height: 32px; color: var(--texte-2); cursor: po
 .piste::before { content: ""; position: absolute; inset: 19px var(--bout); border-radius: 3px; background: var(--surface-2); }
 .piste > * { position: absolute; pointer-events: none; }
 .piste > .plage { inset: 13px calc(var(--bout) + (1 - var(--a)) * var(--course)) 13px calc(var(--bout) + var(--de) * var(--course)); background: var(--surface-2); transition: background-color var(--court); }
+.piste > .naissance { inset-block: 9px; left: calc(var(--bout) + var(--ici) * var(--course) - 1.5px); width: 3px; border-radius: 2px; background: var(--or); }
 .piste > :is(.de, .a) { inset-block: 9px; width: 10px; background: var(--texte-2); font-size: 0; transition: background-color var(--court); }
 .piste > .de { left: calc(var(--bout) + var(--de) * var(--course) - 10px); border-radius: 5px 2px 2px 5px; }
 .piste > .a { left: calc(var(--bout) + var(--a) * var(--course)); border-radius: 2px 5px 5px 2px; }
@@ -223,6 +224,7 @@ summary { min-height: 32px; line-height: 32px; color: var(--texte-2); cursor: po
 .verticale > .piste { --bout: 26px; width: 48px; min-width: 0; height: auto; }
 .verticale > .piste::before { inset: var(--bout) 21px; }
 .verticale > .piste > .plage { inset: calc(var(--bout) + var(--de) * var(--course)) 15px calc(var(--bout) + (1 - var(--a)) * var(--course)); }
+.verticale > .piste > .naissance { inset: calc(var(--bout) + var(--ici) * var(--course) - 1.5px) 11px auto; width: auto; height: 3px; }
 .verticale > .piste > :is(.de, .a) { display: grid; place-items: center; inset: auto 3px; width: auto; height: 24px; color: var(--surface); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .verticale.active > .piste > :is(.de, .a) { color: var(--sur-teinte); }
 .verticale > .piste > .de { top: calc(var(--bout) + var(--de) * var(--course) - 24px); border-radius: 8px 8px 3px 3px; }
@@ -293,6 +295,7 @@ input[type="range"] { width: 100%; height: 40px; margin: 0; accent-color: var(--
 #correction { position: absolute; z-index: 2; left: 10px; right: 10px; bottom: 10px; gap: 10px; max-height: 60%; overflow-y: auto; }
 #correction input { flex: none; width: 100%; }
 #correction ul { max-height: 180px; overflow-y: auto; }
+.repere { font-family: Roboto, system-ui, sans-serif; padding: 4px 10px; border: 2px solid var(--surface); border-radius: 14px; background: var(--teinte); color: var(--sur-teinte); font-size: 13px; font-weight: 500; }
 
 /* ---------- écrans Statistiques et Regroupements ---------- */
 .page-statistiques #colonne { overflow-y: auto; border-radius: 20px; }
@@ -303,6 +306,9 @@ input[type="range"] { width: 100%; height: 40px; margin: 0; accent-color: var(--
 .carte-n { gap: 12px; transition: opacity var(--court); }
 .carte-n.attente-n { opacity: .4; }
 .carte-n .tete { align-items: flex-start; }
+#effectifs { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 8px 0; }
+#effectifs small { display: block; }
+#effectifs > span > .nombre { font-size: 24px; font-weight: 500; line-height: 30px; }
 .nombre { padding: 0; border: 0; background: none; font-weight: 500; color: var(--texte); text-decoration: underline; text-decoration-color: var(--bordure); text-underline-offset: 3px; }
 .nombre:hover { color: var(--focus); }
 .vues { display: flex; flex-wrap: wrap; gap: 4px; }

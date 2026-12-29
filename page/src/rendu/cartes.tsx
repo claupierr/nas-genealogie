@@ -30,7 +30,7 @@ interface Propres { carte: CarteStat; reponse: ReponseCarte | null; attente: boo
 // attente : une nouvelle réponse est demandée ; ouvrir(criteres) : liste demandée ; surOption(tous) : « Tous les prénoms » basculé
 export const Carte = memo(function Carte({ carte, reponse, attente, adresseCarte, ouvrir, surOption }: Propres) {
   const [vue, setVue] = useState(carte.vues[0]), [etendue, setEtendue] = useState(false), element = useRef<HTMLElement>(null);
-  const { note } = carte, texteNote = typeof note === 'object' ? note[reponse?.sens ?? 'ascendants'] : note;
+  const { note } = carte, texteNote = typeof note === 'object' ? note[reponse?.sens ?? 'lignee'] : note;
   const premier = vue.blocs[0], donnees = (bloc: Bloc) => reponse!.mesures[mesureDe(bloc.mesure, reponse!.tousPrenoms)];
   const etendre = () => animerHauteur(element.current!, () => setEtendue(!etendue));
   return (

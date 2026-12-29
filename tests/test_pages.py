@@ -58,7 +58,7 @@ class Pages(unittest.TestCase):
 
     def setUp(self):
         """Session vide, et sans limite de période : les familles de l'essai vont de 1582 à nos jours."""
-        self.session(personne=None, sens=None, branche=None, sexe=None, perimetre=None, mode=None, prenoms=None, coloration=None, degrade=None, palette=None, rotation=None,
+        self.session(personne=None, sens=None, population=None, branche=None, sexe=None, perimetre=None, mode=None, prenoms=None, coloration=None, degrade=None, palette=None, rotation=None,
                      bulle_min=None, bulle_max=None, trait_min=None, trait_max=None, faits=None, cercle_min=None, cercle_max=None, regroupement=None, de="tout", a="tout", barre_de="tout", barre_a="tout")
 
     def onglet(self, largeur, hauteur):
@@ -950,7 +950,7 @@ class Pages(unittest.TestCase):
 
     def test_statistiques_evolution(self):
         """Cinq graphes ; toucher une période ouvre la liste de ce qu'elle compte."""
-        n = self.ouvrir_statistiques("?personne=1-I6&sens=descendants")  # Auguste : un enfant mort à un jour
+        n = self.ouvrir_statistiques("?personne=1-I6")  # Auguste : un enfant mort à un jour
         self.assertEqual(n.evaluer("[...document.querySelectorAll('.carte-n:has(.evolution) h2')].map((h) => h.textContent)"),
                          ["Âge au décès", "Mortalité avant 5 ans", "Âge au premier mariage", "Enfants par couple", "Domaines d’activité"])
         for graphe in range(5):
@@ -960,15 +960,19 @@ class Pages(unittest.TestCase):
                 n.attendre("!document.querySelector('#liste').hidden && document.querySelector('.restrictions') && document.querySelectorAll('.comptees > li').length === window.compte")
 
     def test_statistiques_lignee(self):
-        """Une personne et le sens de sa lignée ; ouvrir une fiche ne change pas les nombres, un bouton le fait ; la carte montre la même lignée."""
+        """Une personne et sa lignée, ou toute la base ; ouvrir une fiche ne change pas les nombres, un bouton le fait ; la carte montre les mêmes personnes."""
+        self.session(sens="descendants")  # celui de la constellation, sans effet ici
         n = self.ouvrir_statistiques()
         nom, resume = "document.querySelector('#qui').textContent", "document.querySelector('#resume').textContent"
-        self.assertEqual(n.evaluer(f"[{nom}, {resume}.split('.')[0]]"), ["Sophie Morel", "13 ascendants"])
-        n.cliquer("[data-sens=descendants]")
-        n.attendre(f"{resume}.startsWith('0 descendant') && {CARTES_PRETES}")
-        n.cliquer("[data-sens=ascendants]")
-        n.attendre(f"{resume}.startsWith('13 ascendants') && {CARTES_PRETES}")
-        carte = n.evaluer("[...document.querySelectorAll('.suite a')].find((a) => a.textContent === 'Voir sur la carte').getAttribute('href')")
+        self.assertEqual(n.evaluer(f"[{nom}, {resume}.split('.')[0]]"), ["Sophie Morel", "14 personnes"])
+        vers_la_carte = "[...document.querySelectorAll('.suite a')].find((a) => a.textContent === 'Voir sur la carte').getAttribute('href')"
+        n.cliquer("[data-population=base]")
+        n.attendre(f"{nom} === 'Toute la base' && parseInt({resume}) > 20 && {CARTES_PRETES} && !document.querySelector('#effectifs, .piste > .naissance')")
+        self.assertIn("perimetre=tous", n.evaluer(vers_la_carte))
+        self.retenu("population", "base")
+        n.evaluer("history.back()")
+        n.attendre(f"{resume}.startsWith('14 personnes') && {CARTES_PRETES}")
+        carte = n.evaluer(vers_la_carte)
         n.cliquer(".carte-n .nombre")
         n.attendre("document.querySelector('.comptees li')")
         n.evaluer("[...document.querySelectorAll('.comptees button')].find((b) => b.textContent.includes('Henri')).click()")
@@ -977,8 +981,44 @@ class Pages(unittest.TestCase):
         n.cliquer("#centrer")
         n.attendre(f"{nom} === 'Henri Louis Morel' && {CARTES_PRETES} && !{resume}.startsWith('13 ')")
         n = self.ouvrir_carte(carte.removeprefix("/carte"))
-        self.assertTrue(n.evaluer("document.querySelector('[name=perimetre][value=ascendants]').checked"))
+        self.assertTrue(n.evaluer("document.querySelector('[name=perimetre][value=lignee]').checked"))
         self.assertEqual(n.evaluer("new URLSearchParams(location.search).get('autour')"), "1-I4")
+
+    def test_statistiques_effectifs(self):
+        """Nombres d'ascendants et de descendants : tous ceux connus, avec leur liste ; puis ceux que gardent les filtres, avec la leur."""
+        n = self.ouvrir_statistiques("?personne=1-I1")
+        effectifs = "document.querySelector('#effectifs').innerText.replace(/\\s+/g, ' ')"
+        self.assertEqual(n.evaluer(effectifs), "8 ascendants 2 descendants")
+        n.cliquer("#filtrer")
+        n.evaluer("(() => { const s = document.querySelector('#filtres [name=sexe]'); s.value = 'F'; s.dispatchEvent(new Event('change')); })()")
+        n.attendre(f"location.search.includes('sexe=F') && {CARTES_PRETES} && {effectifs}.startsWith('8 ascendants dont ')")
+        retenus = int(n.evaluer("document.querySelector('#effectifs small button').textContent"))
+        self.assertTrue(0 < retenus < 8, retenus)
+        for bouton, titre, longueur in (("[data-moitie=ascendants]", "Ascendants", 8), ("#effectifs small button", "Ascendants", retenus), ("[data-moitie=descendants]", "Descendants", 2)):
+            with self.subTest(bouton=bouton):
+                n.evaluer(f"document.querySelector('{bouton}').click()")
+                n.attendre(f"document.querySelector('#liste h2').textContent === '{titre}' && document.querySelectorAll('.comptees > li').length === {longueur}")
+        n.evaluer("document.querySelector('.colonnes button').click()")  # resserrée à une période, elle reste celle de tous les descendants
+        n.attendre("document.querySelector('.restrictions') && document.querySelectorAll('.comptees > li').length === 1")
+
+    REPERE = "(() => { const p = document.querySelector('.piste').getBoundingClientRect(), r = document.querySelector('.piste > .naissance')?.getBoundingClientRect(); return r && [(r.left + r.width / 2 - p.left - 20) / (p.width - 40), r.top >= p.top && r.bottom <= p.bottom]; })()"
+
+    def test_statistiques_naissance_dans_la_frise(self):
+        """Un trait à la naissance de la personne, dans la piste ; aucun si elle est inconnue ou hors de la barre."""
+        n = self.ouvrir_statistiques("?personne=1-I1")  # Henri, 1919
+        bornes = "[...['min', 'max'].map((b) => Number(document.querySelector('.piste .de').getAttribute(`aria-value${b}`)))]"
+        (debut, fin), (part, dedans) = n.evaluer(bornes), n.evaluer(self.REPERE)
+        self.assertAlmostEqual(part, (1919 - debut) / (fin - debut), delta=0.01)
+        self.assertTrue(dedans)
+        self.assertEqual(n.evaluer("document.querySelector('.piste > .naissance').ariaLabel"), "Naissance de Henri, 1919")
+        x, y = self.piste(n, "naissance")  # il ne prend pas la place d'une poignée : glisser à cet endroit déplace toujours la période
+        self.assertFalse(n.evaluer(f"document.elementFromPoint({x}, {y}).matches('.naissance')"))
+        n.cliquer("#regler-frise")
+        n.evaluer(self.CHAMP % ("[data-barre=de]", 1950))
+        n.attendre(f"!document.querySelector('.piste > .naissance') && {CARTES_PRETES}")
+        self.session(barre_de="tout", barre_a="tout")
+        n = self.ouvrir_statistiques("?personne=1-I12")  # Antoine, sans date
+        self.assertEqual(n.evaluer("[document.querySelector('#qui').textContent, document.querySelector('.piste > .naissance') === null]"), ["Antoine Morel", True])
 
     def test_statistiques_liste_et_fiche(self):
         n = self.ouvrir_statistiques("?personne=1-I4&liste=mesure%3Dnoms%26cle%3Dmorel")
@@ -1006,6 +1046,9 @@ class Pages(unittest.TestCase):
         n = self.ouvrir_statistiques("?personne=1-I4", 390, 844)
         self.assertEqual(n.evaluer("[document.documentElement.scrollWidth, document.documentElement.scrollHeight]"), [390, 844])
         self.assertTrue(n.evaluer("(() => { const c = document.querySelector('#colonne'); return c.scrollWidth <= c.clientWidth && c.scrollHeight > 2 * c.clientHeight; })()"))
+        self.assertEqual(n.evaluer("""(() => { const p = document.querySelector('.verticale .piste').getBoundingClientRect(), r = document.querySelector('.piste > .naissance').getBoundingClientRect();
+            return [r.left >= p.left && r.right <= p.right && r.top > p.top && r.bottom < p.bottom, r.height, document.querySelector('#effectifs').scrollWidth <= document.querySelector('#effectifs').clientWidth]; })()"""), [True, 3, True])
+        n.evaluer("document.querySelector('.carte-n .ligne-n').scrollIntoView({ block: 'center' })")
         n.toucher(*n.centre(".carte-n .ligne-n"))
         n.attendre("document.querySelector('.comptees li')")
         n.attendre(n.ANIMATIONS_FINIES)  # le volet monte du bas

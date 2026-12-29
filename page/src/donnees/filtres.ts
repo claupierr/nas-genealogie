@@ -7,6 +7,9 @@ export interface Filtres extends Periode { branche: number | null }
 // Lignée d'une personne : ses ascendants, sauf demande contraire.
 export const SENS = ['ascendants', 'descendants'];
 export const lireSens = (texte: string | null) => (texte === SENS[1] ? SENS[1] : SENS[0]);
+// Personnes que comptent les statistiques : la lignée de la personne choisie, ou tout le monde.
+export const POPULATIONS = ['lignee', 'base'];
+export const lirePopulation = (texte: string | null) => (texte === POPULATIONS[1] ? POPULATIONS[1] : POPULATIONS[0]);
 export const ecrireSens = (sens: string) => (sens === SENS[0] ? null : sens);
 
 // Année ou branche ; null pour « tout », ou rien.

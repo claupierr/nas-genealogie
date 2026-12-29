@@ -68,7 +68,8 @@ class Nombres(unittest.TestCase):
         """Toutes les mesures, tous leurs nombres, sous plusieurs filtres."""
         self.lire("/api/statistiques", 404, mesure="mesure_inconnue")
         filtres = [self.de("sophie"), self.de("petit"), self.de("jb", "descendants"), self.de("pierre", "descendants"), self.de("sophie", sexe="F"),
-                   self.de("sophie", de=1820, a=1900), self.de("jb", "descendants", de=1826), self.de("petit", a=1870, sexe="M")]
+                   self.de("sophie", de=1820, a=1900), self.de("jb", "descendants", de=1826), self.de("petit", a=1870, sexe="M"),
+                   self.de("jbf", "lignee"), self.de("henri", "lignee", a=1930), {"sens": "base"}, {"sens": "base", "sexe": "F", "de": 1850}]
         with ThreadPoolExecutor(4) as plusieurs:
             for ecarts in plusieurs.map(lambda cas: self.ecarts(*cas), [(mesure, filtre) for filtre in filtres for mesure in MESURES]):
                 self.assertEqual(ecarts, [])
@@ -168,11 +169,55 @@ class Nombres(unittest.TestCase):
         centrale = self.lire("/api/etat")["centrale"]
         self.assertEqual(self.lire("/api/statistiques", mesure="noms"), self.lire("/api/statistiques", mesure="noms", focus=centrale, sens="ascendants"))
 
+    def refs(self, **filtres):
+        return {li[0][0] for li in self.liste(mesure="prenoms", ensemble=True, **filtres)}
+
+    def test_lignee_entiere(self):
+        """Ascendants, descendants et la personne ; les nombres de chaque moitié sont ceux de leur liste, avec et sans filtre."""
+        for cle in ("jbf", "henri", "ida"):
+            for filtre in ({}, {"a": 1860}, {"de": 1850, "sexe": "F"}):
+                with self.subTest(cle=cle, filtre=filtre):
+                    reponse = self.lire("/api/statistiques", mesure="prenoms", **self.de(cle, "lignee"), **filtre)
+                    moities = {sens: self.refs(**self.de(cle, sens), **filtre) for sens in ("ascendants", "descendants")}
+                    entieres = {sens: self.refs(**self.de(cle, sens)) for sens in moities}
+                    self.assertEqual({sens: reponse[sens] for sens in moities}, {sens: {"total": len(entieres[sens]), "retenus": len(moities[sens])} for sens in moities})
+                    tous = self.refs(**self.de(cle, "lignee"), **filtre)
+                    self.assertEqual(tous - {self.de(cle)["focus"]}, moities["ascendants"] | moities["descendants"])
+                    self.assertEqual(reponse["personnes"], len(tous))
+                    self.assertTrue(filtre or self.de(cle)["focus"] in tous)
+        henri = self.lire("/api/statistiques", mesure="prenoms", **self.de("henri", "lignee"))
+        self.assertEqual((henri["ascendants"]["total"], henri["descendants"]["total"], henri["personnes"]), (8, 2, 11))  # Antoine et Claudine, par deux branches, une fois
+        self.assertNotIn("ascendants", self.lire("/api/statistiques", mesure="prenoms", **self.de("henri")))
+
+    def test_toute_la_base(self):
+        """Tout le monde, quelle que soit la personne choisie."""
+        reponse = self.lire("/api/statistiques", mesure=["prenoms", "mortalite"], **self.de("petit", "base"))
+        self.assertEqual((reponse["personnes"], reponse["focus"]["prenoms"], "ascendants" in reponse), (len(PERSONNES) + len(fictif.VASSEUR), "Victor", False))
+        self.assertEqual(self.refs(sens="base"), {f"{fichier}-I{k + 1 + decalage}" for fichier, siens, decalage in ((1, PERSONNES, self.decalage), (2, fictif.VASSEUR, 0)) for k in range(len(siens))})
+        self.assertEqual(reponse["mesures"], self.lire("/api/statistiques", mesure=["prenoms", "mortalite"], **self.de("ida", "base"))["mesures"])
+
+    def test_mortalite_de_la_lignee(self):
+        """Frères et sœurs des ancêtres, et descendants ; toute la base : tous les enfants."""
+        def comptes(**filtres):
+            m = self.lire("/api/statistiques", mesure="mortalite", **filtres)["mesures"]["mortalite"]
+            return m["connus"], m["base"]
+        self.assertEqual(self.refs_mortalite(**self.de("jbf", "lignee")), {self.de("petit")["focus"]})  # ses parents n'ont pas de fratrie connue ; la sienne n'est pas comptée
+        self.assertEqual(comptes(**self.de("petit", "lignee")), comptes(**self.de("petit")))  # sans descendant
+        tous = comptes(sens="base")
+        self.assertGreaterEqual(tous[1], tous[0])
+        self.assertLessEqual(self.refs_mortalite(**self.de("jb", "descendants")), self.refs_mortalite(sens="base"))
+
+    def refs_mortalite(self, **filtres):
+        return {li[0][0] for li in self.liste(mesure="mortalite", ensemble=True, **filtres)}
+
     def test_carte_de_la_meme_lignee(self):
         siens = self.de("petit")
         carte = self.lire("/api/carte", perimetre="ascendants", autour=siens["focus"])
         self.assertEqual(sum(c[4] for c in carte["comptes"] if c[3] == "naissance"), 3)
+        carte = self.lire("/api/carte", perimetre="lignee", autour=self.de("jbf")["focus"])
+        self.assertEqual(sum(c[4] for c in carte["comptes"] if c[3] == "naissance"), 4)  # ses parents, lui, son fils
         self.lire("/api/carte", 404, perimetre="ascendants", autour="1-absent")
+        self.lire("/api/carte", 404, perimetre="lignee", autour="1-absent")
 
     def test_distance(self):
         siens = self.de("sophie")

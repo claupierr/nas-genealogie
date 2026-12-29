@@ -7,7 +7,7 @@ export type Changements = Record<string, string | number | null>;
 export interface Ici { chemin: string; recherche: string; arrivee: number }  // arrivee : change à chaque arrivée sur un écran, même le même
 
 const COMMUNS = ['personne', 'lien', 'branche', 'de', 'a'];  // les autres paramètres ne concernent qu'un écran
-const RETENUS = ['personne', 'sens', 'branche', 'de', 'a', 'sexe', 'perimetre', 'mode', 'faits', 'prenoms'];  // comme stockage/session.rs
+const RETENUS = ['personne', 'sens', 'population', 'branche', 'de', 'a', 'sexe', 'perimetre', 'mode', 'faits', 'prenoms'];  // comme stockage/session.rs
 
 const abonnes = new Set<() => void>();
 export function suivreAdresse(surChange: () => void) {
