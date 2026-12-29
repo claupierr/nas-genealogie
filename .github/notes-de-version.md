@@ -1,5 +1,12 @@
 **Windows 10 ou 11** : télécharger `Genealogie-Windows.zip`, l'extraire (clic droit, « Extraire tout… »), puis double-cliquer sur « Lancer Genealogie ». Mode d'emploi dans `LISEZ-MOI.txt`.
 
+## Nouveautés de la v2.1.0
+
+- **Parents apparentés** : la fiche dit si les parents d'une personne ont des ancêtres communs, lesquels et à combien de générations, avec le coefficient de consanguinité (1/16 : enfant de cousins germains). Une couleur « Consanguinité » les repère dans l'arbre et la constellation.
+- **Toutes les branches** : un lien entre deux personnes montre chaque chemin qui les relie par le sang, et non plus un seul.
+- **Cousins** : un bouton de l'arbre ajoute ceux de la même génération, des germains au 5e degré.
+- **Statistiques** : toute la base, ou la lignée entière d'une personne, avec ses nombres d'ascendants et de descendants et sa naissance située dans la barre de la période.
+
 ## Nouveautés de la v2.0.0
 
 - Serveur réécrit en Rust, page réécrite en React : mêmes écrans, mêmes choix, sans Python à installer. Le ZIP Windows passe de 34 à 21 Mo.
