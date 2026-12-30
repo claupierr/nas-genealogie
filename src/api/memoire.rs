@@ -1,9 +1,11 @@
-//! Calculs longs gardés en mémoire tant que la base ne change pas : liens de famille, faits de la carte, statistiques.
+//! Calculs longs gardés en mémoire tant que la base ne change pas et que l'on s'en sert : liens de famille, faits de la carte, statistiques.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
 
+use crate::allocation;
 use crate::calculs::consanguinite::Coefficients;
 use crate::calculs::deplacements::{self, Faits};
 use crate::calculs::libelles::Domaines;
@@ -24,6 +26,13 @@ type Marque = [Option<String>; 3];
 
 fn marque(base: &Connection) -> Resultat<Marque> {
     Ok([arbre::lire_meta(base, "construction")?, arbre::lire_meta(base, "date")?, arbre::lire_meta(base, "version_choix")?])
+}
+
+/// Oublie un calcul. À faire avant de le remplacer : l'ancien et le nouveau ne sont pas en mémoire ensemble.
+fn oublier<T>(calcul: &mut Option<T>) {
+    if calcul.take().is_some() {
+        allocation::rendre();
+    }
 }
 
 /// Communes citées, et faits de chaque personne. Les positions n'y sont pas : elles suivent les corrections de l'utilisateur.
@@ -62,6 +71,8 @@ struct Deduit {
     coefficients: Option<Arc<Coefficients>>,
     attestes: Option<Arc<Attestes>>,
     gens: Option<Gens>,
+    /// Fin de la dernière demande qui s'en est servie.
+    servi: Instant,
 }
 
 impl Deduit {
@@ -82,6 +93,7 @@ impl Deduit {
             retouche: arbre::lire_meta(base, "retouche")?,
         };
         if self.gens.as_ref().is_none_or(|g| g.situation != situation) {
+            oublier(&mut self.gens);
             let personnes = consultation::toutes(base, situation.seuil_vivant)?;
             let vies = vies::situer(&personnes, &self.graphe, situation.annee);
             let population = Population { personnes: Arc::new(personnes), vies: Arc::new(vies) };
@@ -100,6 +112,7 @@ impl Deduit {
         let (graphe, attestes) = (self.graphe.clone(), self.attestes(base)?);
         let gens = self.gens(base, choisis)?;
         let textes = gens.textes(base)?;
+        oublier(&mut gens.statistiques);
         let sources = mesures::Sources {
             personnes: &gens.population.personnes,
             graphe: &graphe,
@@ -153,10 +166,22 @@ impl Memoire {
         let mut garde = self.verrou();
         let marque = marque(base)?;
         if garde.as_ref().is_none_or(|d| d.marque != marque) {
-            *garde = None; // l'ancienne mémoire est rendue avant de prendre la nouvelle
-            *garde = Some(Deduit { marque, graphe: Arc::new(Graphe::lire(base)?), coefficients: None, attestes: None, gens: None });
+            oublier(&mut garde);
+            let graphe = Arc::new(Graphe::lire(base)?);
+            *garde = Some(Deduit { marque, graphe, coefficients: None, attestes: None, gens: None, servi: Instant::now() });
         }
-        faire(garde.as_mut().expect("posé à l'instant"))
+        let deduit = garde.as_mut().expect("posé à l'instant");
+        let rendu = faire(deduit);
+        deduit.servi = Instant::now();
+        rendu
+    }
+
+    /// Oublie tout si rien n'a servi depuis ce délai ; la prochaine demande refera les calculs dont elle a besoin.
+    pub fn oublier_apres(&self, delai: Duration) {
+        let mut garde = self.verrou();
+        if garde.as_ref().is_some_and(|d| d.servi.elapsed() >= delai) {
+            oublier(&mut garde);
+        }
     }
 
     /// Sans le verrou des calculs : chaque page le demande à l'ouverture, et n'a pas à attendre un calcul long.
@@ -208,5 +233,33 @@ impl Memoire {
             Some((_, faites)) => Ok(faites.clone()),
             None => d.statistiques(base, choisis),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn oubliee_seulement_quand_elle_ne_sert_plus() {
+        let base = Connection::open_in_memory().unwrap();
+        base.execute_batch(
+            "CREATE TABLE meta (cle TEXT, valeur TEXT);
+             CREATE TABLE couples (id INTEGER, pere INTEGER, mere INTEGER, annee INTEGER);
+             CREATE TABLE filiations (couple INTEGER, enfant INTEGER, rang INTEGER);
+             INSERT INTO couples VALUES (1, 2, 3, 1800);
+             INSERT INTO filiations VALUES (1, 4, 0);",
+        )
+        .unwrap();
+        let memoire = Memoire::default();
+        memoire.oublier_apres(Duration::ZERO); // rien encore : sans effet
+        let premier = memoire.graphe(&base).unwrap();
+        memoire.oublier_apres(Duration::from_secs(3600));
+        assert!(Arc::ptr_eq(&premier, &memoire.graphe(&base).unwrap()));
+        memoire.oublier_apres(Duration::ZERO);
+        let refait = memoire.graphe(&base).unwrap();
+        assert!(!Arc::ptr_eq(&premier, &refait));
+        // une demande en cours garde les siens jusqu'au bout
+        assert_eq!([&premier, &refait].map(|g| g.enfants(2).collect::<Vec<_>>()), [[4], [4]]);
     }
 }

@@ -7,6 +7,7 @@ use std::ffi::OsStr;
 use std::net::TcpListener;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 use std::{future, thread};
 
 use axum::extract::{RawQuery, Request, State};
@@ -45,6 +46,10 @@ const COMPRESSER_AU_DELA: u64 = 1024;
 const ECRANS: [&str; 6] = ["constellation", "carte", "statistiques", "donnees", "lieux", "regroupements"];
 /// Demandes traitées à la fois ; les suivantes attendent leur tour.
 const DEMANDES_MAX: usize = 32;
+/// Sans visite pendant ce temps, les calculs gardés sont oubliés : près de 300 Mo pour 100 000 personnes, refaits en quelques secondes.
+const OUBLIER_APRES: Duration = Duration::from_secs(30 * 60);
+/// Entre deux vérifications.
+const RONDE: Duration = Duration::from_secs(60);
 
 /// Répond jusqu'à l'arrêt du service. `pret` est appelée quand plus rien ne peut empêcher de répondre.
 pub fn servir(emplacements: Emplacements, noms: Vec<String>, ecoute: TcpListener, pret: impl FnOnce()) -> Resultat<()> {
@@ -87,6 +92,13 @@ fn demarrer(emplacements: Arc<Emplacements>) -> Resultat<Arc<Application>> {
         });
     };
     calculer();
+    let gardee = memoire.clone();
+    thread::spawn(move || {
+        loop {
+            thread::sleep(RONDE);
+            gardee.oublier_apres(OUBLIER_APRES);
+        }
+    });
     Ok(Arc::new(Application { moteur: Moteur::demarrer(emplacements.clone(), calculer)?, memoire, emplacements }))
 }
 

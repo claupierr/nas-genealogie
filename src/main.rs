@@ -1,5 +1,6 @@
 //! Généalogie : lit les exports GEDCOM, les réunit et les montre.
 
+mod allocation;
 mod api;
 mod calculs;
 mod configuration;

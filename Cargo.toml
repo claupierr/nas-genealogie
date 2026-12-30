@@ -23,7 +23,7 @@ tower-http = { version = "0.7", features = ["fs", "compression-gzip"] }
 unicode-normalization = "0.1"
 
 [lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny" # une seule exception : src/allocation.rs
 
 [lints.clippy]
 type_complexity = "allow"
