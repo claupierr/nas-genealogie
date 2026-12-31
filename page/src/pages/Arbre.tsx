@@ -1,12 +1,11 @@
 // Écran Arbre : personne centrale (portée par l'adresse), lien entre deux personnes, panneau de la personne, réglages d'affichage.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TELEPHONE, changerAdresse } from '../noyau/adresse.ts';
 import { envoyer } from '../noyau/api.ts';
 import { useDernier, useMedia, useParametre, useRetour, useTitre } from '../noyau/crochets.ts';
 import { nombre, nomComplet, prenom } from '../noyau/format.ts';
 import { signaler, tenter } from '../noyau/message.ts';
 import type { Fiche, Personne, PersonneLiee, Reglages } from '../noyau/modeles.ts';
-import { colorer } from '../donnees/coloration.ts';
 import { disposer } from '../donnees/disposition.ts';
 import { chargerFiche } from '../donnees/fiche.ts';
 import type { Filtres as Filtrage } from '../donnees/filtres.ts';
@@ -18,7 +17,7 @@ import { Case } from '../rendu/champs.tsx';
 import { Discret, Rond } from '../rendu/elements.tsx';
 import { BoutonFiltrer, Filtres } from '../rendu/filtres.tsx';
 import { AvecFrise } from '../rendu/frise.tsx';
-import { ChoixCouleur, useTeintes, useVariable } from '../rendu/legende.tsx';
+import { ChoixCouleur, useColoration, useTeintes } from '../rendu/legende.tsx';
 import type { Annonce, Nomme } from '../rendu/lien.tsx';
 import { PastilleLien } from '../rendu/lien.tsx';
 import { Panneau, useParente } from '../rendu/panneau.tsx';
@@ -134,8 +133,8 @@ export default function Arbre() {
     return () => mienne.detruire();
   }, [surChoix]);
 
-  const arbre = vu?.arbre, { retenus, montres } = useFiltres(), variable = useVariable(), teintes = useTeintes(), { reglages } = etat;
-  const coloration = useMemo(() => arbre && colorer(variable, arbre.lignee), [arbre, variable]);
+  const arbre = vu?.arbre, { retenus, montres } = useFiltres(), teintes = useTeintes(), { reglages } = etat;
+  const coloration = useColoration(arbre?.lignee, null, retenus);
   const dessine = useRef<{ arbre?: ArbreCharge; reglages?: Reglages; teintes?: string }>({});
   useLayoutEffect(() => { scene.current!.filtrer(garder(arbre?.centre, montres)); }, [montres]);
   useLayoutEffect(() => {

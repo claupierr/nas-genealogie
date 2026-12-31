@@ -1,11 +1,13 @@
 // Légende d'une coloration, où se choisit la palette, et choix de la variable qui colore.
 import type { ReactNode } from 'react';
-import { useId, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { limiter } from '../noyau/calcul.ts';
 import { useSession, useSombre } from '../noyau/crochets.ts';
 import { retenir } from '../noyau/session.ts';
-import type { Legende as Contenu } from '../donnees/coloration.ts';
-import { VARIABLES } from '../donnees/coloration.ts';
+import type { Legende as Contenu, Lignee } from '../donnees/coloration.ts';
+import { VARIABLES, colorer } from '../donnees/coloration.ts';
+import type { Filtres } from '../donnees/filtres.ts';
+import { retenue } from '../donnees/filtres.ts';
 import { CATEGORIES, DEGRADES } from '../donnees/palettes.ts';
 import { Choix } from './champs.tsx';
 import { INCONNUE, cssDe, paletteChoisie } from './couleurs.ts';
@@ -21,6 +23,12 @@ export function useTeintes() {
 }
 
 export const useVariable = () => String(useSession('coloration') ?? VARIABLES[0][0]);
+
+// Couleurs d'une lignée selon la variable choisie. Les filtres n'y comptent que pour les générations : ailleurs, une personne garde sa couleur.
+export function useColoration(lignee: Lignee | undefined, sens: string | null, retenus: Filtres) {
+  const variable = useVariable(), filtres = variable === 'generation' ? retenus : null;
+  return useMemo(() => lignee && colorer(variable, lignee, sens, filtres ? (p) => retenue(p, filtres) : undefined), [lignee, sens, variable, filtres]);
+}
 
 const Bande = ({ gradient, palettes }: { gradient: string[]; palettes?: Palettes }) => (
   <span className="nuancier" style={{ background: `linear-gradient(90deg, ${gradient.map((nom) => cssDe(nom, palettes)).join()})` }} />

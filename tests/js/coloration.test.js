@@ -46,6 +46,20 @@ Deno.test('descendants : une couleur par enfant ; conjoints avec leur famille ; 
   assert.deepEqual([un, deux, { ref: 'x' }, commun].map(colorer('branche', { bouts: [un, deux] }).de), ['pere', 'mere', 'mere', 'gris']);
 });
 
+Deno.test('générations : l’échelle se resserre sur celles qui sont montrées, cinq au moins', () => {
+  const centre = lignee('', 9), enfant = personne('e'), echelle = (min, max, sens = 'ascendants') => {
+    const { de, legende } = colorer('generation', { centre }, sens, (p) => p.ref.length >= min && p.ref.length <= max);
+    return [legende.graduations[0][1], legende.graduations.at(-1)[1], de(centre), de({ ref: 'p'.repeat(9) })];
+  };
+  centre.couples = [{ conjoint: null, enfants: [enfant] }];
+  assert.deepEqual(echelle(0, 9).slice(2), ['rang-0', `rang-${RANGS}`]);
+  assert.deepEqual(echelle(2, 8).slice(2), ['rang-0', `rang-${RANGS}`]);               // au-delà : la couleur du bout
+  assert.deepEqual(echelle(3, 4), ['3', '8', 'rang-0', `rang-${RANGS}`]);              // trop étroit : élargi vers le haut
+  assert.deepEqual(echelle(8, 9), ['4', '9', 'rang-0', `rang-${RANGS}`]);              // puis vers le bas, à la dernière génération
+  assert.deepEqual(echelle(20, 30).slice(0, 2), ['0', '5']);                           // personne de montré
+  assert.deepEqual(echelle(0, 9, 'descendants').slice(0, 2), ['0', '5']);              // seulement ceux du sens dessiné
+});
+
 Deno.test('valeur dite : branche précise, nombre et son unité, part, inconnue', () => {
   const dire = (variable, p, centre = lignee('', 3)) => colorer(variable, { centre }, 'ascendants').dire(p);
   assert.deepEqual(['', 'p', 'mmp', 'pm', 'z'].map((ref) => dire('branche', { ref })), ['Personne au centre', 'Père', 'Grand-mère maternelle', 'Grand-mère paternelle', 'Proche']);

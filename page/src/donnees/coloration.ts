@@ -17,6 +17,7 @@ export const VARIABLES = [['branche', 'Branche familiale'], ['generation', 'Éca
   ['mariage', 'Âge au premier mariage'], ['enfants', 'Enfants par couple'], ['consanguinite', 'Consanguinité'], ['transmise', 'Consanguinité transmise']];
 export const RANGS = 100;     // couleurs distinctes d'un gradient : l'œil n'en sépare pas davantage, et le dessin les trace par groupes
 const EXTREMES = 0.02;        // part des valeurs les plus basses, et les plus hautes, réunies au bout du gradient : une seule valeur folle l'écraserait
+const GENERATIONS = 5;        // écart que couvre au moins l'échelle des générations : deux voisines ne prennent pas les couleurs extrêmes
 const NEUTRE = 'gris';
 
 // lire : ce qui se place sur l'échelle ; dire : une graduation.
@@ -32,15 +33,18 @@ const NOMBRES: Record<Nombre, Echelle> = { consanguinite: COEFFICIENT, transmise
   duree: { unite: 'ans', inconnu: 'Inconnue' }, mariage: { unite: 'ans', inconnu: 'Inconnu' }, enfants: { unite: 'enfants', inconnu: 'Aucun connu' } };
 
 /* lignee : { centre } (donnees/sablier.ts) ou { bouts: [un, deux] } (donnees/liaison.ts), entière : les couleurs ne dépendent pas des filtres.
+   montree(p) : faux hors de la période et de la branche choisies ; seule l'échelle des générations s'y resserre, pour qu'une fenêtre étroite garde des contrastes.
    sens : 'ascendants' ou 'descendants', celui que les branches distinguent ; sans lui, les deux. Rend { de(p) → couleur, dire(p) → valeur, legende } ; legende :
    { classes: [[couleur, texte], …] } ou { gradient: [couleur, …], graduations: [[part, texte], …], inconnu } */
-export function colorer(variable: string, lignee: Lignee, sens: string | null = null): Coloration {
+export function colorer(variable: string, lignee: Lignee, sens: string | null = null, montree: (p: PersonneLiee) => boolean = () => true): Coloration {
   const { bouts, centre } = lignee, haut = (bouts ?? [centre!]).map(remonter), bas: Atteintes = bouts ? new Map() : descendre(centre!);
   if (variable === 'domaine') return parDomaine();
   if (variable === 'generation') {
-    const crans = new Map<string, number>();
-    for (const vus of [bas, ...haut, ...(centre ? [avecCousins(centre, haut[0])] : [])]) for (const [ref, { cran }] of vus) crans.set(ref, Math.min(cran, crans.get(ref) ?? Infinity));
-    return graduer((p) => crans.get(p.ref) ?? 0, [0, Math.max(1, ...crans.values())], { unite: '' });
+    const crans = new Map<string, number>(), montres: number[] = [];
+    const tous = [bas, ...haut, ...(centre ? [avecCousins(centre, haut[0])] : [])], dessines = sens === SENS[0] ? haut : sens === SENS[1] ? [bas] : tous;
+    for (const vus of tous) for (const [ref, { cran }] of vus) crans.set(ref, Math.min(cran, crans.get(ref) ?? Infinity));
+    for (const vus of dessines) for (const { p } of vus.values()) if (montree(p)) montres.push(crans.get(p.ref)!);
+    return graduer((p) => crans.get(p.ref) ?? 0, etendueGenerations(montres, [...crans.values()].reduce((a, b) => Math.max(a, b))), { unite: '' });
   }
   if (variable in NOMBRES) {
     const echelle = NOMBRES[variable as Nombre], lire = echelle.lire ?? ((v: number) => v), valeur = (p: PersonneLiee) => { const v = p[variable as Nombre] ?? null; return v === null ? null : lire(v); };
@@ -93,6 +97,14 @@ function graduer(valeur: (p: PersonneLiee) => number | null, [min, max]: number[
   return { de: (p) => { const v = valeur(p); return v === null ? null : `rang-${Math.round(part(v) * RANGS)}`; },
     dire: (p) => { const v = valeur(p); return v === null ? inconnu! : lire ? dire(v) : nombre(v) + mot(v); },
     legende: { gradient: Array.from({ length: 25 }, (_, k) => `rang-${Math.round(k / 24 * RANGS)}`), graduations, inconnu } };
+}
+
+// Des plus proches aux plus lointaines ; élargie vers le haut si l'écart est trop petit, puis vers le bas une fois la dernière génération atteinte.
+function etendueGenerations(montres: number[], derniere: number) {
+  const [min, max] = montres.length ? [montres.reduce((a, b) => Math.min(a, b)), montres.reduce((a, b) => Math.max(a, b))] : [0, 0];
+  if (max - min >= GENERATIONS) return [min, max];
+  const haut = Math.max(max, Math.min(min + GENERATIONS, derniere), GENERATIONS);
+  return [haut - GENERATIONS, haut];
 }
 
 function etendue(connus: number[]) {

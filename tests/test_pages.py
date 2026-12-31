@@ -835,6 +835,8 @@ class Pages(unittest.TestCase):
         depart = self.image(n)
         self.choisir_couleur(n, "generation")
         self.assertNotEqual(self.image(n), depart)
+        bornes = "(() => { const i = [...document.querySelectorAll('.legende .degrade i')].map((e) => e.textContent); return [i[0], i.at(-1)]; })()"
+        self.assertEqual(n.evaluer(bornes), ["0", "5"])
 
     def choisir_palette(self, n, palette, legende=".legende"):
         n.evaluer(f"document.querySelector('{legende} button').scrollIntoView({{ block: 'center' }})")

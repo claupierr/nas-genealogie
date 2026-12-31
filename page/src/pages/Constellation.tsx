@@ -9,7 +9,7 @@ import { Picto } from '../noyau/pictos.tsx';
 import { retenir, session } from '../noyau/session.ts';
 import type { Ciel } from '../donnees/ciel.ts';
 import { enPas, famille, fil, lireCiel } from '../donnees/ciel.ts';
-import { VARIABLES, colorer } from '../donnees/coloration.ts';
+import { VARIABLES } from '../donnees/coloration.ts';
 import { chargerFiche } from '../donnees/fiche.ts';
 import type { Filtres as Filtrage } from '../donnees/filtres.ts';
 import { SENS, ecrireSens, lireSens, retenue } from '../donnees/filtres.ts';
@@ -17,7 +17,7 @@ import { charger } from '../donnees/sablier.ts';
 import { Bouton, Rond, Segments } from '../rendu/elements.tsx';
 import { BoutonFiltrer, Filtres } from '../rendu/filtres.tsx';
 import { AvecFrise } from '../rendu/frise.tsx';
-import { ChoixCouleur, useTeintes, useVariable } from '../rendu/legende.tsx';
+import { ChoixCouleur, useColoration, useTeintes, useVariable } from '../rendu/legende.tsx';
 import { Panneau, useParente } from '../rendu/panneau.tsx';
 import { useFiltres } from '../rendu/periode.ts';
 import type { Reglage } from '../rendu/reglettes.tsx';
@@ -106,7 +106,7 @@ export default function Constellation() {
   const lien = useParente(vu?.fiche ?? null, etat.centrale), parente = lienDemande && lien?.demande ? lien.parente : null, chemin = parente?.chemin ?? null;  // les personnes du plus court, dans l'ordre
   const lignes = useMemo(() => parente && [parente.chemin.map((p) => p.ref), ...parente.branches.map((b) => b.chemin)], [parente]);  // lui, et toutes les branches
   const { retenus, montres } = useFiltres(), variable = useVariable(), teintes = useTeintes(), lignee = vu?.lignee, fiche = vu?.fiche;
-  const coloration = useMemo(() => lignee && colorer(variable, { centre: lignee.centre }, lignee.sens), [lignee, variable]);
+  const coloration = useColoration(lignee, lignee?.sens ?? null, retenus);
   // À montrer : la période et la branche choisies, et toujours le centre, la personne choisie et le lien demandé.
   const garder = (filtres: Filtrage) => {
     const toujours = new Set([lignee!.centre.ref, fiche!.ref, ...(lignes ?? []).flat()]);
