@@ -46,6 +46,18 @@ Deno.test('descendants : une couleur par enfant ; conjoints avec leur famille ; 
   assert.deepEqual([un, deux, { ref: 'x' }, commun].map(colorer('branche', { bouts: [un, deux] }).de), ['pere', 'mere', 'mere', 'gris']);
 });
 
+Deno.test('valeur dite : branche précise, nombre et son unité, part, inconnue', () => {
+  const dire = (variable, p, centre = lignee('', 3)) => colorer(variable, { centre }, 'ascendants').dire(p);
+  assert.deepEqual(['', 'p', 'mmp', 'pm', 'z'].map((ref) => dire('branche', { ref })), ['Personne au centre', 'Père', 'Grand-mère maternelle', 'Grand-mère paternelle', 'Proche']);
+  assert.deepEqual([72, 1, 0, null].map((duree) => dire('duree', { duree })), ['72 ans', '1 an', '0 an', 'Inconnue']);
+  assert.deepEqual([dire('enfants', { enfants: 3 }), dire('generation', { ref: 'pm' }), dire('domaine', { domaine: 'Armée' }), dire('domaine', { domaine: null })], ['3 enfants', '2', 'Armée', 'Inconnu']);
+  const apparente = personne('', { parents: [personne('p', { consanguinite: 1 / 64 }), personne('m', { consanguinite: 1 / 16 })] });
+  assert.deepEqual([1 / 64, 1 / 2048, null].map((consanguinite) => dire('consanguinite', { consanguinite }, apparente).replace(/\s/g, ' ')), ['1/64', '1/2 048', 'Aucune connue']);
+  assert.equal(dire('consanguinite', { consanguinite: null }), 'Aucune connue');  // personne de concerné
+  const e = personne('Zoé'), descendants = colorer('branche', { centre: personne('c', { couples: [{ conjoint: null, enfants: [e] }] }) }, 'descendants');
+  assert.equal(descendants.dire(e), 'Zoé');
+});
+
 Deno.test('nombres : gradient continu sur toute la lignée, valeur folle ramenée au bout, inconnu à part', () => {
   const parents = Array.from({ length: 100 }, (_, k) => personne(`${k}`, { duree: 20 + (k % 61) }));
   parents.push(personne('fou', { duree: 400 }));

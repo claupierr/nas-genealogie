@@ -496,6 +496,11 @@ class Pages(unittest.TestCase):
         dessous = self.image(n)  # souris encore sur la bulle : le lien jusqu'au centre se voit déjà
         n.pointer(5, 5)
         self.assertEqual(self.image(n), dessous)
+        n.evaluer("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))")
+        self.assertNotEqual(self.image(n), dessous)
+        n.pointer(*self.bulle(n, "1-I1"))  # la survoler suffit à montrer le même lien
+        self.assertEqual(self.image(n), dessous)
+        n.pointer(5, 5)
         n.cliquer("#qui")
         n.attendre("document.querySelector('#panneau').offsetWidth > 200 && document.querySelector('#phrase')?.textContent.includes('Morel')")
         n.evaluer("history.back()")
@@ -507,6 +512,24 @@ class Pages(unittest.TestCase):
         n.attendre(f"{COMPTE} === '12 ascendants, 5 générations' && !document.querySelector('#autour').hidden && {CIEL_PRET}")
         n.evaluer("history.back()")
         n.attendre("document.querySelector('#qui b').textContent.includes('Émile') && document.querySelector('#autour').hidden")
+
+    def test_constellation_infobulle(self):
+        """Au survol : le nom et la valeur qui colore, au-dessus de la bulle, qu'elle suit ; rien une fois la souris partie."""
+        n = self.ouvrir_ciel("?personne=1-I3")
+        lire = "[...document.querySelectorAll('#bulle:not([hidden]) > *')].map((e) => e.textContent)"
+        self.assertEqual(n.evaluer(lire), [])
+        x, y = self.bulle(n, "1-I1")
+        n.pointer(x, y)
+        n.attendre(f"{lire}.length === 2")
+        self.assertEqual(n.evaluer(lire), ["Henri Louis Morel", "Branche familiale : Père"])
+        n.evaluer(self.CHAMP % (".entete-ciel select", "duree"))
+        n.attendre(f"/^Durée de vie : (\\d+ ans|Inconnue)$/.test({lire}[1])")
+        haut = "document.querySelector('#bulle').getBoundingClientRect().top"
+        avant = n.evaluer(haut)
+        n.molette(x, y, -200)
+        n.attendre(f"{haut} !== {avant} && {lire}.length === 2")
+        n.pointer(5, 5)
+        n.attendre(f"{lire}.length === 0")
 
     def test_constellation_personne_de_l_arbre(self):
         """La personne choisie dans l'arbre est au centre ; le sélecteur s'applique à la personne choisie dans le graphe ; sans descendant, on le dit."""

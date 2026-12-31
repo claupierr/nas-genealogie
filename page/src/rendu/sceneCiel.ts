@@ -1,7 +1,7 @@
 // Constellation à l'écran : son dessin, qui prend forme sous les yeux, sa vue (déplacement, zoom, rotation), son cadrage. La page lui dit quoi montrer.
 import type { PersonneLiee } from '../noyau/modeles.ts';
 import { calme } from '../noyau/mouvement.ts';
-import { DOIGT, cercleSous, placeDans, tourner, versSurface, vueSur } from '../noyau/repere.ts';
+import { DOIGT, cercleSous, placeDans, tourner, versEcran, versSurface, vueSur } from '../noyau/repere.ts';
 import { Attraction } from '../donnees/attraction.ts';
 import type { Ciel, PersonneCiel } from '../donnees/ciel.ts';
 import { lireCiel, orientations } from '../donnees/ciel.ts';
@@ -10,15 +10,18 @@ import { restreindre } from '../donnees/restriction.ts';
 import { dimensionner } from '../donnees/tailles.ts';
 import { Vue } from '../gestes/vue.ts';
 import { animer, arreterAnimation } from './animation.ts';
+import { cacherBulle, montrerBulle } from './bulle.ts';
 import type { EtatCiel } from './ciel.ts';
 import { DessinCiel } from './ciel.ts';
 
 const ECHELLE_MIN = 0.7;    // à l'ouverture : tout le dessin s'il se lit à cette échelle, sinon les générations proches
 const AVANCE = 250;         // ms de calcul avant de montrer le dessin ; la suite se fait sous les yeux
 const PART = 12;            // ms de calcul par image
+const MARGE = 6;            // pixels : entre une bulle et son info-bulle
 const REPOS = 120;          // ms sans tourner avant de revoir de quel côté tourne chaque trait
 const DEGRE = Math.PI / 180;
 
+export interface Annonce { k: number; titre: string; lignes: string[] }
 export interface Tailles { bulle: number[]; trait: number[] }
 type Garde = (p: PersonneLiee) => boolean;
 interface Rapports { surAngle: (degres: number) => void; surSurvol: (k: number | null) => void; surAppui: (k: number | null) => void }
@@ -31,6 +34,7 @@ export class SceneCiel {
   #directions!: Map<string, number>;          // où va chaque branche, filtrée ou non
   #forces: Attraction | null = null;
   #survolee: number | null = null;
+  #annonce: Annonce | null = null;            // info-bulle en cours : elle suit sa bulle
   #pose: number[] | null = null;              // vue posée à l'ouverture d'un dessin : tant qu'elle n'a pas bougé, elle le suit pendant qu'il se forme ; un filtre la fige
   #detente: ReturnType<typeof setTimeout> | undefined;
   #guet: ResizeObserver;
@@ -39,7 +43,7 @@ export class SceneCiel {
 
   // degres : rotation de départ ; surAngle(degres) : la vue a bougé ; surSurvol(k), surAppui(k) : bulle sous le pointeur, ou null
   constructor(public cadre: HTMLElement, canvas: HTMLCanvasElement, public tailles: Tailles, degres: number, { surAngle, surSurvol, surAppui }: Rapports) {
-    this.vue = new Vue(cadre, () => { this.dessin.demander(); this.#recouder(); surAngle(Math.round(this.vue.angle / DEGRE)); }, { min: 0.02, max: 4 },
+    this.vue = new Vue(cadre, () => { this.dessin.demander(); this.#placerAnnonce(); this.#recouder(); surAngle(Math.round(this.vue.angle / DEGRE)); }, { min: 0.02, max: 4 },
       { selecteur: '#dessin', visible: (v) => this.dessin.visible(v) }, true);
     this.vue.angle = degres * DEGRE;
     this.dessin = new DessinCiel(canvas, this.vue);
@@ -73,6 +77,7 @@ export class SceneCiel {
     clearTimeout(this.#tournee);
     this.#guet.disconnect();
     this.vue.detruire();
+    cacherBulle();
     this.dessin.detruire();
     arreterAnimation();
   }
@@ -99,6 +104,20 @@ export class SceneCiel {
   }
 
   montrer(etat: Omit<EtatCiel, 'ciel'>) { this.dessin.montrer({ ...etat, ciel: this.ciel! }); }
+
+  // Info-bulle d'une personne du dessin, ou null pour la retirer.
+  annoncer(annonce: Annonce | null) {
+    this.#annonce = annonce;
+    this.#placerAnnonce();
+  }
+
+  #placerAnnonce() {
+    const p = this.#annonce && this.ciel?.personnes[this.#annonce.k];
+    if (!p) { cacherBulle(); return; }
+    const { left, top } = this.cadre.getBoundingClientRect(), [x, y] = versEcran(this.vue, p.x, p.y), r = p.r * this.vue.echelle + MARGE;
+    if (this.dessin.dedans(x, y)) montrerBulle({ left: left + x - r, width: 2 * r, top: top + y - r, bottom: top + y + r }, this.#annonce!.titre, this.#annonce!.lignes);
+    else cacherBulle();
+  }
 
   // Palette changée : les couleurs portent les mêmes noms.
   repeindre() {
@@ -175,6 +194,7 @@ export class SceneCiel {
       const encore = miennes.avancer(PART);
       if (this.#intacte()) this.#poser(this.#cadrage(ECHELLE_MIN));
       this.dessin.demander();
+      this.#placerAnnonce();
       if (encore) { requestAnimationFrame(suite); return; }
       this.#couder();
       this.cadre.dataset.forme = '';

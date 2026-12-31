@@ -2,12 +2,12 @@
 // `rang` et un numéro pour un nombre (donnees/palettes.ts), ou null si la valeur est inconnue.
 import type { Noeud, PersonneLiee } from '../noyau/modeles.ts';
 import { limiter } from '../noyau/calcul.ts';
-import { fraction, prenom } from '../noyau/format.ts';
+import { fraction, nombre, prenom } from '../noyau/format.ts';
 import { SENS } from './filtres.ts';
 import { ENFANTS } from './palettes.ts';
 
 export interface Legende { classes?: [string | null, string][]; gradient?: string[]; graduations?: [number, string][]; inconnu?: string }
-export interface Coloration { de: (p: PersonneLiee) => string | null; legende: Legende }
+export interface Coloration { de: (p: PersonneLiee) => string | null; dire: (p: PersonneLiee) => string; legende: Legende }  // dire : la valeur, en toutes lettres
 export interface Lignee { centre?: PersonneLiee; bouts?: [PersonneLiee, PersonneLiee] }
 interface Atteinte { p: PersonneLiee; cran: number; voie: number[]; conjoint?: boolean }
 type Atteintes = Map<string, Atteinte>;
@@ -32,7 +32,7 @@ const NOMBRES: Record<Nombre, Echelle> = { consanguinite: COEFFICIENT, transmise
   duree: { unite: 'ans', inconnu: 'Inconnue' }, mariage: { unite: 'ans', inconnu: 'Inconnu' }, enfants: { unite: 'enfants', inconnu: 'Aucun connu' } };
 
 /* lignee : { centre } (donnees/sablier.ts) ou { bouts: [un, deux] } (donnees/liaison.ts), entière : les couleurs ne dépendent pas des filtres.
-   sens : 'ascendants' ou 'descendants', celui que les branches distinguent ; sans lui, les deux. Rend { de(p) → couleur, legende } ; legende :
+   sens : 'ascendants' ou 'descendants', celui que les branches distinguent ; sans lui, les deux. Rend { de(p) → couleur, dire(p) → valeur, legende } ; legende :
    { classes: [[couleur, texte], …] } ou { gradient: [couleur, …], graduations: [[part, texte], …], inconnu } */
 export function colorer(variable: string, lignee: Lignee, sens: string | null = null): Coloration {
   const { bouts, centre } = lignee, haut = (bouts ?? [centre!]).map(remonter), bas: Atteintes = bouts ? new Map() : descendre(centre!);
@@ -52,7 +52,8 @@ export function colorer(variable: string, lignee: Lignee, sens: string | null = 
   return parFamille(centre!, sens === SENS[1] ? new Map() : avecCousins(centre!, haut[0]), sens === SENS[0] ? new Map() : bas);
 }
 
-const classes = (de: Coloration['de'], siennes: [string | null, string][]): Coloration => ({ de, legende: { classes: siennes } });
+// dire : à défaut, le texte de la légende.
+const classes = (de: Coloration['de'], siennes: [string | null, string][], dire: Coloration['dire'] = (p) => siennes.find(([c]) => c === de(p))?.[1] ?? ''): Coloration => ({ de, dire, legende: { classes: siennes } });
 
 export function couleurDomaine(domaine: string | null) {
   const k = DOMAINES.indexOf(domaine!);
@@ -67,8 +68,12 @@ function parFamille(centre: PersonneLiee, haut: Atteintes, bas: Atteintes) {
   const aine = (p: PersonneLiee) => { const voie = haut.get(p.ref)?.voie; return !voie?.length ? null : voie.length === 1 ? voie[0] : 2 + 2 * voie[0] + voie[1]; };
   const presents = new Set([...haut.values()].map(({ p }) => aine(p))), couleurs = new Map<string, string>();
   for (const [couleur, nom] of LIGNEES.filter((_, k) => presents.has(k))) couleurs.set(couleur, couleurs.has(couleur) ? `${couleurs.get(couleur)}, ${nom.toLowerCase()}` : nom);
+  const dire = (p: PersonneLiee) => {  // plus précis que la légende, où deux lignées partagent une couleur
+    const k = aine(p), voie = bas.get(p.ref)?.voie;
+    return p.ref === centre.ref ? 'Personne au centre' : k !== null ? LIGNEES[k][1] : voie?.length ? prenom(enfants[voie[0]]) : 'Proche';
+  };
   return classes((p) => (aine(p) === null ? nomEnfant(bas.get(p.ref)?.voie[0] ?? Infinity) : LIGNEES[aine(p)!][0]),
-    [...couleurs, ...enfants.slice(0, n).map((e, k): [string, string] => [nomEnfant(k), prenom(e)]), [NEUTRE, enfants.length > n ? 'Autres enfants et proches' : 'Proches']]);
+    [...couleurs, ...enfants.slice(0, n).map((e, k): [string, string] => [nomEnfant(k), prenom(e)]), [NEUTRE, enfants.length > n ? 'Autres enfants et proches' : 'Proches']], dire);
 }
 
 function parCote([un, deux]: Atteintes[]) {
@@ -84,7 +89,9 @@ function graduer(valeur: (p: PersonneLiee) => number | null, [min, max]: number[
   const graduations: [number, string][] = [];
   for (let v = Math.ceil(min / pas) * pas; v <= max; v += pas) graduations.push([part(v), dire(v)]);
   if (unite) graduations.at(-1)![1] += ` ${unite}`;
+  const mot = (v: number) => (unite && Math.abs(v) < 2 ? ` ${unite.slice(0, -1)}` : unite && ` ${unite}`);
   return { de: (p) => { const v = valeur(p); return v === null ? null : `rang-${Math.round(part(v) * RANGS)}`; },
+    dire: (p) => { const v = valeur(p); return v === null ? inconnu! : lire ? dire(v) : nombre(v) + mot(v); },
     legende: { gradient: Array.from({ length: 25 }, (_, k) => `rang-${Math.round(k / 24 * RANGS)}`), graduations, inconnu } };
 }
 

@@ -9,7 +9,7 @@ import { Picto } from '../noyau/pictos.tsx';
 import { retenir, session } from '../noyau/session.ts';
 import type { Ciel } from '../donnees/ciel.ts';
 import { enPas, famille, fil, lireCiel } from '../donnees/ciel.ts';
-import { colorer } from '../donnees/coloration.ts';
+import { VARIABLES, colorer } from '../donnees/coloration.ts';
 import { chargerFiche } from '../donnees/fiche.ts';
 import type { Filtres as Filtrage } from '../donnees/filtres.ts';
 import { SENS, ecrireSens, lireSens, retenue } from '../donnees/filtres.ts';
@@ -129,10 +129,13 @@ export default function Constellation() {
     const montre = scene.current!.ciel;
     if (!montre || !coloration || !fiche) return;
     const k = montre.rang.get(fiche.ref) ?? null, suivies = lignes && lignes.map((l) => l.map((r) => montre.rang.get(r)).filter((j) => j !== undefined)), rangs = suivies?.flat() ?? null;
-    const suite = suivies ? suivies.flatMap(enPas) : appuyee && k ? fil(montre, k) : [], sous = survol?.ciel === montre ? survol.k : null;
-    const pres = sous ?? (rangs || !suite.length ? null : k);  // celle dont on montre les proches ; le lien suivi reste visible pendant le survol
+    const sous = survol?.ciel === montre ? survol.k : null;  // survolée : son lien au centre et ses proches, comme si on l'avait choisie, le temps du survol
+    const suite = sous !== null ? fil(montre, sous) : suivies ? suivies.flatMap(enPas) : appuyee && k ? fil(montre, k) : [];
+    const pres = sous ?? (rangs || !suite.length ? null : k);  // celle dont on montre les proches
     const accent = pres === null ? rangs && new Set(rangs) : new Set([...famille(montre, pres), ...suite.flat()]);
-    scene.current!.montrer({ coloration, choisie: k, accent, suite, garde: garder(montres) });
+    scene.current!.montrer({ coloration, choisie: sous ?? k, accent, suite, garde: garder(montres) });
+    const p = sous === null ? null : montre.personnes[sous] as unknown as PersonneLiee;  // la coloration ne lit que ses champs propres (rendu/ciel.ts)
+    scene.current!.annoncer(p && { k: sous!, titre: nomComplet(p), lignes: [`${VARIABLES.find(([v]) => v === variable)?.[1]} : ${coloration.dire(p)}`] });
     if (aViser.current && k !== null) scene.current!.viser(montre.personnes[k]);
     aViser.current = false;
   }, [ciel, vu, coloration, chemin, appuyee, survol, montres]);
