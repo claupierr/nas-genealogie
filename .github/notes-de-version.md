@@ -1,5 +1,12 @@
 **Windows 10 ou 11** : télécharger `Genealogie-Windows.zip`, l'extraire (clic droit, « Extraire tout… »), puis double-cliquer sur « Lancer Genealogie ». Mode d'emploi dans `LISEZ-MOI.txt`.
 
+## Nouveautés de la v2.4.0
+
+- **Constellation en plan de métro** : les traits ne vont plus qu'à l'horizontale, à la verticale ou à 45°, avec de petits virages arrondis, et évitent au mieux les autres bulles.
+- **Survol** : passer la souris sur une bulle montre son lien jusqu'à la personne au centre.
+- **De près**, le nombre qui donne sa couleur à une bulle (âge, générations, consanguinité…) s'écrit en son centre, à la souris comme au doigt.
+- **Écart de génération** : les couleurs se resserrent sur la période choisie, pour garder des contrastes.
+
 ## Nouveautés de la v2.3.0
 
 - **Arbre** : un ancêtre commun à plusieurs branches n'y figure plus qu'une fois ; un lien part vers chacun de ses enfants, au lieu d'une carte répétée et marquée « ×2 ».
