@@ -449,7 +449,7 @@ class Pages(unittest.TestCase):
     def image(n):
         """Dessin affiché, une fois immobile."""
         return n.evaluer("""(async () => { const c = document.querySelector('#dessin'); let avant, image = c.toDataURL();
-            do { avant = image; await new Promise((r) => setTimeout(r, 150)); image = c.toDataURL(); } while (image !== avant); return image; })()""")
+            do { avant = image; await new Promise((r) => setTimeout(r, 200)); image = c.toDataURL(); } while (image !== avant); return image; })()""")
 
     @staticmethod
     def bulle(n, ref):
@@ -514,22 +514,34 @@ class Pages(unittest.TestCase):
         n.attendre("document.querySelector('#qui b').textContent.includes('Émile') && document.querySelector('#autour').hidden")
 
     def test_constellation_infobulle(self):
-        """Au survol : le nom et la valeur qui colore, au-dessus de la bulle, qu'elle suit ; rien une fois la souris partie."""
+        """Après une seconde de survol : le nom et la valeur qui colore, au-dessus de la bulle, qu'elle suit ; rien une fois la souris partie."""
         n = self.ouvrir_ciel("?personne=1-I3")
         lire = "[...document.querySelectorAll('#bulle:not([hidden]) > *')].map((e) => e.textContent)"
         self.assertEqual(n.evaluer(lire), [])
         x, y = self.bulle(n, "1-I1")
         n.pointer(x, y)
+        n.attendre("document.querySelector('#qui b').textContent.includes('Henri')")
+        self.assertEqual(n.evaluer(lire), [])  # le lien se voit déjà, pas l'info-bulle
         n.attendre(f"{lire}.length === 2")
-        self.assertEqual(n.evaluer(lire), ["Henri Louis Morel", "Branche familiale : Père"])
+        self.assertEqual(n.evaluer(lire), ["Henri Louis Morel", "Père"])
         n.evaluer(self.CHAMP % (".entete-ciel select", "duree"))
-        n.attendre(f"/^Durée de vie : (\\d+ ans|Inconnue)$/.test({lire}[1])")
+        n.attendre(f"{lire}[1] === '75 ans'")
         haut = "document.querySelector('#bulle').getBoundingClientRect().top"
         avant = n.evaluer(haut)
         n.molette(x, y, -200)
         n.attendre(f"{haut} !== {avant} && {lire}.length === 2")
         n.pointer(5, 5)
         n.attendre(f"{lire}.length === 0")
+        n.evaluer(self.CHAMP % (".entete-ciel select", "consanguinite"))
+        n.pointer(*self.bulle(n, "1-I6"))  # ses parents sont sans lien connu : aucune valeur, aucune info-bulle
+        n.attendre("document.querySelector('#qui b').textContent.includes('Auguste')")
+        self.assertEqual(n.evaluer(f"new Promise((r) => setTimeout(() => r({lire}), 1300))"), [])
+        n.pointer(5, 5)
+        n.attendre("document.querySelector('#qui b').textContent.includes('Émile')")
+        hauteur = "document.querySelector('#ciel').clientHeight"  # un nom long ne prend pas une ligne de plus : le dessin bougerait
+        avant = n.evaluer(hauteur)
+        n.evaluer("void (document.querySelector('#qui b').textContent = 'Prénom '.repeat(60))")
+        self.assertEqual(n.evaluer(hauteur), avant)
 
     def test_constellation_personne_de_l_arbre(self):
         """La personne choisie dans l'arbre est au centre ; le sélecteur s'applique à la personne choisie dans le graphe ; sans descendant, on le dit."""
@@ -548,7 +560,7 @@ class Pages(unittest.TestCase):
         avec = self.image(n)
         n.evaluer("[...document.querySelectorAll('.choix-lien button')].find((b) => b.textContent === 'Effacer').click()")
         n.attendre("!location.search.includes('lien')")
-        self.assertNotEqual(self.image(n), avec)
+        self.assertEqual(self.image(n), avec)  # reste le lien au centre, le même : celui de Sophie passe par Émile
         n.evaluer("[...document.querySelectorAll('.choix-lien button')].at(0).click()")
         n.touches(*"JEANNE")
         n.attendre("document.querySelectorAll('#recherche li').length === 1")

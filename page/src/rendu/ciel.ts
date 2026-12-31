@@ -9,6 +9,7 @@ import { DOUBLE, cleLien, duCentre, trajet } from '../donnees/coudes.ts';
 import { sansCollision } from '../donnees/etiquettes.ts';
 import { longueur, versEcran } from '../noyau/repere.ts';
 import { dates, enTitre, nom, pluriel, prenom } from '../noyau/format.ts';
+import { calme } from '../noyau/mouvement.ts';
 import { INCONNUE } from './couleurs.ts';
 import { NOM, POLICE } from './toile.ts';
 import type { Trace } from './lignee.ts';
@@ -16,6 +17,7 @@ import { ToileLignee } from './lignee.ts';
 
 export interface EtatCiel { ciel: Ciel; coloration: Coloration; choisie: number | null; accent: Set<number> | null; suite: Pas[]; garde: (p: PersonneLiee) => boolean }
 interface VersionNom extends Version { textes: string[]; station?: number }  // abscisse de la bulle nommée ; aucune : le nombre de générations d'un pointillé
+interface Fondu { avant: HTMLCanvasElement; apres: HTMLCanvasElement; debut: number }
 interface Lien { points: Point[]; bouts: [number, number] }                  // rayons des bulles aux deux bouts
 
 const RAYON_NOM = 5;        // pixels : en deçà, une bulle ne porte pas de nom
@@ -23,6 +25,7 @@ const RAYON_DETAIL = 2;     // en deçà : pas de contour
 const ECHELLE_DATES = 0.7;  // à partir de laquelle dates et profession s'écrivent sous le nom
 const LETTRES = 30;         // d'une profession, au plus
 const ESTOMPE = 0.13;
+const FONDU = 120;          // ms : d'un lien en évidence à l'autre
 const LONGUEUR_PONT = 110;  // pixels
 const LIGNE = 14.5;         // d'une ligne de texte à la suivante
 const VIRAGE = { part: 1.3, minimum: 4.5, visible: 1.5 };  // place que prend un arrondi sur chaque segment : une part de l'épaisseur du trait, et des pixels au moins ; en deçà de `visible`, il ne se voit pas
@@ -47,6 +50,9 @@ export class DessinCiel extends ToileLignee {
   rayons: number[] = [];
   ponts: { x: number; y: number; sautees: number }[] = [];
   jalons: Cercle[] = [];
+  #aFondre = false;
+  #fondu: Fondu | null = null;
+  #copies = [document.createElement('canvas'), document.createElement('canvas')];
 
   constructor(canvas: HTMLCanvasElement, public vue: Pose) {
     super(canvas);
@@ -59,6 +65,8 @@ export class DessinCiel extends ToileLignee {
       this.noms = etat.ciel.personnes.map((p) => etat.coloration.de(lue(p)));
       this.oublierTeintes();
     }
+    const avant = this.etat;
+    if (avant?.ciel === etat.ciel && (avant.choisie !== etat.choisie || avant.accent?.size !== etat.accent?.size)) this.#aFondre = !calme.matches;
     this.etat = etat;
     this.suivis = new Set(etat.suite.flat());
     this.lien = lienSuivi(etat.ciel, etat.suite);
@@ -72,8 +80,40 @@ export class DessinCiel extends ToileLignee {
 
   dessiner() {
     if (!this.etat || !this.canvas.width) return;
+    const avant = this.#aFondre ? this.#copier(0) : null;
+    this.#aFondre = false;
+    this.#peindre();
+    this.#fondu = avant && { avant, apres: this.#copier(1), debut: performance.now() };  // tout autre dessin y met fin : la vue bouge, le fondu s'arrête
+    this.#fondre(this.#fondu);
+  }
+
+  #copier(k: number) {
+    const copie = this.#copies[k];
+    copie.width = this.canvas.width;  // vide aussi la copie
+    copie.height = this.canvas.height;
+    copie.getContext('2d')!.drawImage(this.canvas, 0, 0);
+    return copie;
+  }
+
+  // Les deux images se fondent, sans rien redessiner : aussi rapide pour trois mille personnes que pour dix.
+  #fondre(fondu: Fondu | null) {
+    if (!fondu || fondu !== this.#fondu) return;
+    const { ctx, canvas } = this, part = Math.min(1, (performance.now() - fondu.debut) / FONDU);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.globalCompositeOperation = 'lighter';  // les deux parts s'ajoutent : ce qui ne change pas garde sa couleur
+    for (const [image, opacite] of [[fondu.avant, 1 - part], [fondu.apres, part]] as const) {
+      ctx.globalAlpha = opacite;
+      ctx.drawImage(image, 0, 0);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    if (part < 1) requestAnimationFrame(() => this.#fondre(fondu)); else this.#fondu = null;
+  }
+
+  #peindre() {
     this.lireCouleurs();
-    const { ctx, vue, l, h } = this, { ciel, accent, garde } = this.etat;
+    const { ctx, vue, l, h } = this, { ciel, accent, garde } = this.etat!;
     this.places = ciel.personnes.map((p) => versEcran(vue, p.x, p.y));
     this.rayons = ciel.personnes.map((p) => Math.max(p.r * vue.echelle, p.k === 0 ? CENTRE.rayon : this.suivis.has(p.k) ? SUIVI.rayon : 0));
     this.effacer();

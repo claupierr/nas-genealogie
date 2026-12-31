@@ -83,12 +83,6 @@ function etoiler(personnes: PersonneCiel[], directions: Map<string, number> | nu
 // Direction de chacun autour du centre, dans la lignée entière.
 export const orientations = (centre: PersonneLiee, sens: string) => new Map(lireCiel(centre, sens).personnes.map((p) => [p.ref, p.direction]));
 
-// La personne et ses proches présents dans le dessin.
-export function famille(ciel: Ciel, k: number) {
-  const p = ciel.personnes[k];
-  return new Set([k, ...p.parents, ...p.conjoints, ...p.enfants]);
-}
-
 export type Pas = [number, number];  // d'une personne à l'un de ses proches
 
 export const enPas = (suite: number[]): Pas[] => suite.slice(1).map((b, i) => [suite[i], b]);

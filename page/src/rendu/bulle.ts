@@ -9,9 +9,11 @@ export const cacherBulle = () => { bulle.hidden = true; };
 
 type Cible = Pick<DOMRect, 'left' | 'width' | 'top' | 'bottom'>;  // dans la fenêtre
 
-export function montrerBulle(cible: Cible, titre: string, lignes: string[]) {
+// breve : sur une ligne, sans cadre.
+export function montrerBulle(cible: Cible, titre: string, lignes: string[], breve = false) {
   if (!bulle.isConnected) document.body.append(bulle);
   bulle.replaceChildren(creer('b', { textContent: titre }), ...lignes.map((texte) => creer('p', { textContent: texte })));
+  bulle.classList.toggle('breve', breve);
   bulle.hidden = false;
   const { offsetWidth: l, offsetHeight: h } = bulle;
   bulle.style.left = `${limiter(cible.left + cible.width / 2 - l / 2, 8, innerWidth - l - 8)}px`;

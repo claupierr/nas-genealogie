@@ -60,14 +60,14 @@ Deno.test('générations : l’échelle se resserre sur celles qui sont montrée
   assert.deepEqual(echelle(0, 9, 'descendants').slice(0, 2), ['0', '5']);              // seulement ceux du sens dessiné
 });
 
-Deno.test('valeur dite : branche précise, nombre et son unité, part, inconnue', () => {
+Deno.test('valeur dite : branche précise, nombre et son unité, part ; rien si elle est inconnue', () => {
   const dire = (variable, p, centre = lignee('', 3)) => colorer(variable, { centre }, 'ascendants').dire(p);
   assert.deepEqual(['', 'p', 'mmp', 'pm', 'z'].map((ref) => dire('branche', { ref })), ['Personne au centre', 'Père', 'Grand-mère maternelle', 'Grand-mère paternelle', 'Proche']);
-  assert.deepEqual([72, 1, 0, null].map((duree) => dire('duree', { duree })), ['72 ans', '1 an', '0 an', 'Inconnue']);
-  assert.deepEqual([dire('enfants', { enfants: 3 }), dire('generation', { ref: 'pm' }), dire('domaine', { domaine: 'Armée' }), dire('domaine', { domaine: null })], ['3 enfants', '2', 'Armée', 'Inconnu']);
+  assert.deepEqual([72, 1, 0, null].map((duree) => dire('duree', { duree })), ['72 ans', '1 an', '0 an', null]);
+  assert.deepEqual([dire('enfants', { enfants: 3 }), dire('generation', { ref: 'pm' }), dire('domaine', { domaine: 'Armée' }), dire('domaine', { domaine: null }), dire('generation', { ref: '' })], ['3 enfants', '2 générations', 'Armée', null, null]);
   const apparente = personne('', { parents: [personne('p', { consanguinite: 1 / 64 }), personne('m', { consanguinite: 1 / 16 })] });
-  assert.deepEqual([1 / 64, 1 / 2048, null].map((consanguinite) => dire('consanguinite', { consanguinite }, apparente).replace(/\s/g, ' ')), ['1/64', '1/2 048', 'Aucune connue']);
-  assert.equal(dire('consanguinite', { consanguinite: null }), 'Aucune connue');  // personne de concerné
+  assert.deepEqual([1 / 64, 1 / 2048, null].map((consanguinite) => dire('consanguinite', { consanguinite }, apparente)?.replace(/\s/g, ' ') ?? null), ['1/64', '1/2 048', null]);
+  assert.equal(dire('consanguinite', { consanguinite: null }), null);  // personne de concerné
   const e = personne('Zoé'), descendants = colorer('branche', { centre: personne('c', { couples: [{ conjoint: null, enfants: [e] }] }) }, 'descendants');
   assert.equal(descendants.dire(e), 'Zoé');
 });

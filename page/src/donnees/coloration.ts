@@ -2,12 +2,12 @@
 // `rang` et un numéro pour un nombre (donnees/palettes.ts), ou null si la valeur est inconnue.
 import type { Noeud, PersonneLiee } from '../noyau/modeles.ts';
 import { limiter } from '../noyau/calcul.ts';
-import { fraction, nombre, prenom } from '../noyau/format.ts';
+import { fraction, nombre, pluriel, prenom } from '../noyau/format.ts';
 import { SENS } from './filtres.ts';
 import { ENFANTS } from './palettes.ts';
 
 export interface Legende { classes?: [string | null, string][]; gradient?: string[]; graduations?: [number, string][]; inconnu?: string }
-export interface Coloration { de: (p: PersonneLiee) => string | null; dire: (p: PersonneLiee) => string; legende: Legende }  // dire : la valeur, en toutes lettres
+export interface Coloration { de: (p: PersonneLiee) => string | null; dire: (p: PersonneLiee) => string | null; legende: Legende }  // dire : la valeur, en peu de mots ; null s'il n'y en a pas
 export interface Lignee { centre?: PersonneLiee; bouts?: [PersonneLiee, PersonneLiee] }
 interface Atteinte { p: PersonneLiee; cran: number; voie: number[]; conjoint?: boolean }
 type Atteintes = Map<string, Atteinte>;
@@ -44,7 +44,8 @@ export function colorer(variable: string, lignee: Lignee, sens: string | null = 
     const tous = [bas, ...haut, ...(centre ? [avecCousins(centre, haut[0])] : [])], dessines = sens === SENS[0] ? haut : sens === SENS[1] ? [bas] : tous;
     for (const vus of tous) for (const [ref, { cran }] of vus) crans.set(ref, Math.min(cran, crans.get(ref) ?? Infinity));
     for (const vus of dessines) for (const { p } of vus.values()) if (montree(p)) montres.push(crans.get(p.ref)!);
-    return graduer((p) => crans.get(p.ref) ?? 0, etendueGenerations(montres, [...crans.values()].reduce((a, b) => Math.max(a, b))), { unite: '' });
+    const cran = (p: PersonneLiee) => crans.get(p.ref) ?? 0;
+    return { ...graduer(cran, etendueGenerations(montres, [...crans.values()].reduce((a, b) => Math.max(a, b))), { unite: '' }), dire: (p) => (cran(p) ? pluriel(cran(p), 'génération') : null) };
   }
   if (variable in NOMBRES) {
     const echelle = NOMBRES[variable as Nombre], lire = echelle.lire ?? ((v: number) => v), valeur = (p: PersonneLiee) => { const v = p[variable as Nombre] ?? null; return v === null ? null : lire(v); };
@@ -56,8 +57,8 @@ export function colorer(variable: string, lignee: Lignee, sens: string | null = 
   return parFamille(centre!, sens === SENS[1] ? new Map() : avecCousins(centre!, haut[0]), sens === SENS[0] ? new Map() : bas);
 }
 
-// dire : à défaut, le texte de la légende.
-const classes = (de: Coloration['de'], siennes: [string | null, string][], dire: Coloration['dire'] = (p) => siennes.find(([c]) => c === de(p))?.[1] ?? ''): Coloration => ({ de, dire, legende: { classes: siennes } });
+// dire : à défaut, le texte de la légende, sauf celui de l'inconnu.
+const classes = (de: Coloration['de'], siennes: [string | null, string][], dire: Coloration['dire'] = (p) => { const c = de(p); return c && (siennes.find(([s]) => s === c)?.[1] ?? null); }): Coloration => ({ de, dire, legende: { classes: siennes } });
 
 export function couleurDomaine(domaine: string | null) {
   const k = DOMAINES.indexOf(domaine!);
@@ -95,7 +96,7 @@ function graduer(valeur: (p: PersonneLiee) => number | null, [min, max]: number[
   if (unite) graduations.at(-1)![1] += ` ${unite}`;
   const mot = (v: number) => (unite && Math.abs(v) < 2 ? ` ${unite.slice(0, -1)}` : unite && ` ${unite}`);
   return { de: (p) => { const v = valeur(p); return v === null ? null : `rang-${Math.round(part(v) * RANGS)}`; },
-    dire: (p) => { const v = valeur(p); return v === null ? inconnu! : lire ? dire(v) : nombre(v) + mot(v); },
+    dire: (p) => { const v = valeur(p); return v === null ? null : lire ? dire(v) : nombre(v) + mot(v); },
     legende: { gradient: Array.from({ length: 25 }, (_, k) => `rang-${Math.round(k / 24 * RANGS)}`), graduations, inconnu } };
 }
 

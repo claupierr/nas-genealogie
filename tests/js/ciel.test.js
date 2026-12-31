@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { Attraction } from '../../page/src/donnees/attraction.ts';
 import { cercleSous } from '../../page/src/noyau/repere.ts';
-import { enPas, famille, fil, lienSuivi, lireCiel, orientations } from '../../page/src/donnees/ciel.ts';
+import { enPas, fil, lienSuivi, lireCiel, orientations } from '../../page/src/donnees/ciel.ts';
 import { sansCollision } from '../../page/src/donnees/etiquettes.ts';
 import { lireFiltres, retenue } from '../../page/src/donnees/filtres.ts';
 import { dimensionner } from '../../page/src/donnees/tailles.ts';
@@ -24,7 +24,6 @@ Deno.test('ascendants : une bulle par personne, même ancêtre par deux chemins 
   assert.deepEqual(lienSuivi(ciel, [...enPas([3, 1, 0]), ...enPas([0, 1])]).map(([a, , b]) => [a, b]), [[3, 1], [1, 0]]);  // un pas commun à deux branches : un trait
   assert.deepEqual(lienSuivi(ciel, fil(ciel, k('h'))), [[k('h'), [4], k('m'), 0], [k('m'), [2], k('moi'), 0]]);  // en remontant, chaque parent a son trait
   assert.deepEqual(lienSuivi(ciel, enPas([1, 2, 4, 1])), [[1, [1, 2], 2, 0], [2, [4], 4, 0]]);  // conjoints : direct ; sans lien : ignorés
-  assert.deepEqual([...famille(ciel, k('m'))].sort(), [0, 1, 2, 3, 4]);
   assert.deepEqual(lireCiel(moi, 'descendants').personnes.length, 1);
 });
 

@@ -17,6 +17,8 @@ import { DessinCiel } from './ciel.ts';
 const ECHELLE_MIN = 0.7;    // à l'ouverture : tout le dessin s'il se lit à cette échelle, sinon les générations proches
 const AVANCE = 250;         // ms de calcul avant de montrer le dessin ; la suite se fait sous les yeux
 const PART = 12;            // ms de calcul par image
+const ENTREE = 50, SORTIE = 150;  // ms : une bulle seulement traversée n'est pas survolée ; de l'une à l'autre, le dessin entier ne reparaît pas
+const ATTENTE = 1000;       // ms de survol avant l'info-bulle
 const MARGE = 6;            // pixels : entre une bulle et son info-bulle
 const REPOS = 120;          // ms sans tourner avant de revoir de quel côté tourne chaque trait
 const DEGRE = Math.PI / 180;
@@ -34,6 +36,9 @@ export class SceneCiel {
   #directions!: Map<string, number>;          // où va chaque branche, filtrée ou non
   #forces: Attraction | null = null;
   #survolee: number | null = null;
+  #visee: number | null = null;               // sous la souris : survolée si elle y reste
+  #survol: ReturnType<typeof setTimeout> | undefined;
+  #attente: ReturnType<typeof setTimeout> | undefined;
   #annonce: Annonce | null = null;            // info-bulle en cours : elle suit sa bulle
   #pose: number[] | null = null;              // vue posée à l'ouverture d'un dessin : tant qu'elle n'a pas bougé, elle le suit pendant qu'il se forme ; un filtre la fige
   #detente: ReturnType<typeof setTimeout> | undefined;
@@ -47,15 +52,18 @@ export class SceneCiel {
       { selecteur: '#dessin', visible: (v) => this.dessin.visible(v) }, true);
     this.vue.angle = degres * DEGRE;
     this.dessin = new DessinCiel(canvas, this.vue);
+    const survoler = (k: number | null) => {
+      this.#visee = k;
+      cadre.classList.toggle('sur-bulle', k !== null);
+      clearTimeout(this.#survol);
+      this.#survol = setTimeout(() => { if (k !== this.#survolee) surSurvol(this.#survolee = k); }, k === null ? SORTIE : ENTREE);
+    };
     cadre.addEventListener('pointermove', (e) => {
       if (!this.ciel || e.pointerType !== 'mouse' || e.buttons) return;
       const k = this.#sous(e);
-      if (k === this.#survolee) return;
-      this.#survolee = k;
-      cadre.classList.toggle('sur-bulle', k !== null);
-      surSurvol(k);
+      if (k !== this.#visee) survoler(k);
     });
-    cadre.addEventListener('pointerleave', () => { if (this.#survolee !== null) surSurvol(this.#survolee = null); });
+    cadre.addEventListener('pointerleave', () => { if (this.#visee !== null) survoler(null); });
     cadre.addEventListener('click', (e) => { if (this.ciel && !(e.target as Element).closest('button')) surAppui(this.#sous(e)); });  // la boussole a son propre rôle
     let [largeur, hauteur] = [0, 0];
     this.#guet = new ResizeObserver(() => {
@@ -66,6 +74,7 @@ export class SceneCiel {
       }
       [largeur, hauteur] = [l, h];
       this.dessin.dimensionner();
+      this.dessin.dessiner();  // tout de suite : redimensionné, le Canvas est vide, et l'écran serait blanc le temps d'une image
     });
     this.#guet.observe(cadre);
     this.dessin.dimensionner();
@@ -75,6 +84,8 @@ export class SceneCiel {
     this.#forces = null;
     clearTimeout(this.#detente);
     clearTimeout(this.#tournee);
+    clearTimeout(this.#attente);
+    this.#oublierSurvol();
     this.#guet.disconnect();
     this.vue.detruire();
     cacherBulle();
@@ -87,7 +98,7 @@ export class SceneCiel {
     this.#centre = centre;
     this.#directions = orientations(centre, sens);
     this.ciel = this.#composer(sens, garde);
-    this.#survolee = null;
+    this.#oublierSurvol();
     this.#former();
     return this.ciel;
   }
@@ -98,24 +109,33 @@ export class SceneCiel {
     if (nouveau.personnes.length === ancien.personnes.length && nouveau.personnes.every((p) => ancien.rang.has(p.ref))) return ancien;
     this.ciel = nouveau;
     if (!recadrer) this.#pose = null;
-    this.#survolee = null;
+    this.#oublierSurvol();
     this.#former(recadrer);
     return nouveau;
   }
 
   montrer(etat: Omit<EtatCiel, 'ciel'>) { this.dessin.montrer({ ...etat, ciel: this.ciel! }); }
 
-  // Info-bulle d'une personne du dessin, ou null pour la retirer.
+  #oublierSurvol() {
+    clearTimeout(this.#survol);
+    this.#survolee = this.#visee = null;
+  }
+
+  // Info-bulle d'une personne du dessin, si elle reste survolée ; null pour la retirer.
   annoncer(annonce: Annonce | null) {
-    this.#annonce = annonce;
+    clearTimeout(this.#attente);
+    const montrer = () => { this.#annonce = annonce; this.#placerAnnonce(); };
+    if (annonce?.k === this.#annonce?.k) { montrer(); return; }
+    this.#annonce = null;
     this.#placerAnnonce();
+    if (annonce) this.#attente = setTimeout(montrer, ATTENTE);
   }
 
   #placerAnnonce() {
     const p = this.#annonce && this.ciel?.personnes[this.#annonce.k];
     if (!p) { cacherBulle(); return; }
     const { left, top } = this.cadre.getBoundingClientRect(), [x, y] = versEcran(this.vue, p.x, p.y), r = p.r * this.vue.echelle + MARGE;
-    if (this.dessin.dedans(x, y)) montrerBulle({ left: left + x - r, width: 2 * r, top: top + y - r, bottom: top + y + r }, this.#annonce!.titre, this.#annonce!.lignes);
+    if (this.dessin.dedans(x, y)) montrerBulle({ left: left + x - r, width: 2 * r, top: top + y - r, bottom: top + y + r }, this.#annonce!.titre, this.#annonce!.lignes, true);
     else cacherBulle();
   }
 

@@ -8,8 +8,7 @@ import type { Fiche, Personne, PersonneLiee } from '../noyau/modeles.ts';
 import { Picto } from '../noyau/pictos.tsx';
 import { retenir, session } from '../noyau/session.ts';
 import type { Ciel } from '../donnees/ciel.ts';
-import { enPas, famille, fil, lireCiel } from '../donnees/ciel.ts';
-import { VARIABLES } from '../donnees/coloration.ts';
+import { enPas, fil, lireCiel } from '../donnees/ciel.ts';
 import { chargerFiche } from '../donnees/fiche.ts';
 import type { Filtres as Filtrage } from '../donnees/filtres.ts';
 import { SENS, ecrireSens, lireSens, retenue } from '../donnees/filtres.ts';
@@ -17,7 +16,7 @@ import { charger } from '../donnees/sablier.ts';
 import { Bouton, Rond, Segments } from '../rendu/elements.tsx';
 import { BoutonFiltrer, Filtres } from '../rendu/filtres.tsx';
 import { AvecFrise } from '../rendu/frise.tsx';
-import { ChoixCouleur, useColoration, useTeintes, useVariable } from '../rendu/legende.tsx';
+import { ChoixCouleur, useColoration, useTeintes } from '../rendu/legende.tsx';
 import { Panneau, useParente } from '../rendu/panneau.tsx';
 import { useFiltres } from '../rendu/periode.ts';
 import type { Reglage } from '../rendu/reglettes.tsx';
@@ -105,7 +104,7 @@ export default function Constellation() {
 
   const lien = useParente(vu?.fiche ?? null, etat.centrale), parente = lienDemande && lien?.demande ? lien.parente : null, chemin = parente?.chemin ?? null;  // les personnes du plus court, dans l'ordre
   const lignes = useMemo(() => parente && [parente.chemin.map((p) => p.ref), ...parente.branches.map((b) => b.chemin)], [parente]);  // lui, et toutes les branches
-  const { retenus, montres } = useFiltres(), variable = useVariable(), teintes = useTeintes(), lignee = vu?.lignee, fiche = vu?.fiche;
+  const { retenus, montres } = useFiltres(), teintes = useTeintes(), lignee = vu?.lignee, fiche = vu?.fiche;
   const coloration = useColoration(lignee, lignee?.sens ?? null, retenus);
   // À montrer : la période et la branche choisies, et toujours le centre, la personne choisie et le lien demandé.
   const garder = (filtres: Filtrage) => {
@@ -129,13 +128,13 @@ export default function Constellation() {
     const montre = scene.current!.ciel;
     if (!montre || !coloration || !fiche) return;
     const k = montre.rang.get(fiche.ref) ?? null, suivies = lignes && lignes.map((l) => l.map((r) => montre.rang.get(r)).filter((j) => j !== undefined)), rangs = suivies?.flat() ?? null;
-    const sous = survol?.ciel === montre ? survol.k : null;  // survolée : son lien au centre et ses proches, comme si on l'avait choisie, le temps du survol
+    const sous = survol?.ciel === montre ? survol.k : null;  // survolée : son lien au centre, comme si on l'avait choisie, le temps du survol
     const suite = sous !== null ? fil(montre, sous) : suivies ? suivies.flatMap(enPas) : appuyee && k ? fil(montre, k) : [];
-    const pres = sous ?? (rangs || !suite.length ? null : k);  // celle dont on montre les proches
-    const accent = pres === null ? rangs && new Set(rangs) : new Set([...famille(montre, pres), ...suite.flat()]);
+    const accent = suite.length ? new Set(suite.flat()) : sous === null && rangs ? new Set(rangs) : null;  // ceux du lien, sans leurs proches
     scene.current!.montrer({ coloration, choisie: sous ?? k, accent, suite, garde: garder(montres) });
     const p = sous === null ? null : montre.personnes[sous] as unknown as PersonneLiee;  // la coloration ne lit que ses champs propres (rendu/ciel.ts)
-    scene.current!.annoncer(p && { k: sous!, titre: nomComplet(p), lignes: [`${VARIABLES.find(([v]) => v === variable)?.[1]} : ${coloration.dire(p)}`] });
+    const valeur = p && coloration.dire(p);  // sans valeur, rien : le nom est déjà écrit à côté de la bulle
+    scene.current!.annoncer(valeur ? { k: sous!, titre: nomComplet(p), lignes: [valeur] } : null);
     if (aViser.current && k !== null) scene.current!.viser(montre.personnes[k]);
     aViser.current = false;
   }, [ciel, vu, coloration, chemin, appuyee, survol, montres]);
