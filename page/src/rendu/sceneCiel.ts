@@ -5,6 +5,7 @@ import { DOIGT, cercleSous, placeDans, tourner, versSurface, vueSur } from '../n
 import { Attraction } from '../donnees/attraction.ts';
 import type { Ciel, PersonneCiel } from '../donnees/ciel.ts';
 import { lireCiel, orientations } from '../donnees/ciel.ts';
+import { choisirCoudes } from '../donnees/coudes.ts';
 import { restreindre } from '../donnees/restriction.ts';
 import { dimensionner } from '../donnees/tailles.ts';
 import { Vue } from '../gestes/vue.ts';
@@ -15,6 +16,7 @@ import { DessinCiel } from './ciel.ts';
 const ECHELLE_MIN = 0.7;    // à l'ouverture : tout le dessin s'il se lit à cette échelle, sinon les générations proches
 const AVANCE = 250;         // ms de calcul avant de montrer le dessin ; la suite se fait sous les yeux
 const PART = 12;            // ms de calcul par image
+const REPOS = 120;          // ms sans tourner avant de revoir de quel côté tourne chaque trait
 const DEGRE = Math.PI / 180;
 
 export interface Tailles { bulle: number[]; trait: number[] }
@@ -32,10 +34,12 @@ export class SceneCiel {
   #pose: number[] | null = null;              // vue posée à l'ouverture d'un dessin : tant qu'elle n'a pas bougé, elle le suit pendant qu'il se forme ; un filtre la fige
   #detente: ReturnType<typeof setTimeout> | undefined;
   #guet: ResizeObserver;
+  #tournee: ReturnType<typeof setTimeout> | undefined;
+  #angle = 0;                                 // celui pour lequel les coudes sont choisis
 
   // degres : rotation de départ ; surAngle(degres) : la vue a bougé ; surSurvol(k), surAppui(k) : bulle sous le pointeur, ou null
   constructor(public cadre: HTMLElement, canvas: HTMLCanvasElement, public tailles: Tailles, degres: number, { surAngle, surSurvol, surAppui }: Rapports) {
-    this.vue = new Vue(cadre, () => { this.dessin.demander(); surAngle(Math.round(this.vue.angle / DEGRE)); }, { min: 0.02, max: 4 },
+    this.vue = new Vue(cadre, () => { this.dessin.demander(); this.#recouder(); surAngle(Math.round(this.vue.angle / DEGRE)); }, { min: 0.02, max: 4 },
       { selecteur: '#dessin', visible: (v) => this.dessin.visible(v) }, true);
     this.vue.angle = degres * DEGRE;
     this.dessin = new DessinCiel(canvas, this.vue);
@@ -66,6 +70,7 @@ export class SceneCiel {
   detruire() {
     this.#forces = null;
     clearTimeout(this.#detente);
+    clearTimeout(this.#tournee);
     this.#guet.disconnect();
     this.vue.detruire();
     this.dessin.detruire();
@@ -146,17 +151,33 @@ export class SceneCiel {
     return !!pose && [vue.x, vue.y, vue.echelle, vue.angle].every((v, i) => v === pose[i]);
   }
 
+  #couder() {
+    this.#angle = this.vue.angle;
+    choisirCoudes(this.ciel!, this.#angle);
+    this.dessin.demander();
+  }
+
+  // Les traits gardent leurs angles pendant une rotation ; ils ne changent de côté qu'une fois le geste fini, jamais sous le doigt.
+  #recouder() {
+    if (!this.ciel || this.vue.angle === this.#angle) return;
+    clearTimeout(this.#tournee);
+    this.#tournee = setTimeout(() => { if (this.vue.pointeurs.size) this.#recouder(); else this.#couder(); }, REPOS);
+  }
+
   // Le dessin prend sa forme : une part du calcul à chaque image, sans bloquer les gestes. D'un coup si l'appareil demande de réduire les mouvements.
   #former(recadrer = true) {
     const miennes = this.#forces = new Attraction(this.ciel!);
     miennes.avancer(calme.matches ? Infinity : AVANCE);
     if (recadrer || this.#intacte()) this.#poser(this.#cadrage(ECHELLE_MIN));
+    this.#couder();
     const suite = () => {
       if (miennes !== this.#forces) return;  // un autre dessin l'a remplacé, ou l'écran est quitté
       const encore = miennes.avancer(PART);
       if (this.#intacte()) this.#poser(this.#cadrage(ECHELLE_MIN));
       this.dessin.demander();
-      if (encore) requestAnimationFrame(suite); else this.cadre.dataset.forme = '';
+      if (encore) { requestAnimationFrame(suite); return; }
+      this.#couder();
+      this.cadre.dataset.forme = '';
     };
     delete this.cadre.dataset.forme;
     requestAnimationFrame(suite);

@@ -70,7 +70,7 @@ Après un changement dans `.env` (à créer à côté de `docker-compose.yml`, m
 | Écran | Contenu |
 |---|---|
 | **Arbre** | tous les ancêtres et tous les descendants d'une personne ; ses cousins de la même génération, jusqu'au 5e degré ; lien entre deux personnes, par toutes les branches qui les relient ; parents apparentés et coefficient de consanguinité ; fiche complète avec sources et notes |
-| **Constellation** | graphe libre des ascendants ou des descendants, bulles selon la taille de chaque lignée ; se déplace, se zoome et se tourne |
+| **Constellation** | graphe des ascendants ou des descendants, tracé comme un plan de métro : traits coudés à 0, 45 ou 90°, bulles selon la taille de chaque lignée ; se déplace, se zoome et se tourne |
 | **Carte** | déplacements attestés d'une commune à l'autre ; naissances et décès de chaque lieu ; lieux douteux à vérifier |
 | **Statistiques** | la lignée d'une personne ou toute la base : prénoms, noms, métiers, lieux ; évolution de l'âge au décès, de l'âge au mariage, du nombre d'enfants, de la mortalité infantile et des domaines d'activité ; chaque nombre ouvre la liste des personnes comptées |
 | **Gestion des données** | fichiers et branches, personnes communes, incohérences à corriger dans votre logiciel, réglages |

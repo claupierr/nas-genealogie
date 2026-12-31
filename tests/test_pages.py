@@ -874,7 +874,10 @@ class Pages(unittest.TestCase):
         self.assertEqual(n.evaluer("document.querySelector('#tailles output').textContent"), "8 à 80")
 
     def test_rotation(self):
-        """Deux doigts font tourner autour de leur milieu, clic droit à la souris ; la boussole redresse ; l'angle est retenu."""
+        """Deux doigts font tourner autour de leur milieu, clic droit à la souris ; la boussole redresse, au trait près ; l'angle est retenu."""
+        n = self.ouvrir_ciel("?personne=1-I3")
+        n.cliquer("#tout-voir")
+        droit = self.image(n)
         n = self.ouvrir_ciel("?personne=1-I3", 390, 844)
         self.bulle(n, "1-I3")
         angle, cachee = "Math.round(vueCiel.angle * 180 / Math.PI)", "document.querySelector('#boussole').hidden"
@@ -893,6 +896,8 @@ class Pages(unittest.TestCase):
         n.cliquer("#boussole")
         n.attendre(f"{cachee} && {angle} === 0")
         self.retenu("rotation", None)
+        n.cliquer("#tout-voir")
+        self.assertEqual(self.image(n), droit)
 
     def test_carte_lieu(self):
         n = self.ouvrir_carte("?perimetre=tous&parcours=non&lieu=arras|62000|pas de calais|france")

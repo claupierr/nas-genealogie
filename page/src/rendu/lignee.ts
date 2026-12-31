@@ -3,7 +3,7 @@ import { cssDe } from './couleurs.ts';
 import { couleur } from '../noyau/theme.ts';
 import { Toile } from './toile.ts';
 
-export interface CouleursLignee { texte: string; discret: string; fond: string; centre: string }
+export interface CouleursLignee { texte: string; discret: string; fond: string; centre: string; nom: string }
 export interface Trace { chemin: Path2D; nomCouleur: string | null; epaisseur: number; opacite: number; pointille: boolean; devant: boolean }
 
 const POINTILLE = [2, 7];  // pixels : lien par-dessus des générations écartées
@@ -14,7 +14,7 @@ export abstract class ToileLignee extends Toile<CouleursLignee> {
   // Au premier dessin, puis après un changement de thème ; faux si elles étaient déjà lues.
   lireCouleurs() {
     if (this.couleurs) return false;
-    this.couleurs = { texte: couleur('texte'), discret: couleur('texte-2'), fond: couleur('surface'), centre: couleur('or') };
+    this.couleurs = { texte: couleur('texte'), discret: couleur('texte-2'), fond: couleur('surface'), centre: couleur('or'), nom: couleur('station') };
     this.oublierTeintes();
     return true;
   }

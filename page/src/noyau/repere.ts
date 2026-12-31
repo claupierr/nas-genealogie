@@ -2,6 +2,9 @@ export interface Pose { x: number; y: number; echelle: number; angle: number }
 export interface Cercle { x: number; y: number; r: number }
 export type Point = [number, number];
 
+// Math.hypot est bien plus lent, et ces calculs se font des milliers de fois par image.
+export const longueur = (a: Point, b: Point) => Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2);
+
 // Passage entre l'écran et une surface déplacée, agrandie et tournée : son origine est en (x, y) dans le cadre, à cette échelle et à cet angle (radians).
 export const tourner = (x: number, y: number, angle: number): Point => [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle)];
 

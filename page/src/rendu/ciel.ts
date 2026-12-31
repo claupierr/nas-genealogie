@@ -5,15 +5,18 @@ import type { Ciel, Pas, PersonneCiel } from '../donnees/ciel.ts';
 import type { Coloration } from '../donnees/coloration.ts';
 import type { Version } from '../donnees/etiquettes.ts';
 import { departs, lienSuivi } from '../donnees/ciel.ts';
+import { DOUBLE, cleLien, duCentre, trajet } from '../donnees/coudes.ts';
 import { sansCollision } from '../donnees/etiquettes.ts';
-import { versEcran } from '../noyau/repere.ts';
+import { longueur, versEcran } from '../noyau/repere.ts';
 import { dates, enTitre, nom, pluriel, prenom } from '../noyau/format.ts';
 import { INCONNUE } from './couleurs.ts';
+import { NOM, POLICE } from './toile.ts';
 import type { Trace } from './lignee.ts';
 import { ToileLignee } from './lignee.ts';
 
 export interface EtatCiel { ciel: Ciel; coloration: Coloration; choisie: number | null; accent: Set<number> | null; suite: Pas[]; garde: (p: PersonneLiee) => boolean }
-interface VersionNom extends Version { textes: string[]; pont?: boolean }
+interface VersionNom extends Version { textes: string[]; station?: number }  // abscisse de la bulle nommée ; aucune : le nombre de générations d'un pointillé
+interface Lien { points: Point[]; bouts: [number, number] }                  // rayons des bulles aux deux bouts
 
 const RAYON_NOM = 5;        // pixels : en deçà, une bulle ne porte pas de nom
 const RAYON_DETAIL = 2;     // en deçà : pas de contour
@@ -21,13 +24,18 @@ const ECHELLE_DATES = 0.7;  // à partir de laquelle dates et profession s'écri
 const LETTRES = 30;         // d'une profession, au plus
 const ESTOMPE = 0.13;
 const LONGUEUR_PONT = 110;  // pixels
-const LIGNE = 13;           // d'une ligne de texte à la suivante
+const LIGNE = 14.5;         // d'une ligne de texte à la suivante
+const VIRAGE = { part: 1.3, minimum: 4.5, visible: 1.5 };  // place que prend un arrondi sur chaque segment : une part de l'épaisseur du trait, et des pixels au moins ; en deçà de `visible`, il ne se voit pas
+const RAYON = 1 / Math.tan(Math.PI / 8);     // d'un virage à 45°, pour 1 pixel pris sur chaque segment
+const ANNEAU = 7;           // pixels : le double anneau du centre
+const JALON = 8;            // pixels : entre deux points d'un trait qu'un nom évite
 const SUIVI = { trait: 4, rayon: 4 };  // au moins, en pixels : le lien suivi se voit de loin
 const CENTRE = { rayon: 11, halo: 8 };  // en pixels, au moins ; et place que prend son double anneau
 const PAS_TRAIT = 0.5;      // pixels : les traits d'épaisseurs voisines se tracent ensemble
 
 // Une couleur ou un filtre ne lisent que les champs propres à la personne, pas ses liens, que la constellation remplace par des rangs.
 const lue = (p: PersonneCiel) => p as unknown as PersonneLiee;
+const entre = (a: Point, b: Point, part: number): Point => [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part];
 const couper = (texte: string) => (texte.length > LETTRES ? `${texte.slice(0, LETTRES - 1).trimEnd()}…` : texte);
 
 export class DessinCiel extends ToileLignee {
@@ -38,6 +46,7 @@ export class DessinCiel extends ToileLignee {
   places: Point[] = [];
   rayons: number[] = [];
   ponts: { x: number; y: number; sautees: number }[] = [];
+  jalons: Cercle[] = [];
 
   constructor(canvas: HTMLCanvasElement, public vue: Pose) {
     super(canvas);
@@ -90,35 +99,80 @@ export class DessinCiel extends ToileLignee {
 
   #liens(montrees: boolean[], actives: boolean[]) {
     const { l, h } = this, { ciel } = this.etat!, { personnes, couples } = ciel, traces = new Map<string, Trace>();
-    this.ponts = [];  // milieux des pointillés assez longs pour porter leur nombre de générations
-    const tracer = ([x1, y1]: Point, [x2, y2]: Point, nomCouleur: string | null, large: number, actif: boolean, sautees = 0) => {
+    this.ponts = [];   // milieux des pointillés assez longs pour porter leur nombre de générations
+    this.jalons = [];  // le long des traits
+    const tracer = (lien: Lien, nomCouleur: string | null, large: number, actif: boolean, sautees = 0) => {
+      const { points } = lien, [x1, y1] = points[0], [x2, y2] = points.at(-1)!;  // les coudes sont dans le rectangle des deux bouts
       if (Math.max(x1, x2) < 0 || Math.min(x1, x2) > l || Math.max(y1, y2) < 0 || Math.min(y1, y2) > h) return;
       const pointille = sautees > 0, epaisseur = pointille ? 1.5 : Math.ceil(large / PAS_TRAIT) * PAS_TRAIT, cle = `${nomCouleur} ${epaisseur} ${actif} ${pointille}`;
-      if (pointille && actif && Math.hypot(x2 - x1, y2 - y1) > LONGUEUR_PONT) this.ponts.push({ x: (x1 + x2) / 2, y: (y1 + y2) / 2, sautees });
+      if (pointille && actif && longueur(points[0], points.at(-1)!) > LONGUEUR_PONT) { const [x, y] = this.#aMiChemin(points); this.ponts.push({ x, y, sautees }); }
+      if (actif) this.#jalonner(points, epaisseur);
       let trace = traces.get(cle);
-      if (!trace) traces.set(cle, trace = { chemin: new Path2D(), nomCouleur, epaisseur, opacite: actif ? 0.7 : ESTOMPE, pointille, devant: actif });
-      trace.chemin.moveTo(x1, y1);
-      trace.chemin.lineTo(x2, y2);
+      if (!trace) traces.set(cle, trace = { chemin: new Path2D(), nomCouleur, epaisseur, opacite: actif ? 1 : ESTOMPE, pointille, devant: actif });
+      this.#couder(trace.chemin, lien, epaisseur);
     };
     for (const couple of couples) {
       const parents = couple.parents.filter((k) => montrees[k]);
       if (!parents.length) continue;
       const [a, b = a] = parents;
-      if (a !== b && ciel.sens !== 'ascendants') tracer(this.places[a], this.places[b], INCONNUE, 1.5, actives[a] && actives[b]);
+      if (a !== b && ciel.sens !== 'ascendants') tracer(this.#couple(a, b), INCONNUE, 1.5, actives[a] && actives[b]);
       for (const depart of departs(ciel, { parents })) {
         for (const [i, k] of couple.enfants.entries()) {
           if (!montrees[k]) continue;
           const loin = personnes[k].generation > personnes[depart[0]].generation ? k : depart[0];
-          tracer(this.#milieu(depart), this.places[k], this.noms[loin], this.#epaisseur(personnes[loin]), actives[k] && depart.some((j) => actives[j]), couple.sautees[i]);
+          tracer(this.#lien(k, depart), this.noms[loin], this.#epaisseur(personnes[loin]), actives[k] && depart.some((j) => actives[j]), couple.sautees[i]);
         }
       }
     }
     this.tracer(traces);
   }
 
-  #milieu([a, b = a]: number[]): Point {
-    const [p, q] = [this.places[a], this.places[b]];
-    return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+  // Rayon à l'écran, anneau du centre compris.
+  #bord(k: number) { return this.rayons[k] + (k ? 0 : ANNEAU); }
+
+  // Trait d'un enfant à l'un de ses parents, ou au milieu du couple.
+  #lien(enfant: number, depart: number[]): Lien {
+    const { ciel } = this.etat!, [p, q = p] = depart, [a, b] = duCentre(ciel, { place: this.places[enfant], r: this.#bord(enfant) }, { place: entre(this.places[p], this.places[q], 0.5), r: p === q ? this.#bord(p) : 0 });
+    return { points: trajet(a.place, b.place, ciel.coudes.get(cleLien(enfant, depart)) ?? 0, a.r, b.r), bouts: [a.r, b.r] };
+  }
+
+  // Trait entre conjoints : son milieu est celui des deux bulles, d'où partent leurs enfants.
+  #couple(a: number, b: number): Lien {
+    return { points: trajet(this.places[a], this.places[b], DOUBLE), bouts: [0, 0] };
+  }
+
+  // Segments droits et virages arrondis, hors des bulles autant que possible.
+  #couder(chemin: Path2D | CanvasRenderingContext2D, { points, bouts }: Lien, epaisseur: number) {
+    const dernier = points.length - 1, voulu = Math.max(VIRAGE.minimum, VIRAGE.part * epaisseur);
+    const place = (i: number, l: number) => (i === 0 || i === dernier ? Math.max(l - bouts[i ? 1 : 0], Math.min(VIRAGE.minimum, l)) : l / 2);
+    chemin.moveTo(...points[0]);
+    for (let i = 1; i < dernier; i++) {
+      const coude = points[i], apres = points[i + 1], t = Math.min(voulu, place(i - 1, longueur(points[i - 1], coude)), place(i + 1, longueur(coude, apres)));
+      if (t < VIRAGE.visible) chemin.lineTo(coude[0], coude[1]); else chemin.arcTo(coude[0], coude[1], apres[0], apres[1], t * RAYON);
+    }
+    chemin.lineTo(...points[dernier]);
+  }
+
+  #aMiChemin(points: Point[]) {
+    let reste = points.slice(1).reduce((s, b, i) => s + longueur(points[i], b), 0) / 2;
+    for (const [i, b] of points.slice(1).entries()) {
+      const l = longueur(points[i], b);
+      if (reste <= l) return entre(points[i], b, l && reste / l);
+      reste -= l;
+    }
+    return points[0];
+  }
+
+  // Repères le long d'un trait, à l'écran seulement.
+  #jalonner(points: Point[], epaisseur: number) {
+    const r = Math.max(JALON / 2, epaisseur / 2 + 1);
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i], n = Math.ceil(longueur(a, b) / JALON);
+      for (let j = 1; j <= n; j++) {  // le premier est sous une bulle, ou le dernier du segment d'avant
+        const x = a[0] + (b[0] - a[0]) * j / n, y = a[1] + (b[1] - a[1]) * j / n;
+        if (this.dedans(x, y)) this.jalons.push({ x, y, r });
+      }
+    }
   }
 
   // Lien suivi : par-dessus les autres traits, sous les bulles.
@@ -126,14 +180,17 @@ export class DessinCiel extends ToileLignee {
     const { ctx } = this, { personnes } = this.etat!.ciel;
     ctx.lineJoin = 'round';
     for (const [a, parents, b, sautees] of this.lien) {
+      const [p, q = p] = parents, enfant = [a, b].find((k) => !parents.includes(k)), liens: Lien[] = enfant === undefined ? [this.#couple(p, q)] : [this.#lien(enfant, parents)];
+      if (enfant !== undefined && p !== q) {  // du parent suivi au milieu du couple, le long de leur trait
+        const parent = a === enfant ? b : a, [bout, coude] = this.#couple(parent, parent === p ? q : p).points;
+        liens.push({ points: [bout, coude, entre(this.places[p], this.places[q], 0.5)], bouts: [0, 0] });
+      }
       const loin = personnes[b].generation > personnes[a].generation ? b : a;
       ctx.setLineDash(sautees ? [3, 9] : []);
       ctx.lineWidth = Math.max(SUIVI.trait, sautees ? 0 : this.#epaisseur(personnes[loin]) + 1);
       ctx.strokeStyle = this.teinte(this.noms[loin]);
       ctx.beginPath();
-      ctx.moveTo(...this.places[a]);
-      ctx.lineTo(...this.#milieu(parents));
-      ctx.lineTo(...this.places[b]);
+      for (const lien of liens) this.#couder(ctx, lien, ctx.lineWidth);
       ctx.stroke();
     }
     ctx.setLineDash([]);
@@ -176,12 +233,16 @@ export class DessinCiel extends ToileLignee {
     this.#cerner([0], 3, couleurs.texte, 5);
   }
 
-  // Prénom et nom ; de près, dates et profession dessous s'il y a la place. Les personnes du lien suivi sont servies les premières.
+  // Prénom et nom, contre la bulle et hors des traits, comme les stations d'un plan ; de près, dates et profession dessous s'il y a la place. Les personnes du lien suivi sont servies les premières.
   #noms(personnes: PersonneCiel[]) {
     const { choisie, accent } = this.etat!, couleurs = this.couleurs!, etiquettes: { versions: VersionNom[]; rang: number }[] = [], bulles: Cercle[] = [];
     const version = (textes: string[], [x, y]: Point, r: number): VersionNom => {
-      const l = Math.max(...textes.map((t) => this.mesurer(t))), h = LIGNE * textes.length + 1, haut = r + h / 2 + 1.5, cote = r + l / 2 + 4;
-      return { textes, l, h, places: [[x, y + haut], [x, y - haut], [x + cote, y], [x - cote, y]] };
+      const l = Math.max(...textes.map((t, i) => this.mesurer(t, i > 1 ? POLICE : NOM))), h = LIGNE * textes.length, demi = l / 2;
+      const cote = r + demi + 5, v = r + h / 2 + 2, bord = demi - 0.6 * r;
+      const cotes = [0, h / 3, -h / 3].flatMap((d) => [[x + cote, y + d], [x - cote, y + d]]);  // à droite, à gauche ; puis dessus et dessous, aligné sur un bord de la bulle ou centré
+      const places = [...cotes, ...[bord, -bord, 0, demi + 2, -demi - 2].flatMap((d) => [[x + d, y - v], [x + d, y + v]])];
+      const entier = ([cx, cy]: number[]) => cx > demi && cx < this.l - demi && cy > h / 2 && cy < this.h - h / 2;  // d'abord celles où il ne sort pas de l'écran
+      return { textes, l, h, station: x, places: [...places.filter(entier), ...places.filter((p) => !entier(p))] };
     };
     for (const p of personnes) {
       const place = this.places[p.k], r = this.rayons[p.k] + (p.k ? p.k === choisie ? 4 : 0 : CENTRE.halo);
@@ -193,11 +254,12 @@ export class DessinCiel extends ToileLignee {
     }
     for (const { x, y, sautees } of this.ponts) {
       const textes = [pluriel(sautees, 'génération')];
-      etiquettes.push({ versions: [{ textes, l: this.mesurer(textes[0]), h: LIGNE + 1, places: [[x, y]], pont: true }], rang: Infinity });
+      etiquettes.push({ versions: [{ textes, l: this.mesurer(textes[0]), h: LIGNE, places: [[x, y]] }], rang: Infinity });
     }
     etiquettes.sort((a, b) => a.rang - b.rang);
-    for (const { textes, x, y, pont } of sansCollision(etiquettes, bulles)) {
-      for (const [i, texte] of textes.entries()) this.ecrire(texte, x, y + (i - (textes.length - 1) / 2) * LIGNE, pont || i > 1 ? couleurs.discret : couleurs.texte, couleurs.fond);
+    for (const { textes, x, y, l, station } of sansCollision(etiquettes, bulles, this.jalons)) {
+      const ecart = x - (station ?? x), [alignement, bord]: [CanvasTextAlign, number] = Math.abs(ecart) < 2 ? ['center', x] : ecart > 0 ? ['left', x - l / 2] : ['right', x + l / 2];
+      this.ecrireLignes(textes.map((texte, i) => ({ texte, y: y + (i - (textes.length - 1) / 2) * LIGNE, ...(station === undefined || i > 1 ? { encre: couleurs.discret, police: POLICE } : { encre: couleurs.nom, police: NOM }) })), bord, couleurs.fond, alignement);
     }
   }
 }

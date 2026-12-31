@@ -1,7 +1,10 @@
 // Canvas d'un écran : taille, densité, couleurs du thème, textes lisibles sur n'importe quel trait. Une classe dérivée fournit `dessiner()`.
 import { suivreTheme } from '../noyau/theme.ts';
 
-const POLICE = '500 12.5px Roboto, system-ui, sans-serif';
+export const POLICE = '500 12.5px Roboto, system-ui, sans-serif';
+export const NOM = '600 13.5px Roboto, system-ui, sans-serif';  // d'une personne de la constellation
+
+export interface Ligne { texte: string; y: number; encre: string; police: string }
 
 // C : couleurs du thème que lit la classe dérivée.
 export abstract class Toile<C> {
@@ -51,22 +54,24 @@ export abstract class Toile<C> {
     this.ctx.lineCap = 'round';
   }
 
-  mesurer(texte: string) {
-    if (!this.largeurs.has(texte)) { this.ctx.font = POLICE; this.largeurs.set(texte, this.ctx.measureText(texte).width); }
-    return this.largeurs.get(texte)!;
+  mesurer(texte: string, police = POLICE) {
+    const cle = `${police} ${texte}`;
+    if (!this.largeurs.has(cle)) { this.ctx.font = police; this.largeurs.set(cle, this.ctx.measureText(texte).width); }
+    return this.largeurs.get(cle)!;
   }
 
   // Texte cerné de la couleur du fond.
-  ecrire(texte: string, x: number, y: number, encre: string, fond: string, alignement: CanvasTextAlign = 'center') {
+  ecrire(texte: string, x: number, y: number, encre: string, fond: string) { this.ecrireLignes([{ texte, y, encre, police: POLICE }], x, fond); }
+
+  // Tous les contours d'abord : celui d'une ligne ne mord pas sur la précédente.
+  ecrireLignes(lignes: Ligne[], x: number, fond: string, alignement: CanvasTextAlign = 'center') {
     const { ctx } = this;
-    ctx.font = POLICE;
     ctx.textAlign = alignement;
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 4;
     ctx.lineJoin = 'round';
     ctx.strokeStyle = fond;
-    ctx.strokeText(texte, x, y);
-    ctx.fillStyle = encre;
-    ctx.fillText(texte, x, y);
+    for (const { texte, y, police } of lignes) { ctx.font = police; ctx.strokeText(texte, x, y); }
+    for (const { texte, y, police, encre } of lignes) { ctx.font = police; ctx.fillStyle = encre; ctx.fillText(texte, x, y); }
   }
 }

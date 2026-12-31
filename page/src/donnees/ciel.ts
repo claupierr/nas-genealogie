@@ -7,7 +7,7 @@ export interface PersonneCiel extends Omit<PersonneLiee, 'parents' | 'enfants' |
   x: number; y: number; direction: number; n: number; r: number; trait: number; fx?: number; fy?: number;
 }
 export interface CoupleCiel { parents: number[]; enfants: number[]; sautees: number[] }
-export interface Ciel { personnes: PersonneCiel[]; couples: CoupleCiel[]; rang: Map<string, number>; racine: string; sens: string; generations: number }
+export interface Ciel { personnes: PersonneCiel[]; couples: CoupleCiel[]; rang: Map<string, number>; racine: string; sens: string; generations: number; coudes: Map<string, number> }  // coudes : donnees/coudes.ts
 
 const PAS = 62;  // entre deux générations montrées, au départ
 
@@ -60,7 +60,7 @@ export function lireCiel(centre: PersonneLiee, sens: string, directions: Map<str
     for (const e of enfants) personnes[e].parents.push(...parents);
   }
   etoiler(personnes, directions);
-  return { personnes, couples: [...couples.values()], rang, racine: centre.ref, sens, generations: new Set(personnes.map((p) => p.generation)).size - 1 };
+  return { personnes, couples: [...couples.values()], rang, racine: centre.ref, sens, generations: new Set(personnes.map((p) => p.generation)).size - 1, coudes: new Map() };
 }
 
 // Place de départ : le centre au milieu, chaque génération sur un cercle, chaque famille dans un secteur à la mesure de ses extrémités. Les forces
