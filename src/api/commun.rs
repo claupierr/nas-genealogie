@@ -214,6 +214,7 @@ impl Serialize for Ligne<'_> {
             s.serialize_element(&p.mariage)?;
             s.serialize_element(&p.enfants)?;
             s.serialize_element(&p.consanguinite)?;
+            s.serialize_element(&p.transmise)?;
         }
         s.end()
     }

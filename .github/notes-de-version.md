@@ -1,5 +1,10 @@
 **Windows 10 ou 11** : télécharger `Genealogie-Windows.zip`, l'extraire (clic droit, « Extraire tout… »), puis double-cliquer sur « Lancer Genealogie ». Mode d'emploi dans `LISEZ-MOI.txt`.
 
+## Nouveautés de la v2.2.0
+
+- **Consanguinité transmise** : ce qui reste, chez les descendants, des mariages entre parents proches, dilué de moitié à chaque génération. Une couleur de plus dans l'arbre et la constellation, une ligne dans la fiche.
+- **Mémoire** : après 30 minutes sans visite, l'application rend celle de ses calculs ; la première page ouverte ensuite les refait.
+
 ## Nouveautés de la v2.1.0
 
 - **Parents apparentés** : la fiche dit si les parents d'une personne ont des ancêtres communs, lesquels et à combien de générations, avec le coefficient de consanguinité (1/16 : enfant de cousins germains). Une couleur « Consanguinité » les repère dans l'arbre et la constellation.

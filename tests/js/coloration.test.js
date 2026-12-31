@@ -75,6 +75,8 @@ Deno.test('consanguinité : une échelle qui double, écrite en fractions ; rien
   assert.ok(rangs[0] === RANGS && rangs[3] === 0 && rangs[1] > 60 && rangs[2] > 40, rangs.join());  // à échelle égale, tous seraient à 0 sauf un ou deux
   assert.equal(de(parents[4]), null);
   assert.ok(legende.graduations.length <= 4 && legende.graduations.every(([, texte]) => /^1\/[\d\s]+$/.test(texte)), JSON.stringify(legende.graduations));
+  const transmises = colorer('transmise', { centre: personne('enfant', { transmise: 1 / 128, parents: [personne('pere', { transmise: 1 / 64 }), personne('mere', { transmise: null })] }) }).de;
+  assert.deepEqual([1 / 64, 1 / 128, null].map((transmise) => transmises({ transmise })), [`rang-${RANGS}`, 'rang-0', null]);
   const aucune = colorer('consanguinite', { centre: personne('seul') });
   assert.deepEqual([aucune.legende, aucune.de({ consanguinite: null })], [{ classes: [[null, 'Aucune connue']] }, null]);
 });

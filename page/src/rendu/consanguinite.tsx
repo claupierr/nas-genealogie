@@ -1,4 +1,4 @@
-// Parents apparentés d'une personne : son coefficient, les ancêtres communs à son père et à sa mère, puis ses ancêtres dans le même cas.
+// Parents apparentés d'une personne : son coefficient, les ancêtres communs à son père et à sa mère, puis ce que lui transmettent ses ancêtres dans le même cas.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { fraction, nomComplet, nomCourt, pluriel, vie } from '../noyau/format.ts';
@@ -26,7 +26,7 @@ export function Apparentes({ fiche, complete, surChoix, surBranches }: Propres) 
     return () => { voulue = false; };
   }, [fiche]);
   if (recue?.fiche.ref !== fiche.ref) return null;  // celle de la personne précédente
-  const { coefficient, pere, mere, branches, total, ancetres } = recue.lue, communs = reunirAncetres(branches);
+  const { coefficient, transmise, pere, mere, branches, total, ancetres } = recue.lue, communs = reunirAncetres(branches);
   if (!complete && !coefficient && !ancetres.length) return null;
 
   const enLigne = (c: AncetresCommuns) => {
@@ -51,6 +51,10 @@ export function Apparentes({ fiche, complete, surChoix, surBranches }: Propres) 
         </>
       ) : complete && (
         <><h3>Parents apparentés</h3><Discret>{pere && mere ? 'Aucun ancêtre commun connu entre ses parents.' : 'Il faudrait connaître ses deux parents.'}</Discret></>
+      )}
+      {transmise && ancetres.length > 0 && (  // sans eux, ce serait son propre coefficient
+        <><h3>Consanguinité transmise : <b title="Consanguinité ancestrale (Ballou) : chance qu’un de ses gènes soit passé par une personne qui en avait reçu deux fois le même.">{fraction(transmise)}</b></h3>
+          {complete && <Discret>{`${coefficient ? 'La sienne et celle' : 'Celle'} de ses ancêtres, diluée de moitié à chaque génération.`}</Discret>}</>
       )}
       {ancetres.length > 0 && (
         <details><summary>{`${pluriel(ancetres.length, 'ancêtre')} aux parents apparentés`}</summary>

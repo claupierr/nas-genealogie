@@ -30,7 +30,7 @@ const TEXTES: [(&str, &str); 16] = [
     ("mode", "points"),
     ("faits", "naissance|deces"),
     ("prenoms", "tous"),
-    ("coloration", "branche|generation|domaine|duree|mariage|enfants|consanguinite"),
+    ("coloration", "branche|generation|domaine|duree|mariage|enfants|consanguinite|transmise"),
     ("degrade", "ylorrd|jet|pubu|ylgn|oranges"),
 ];
 /// Réglages des dessins, avec leurs bornes : bulles et traits de la constellation (taille à l'échelle 1, épaisseur en pixels), sa rotation en

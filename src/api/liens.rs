@@ -94,6 +94,8 @@ pub fn lire_parente(app: &Application, d: &Demande) -> Resultat<Reponse> {
 struct Consanguinite<'a> {
     /// Nul si ses parents n'ont aucun ancêtre commun connu.
     coefficient: Option<f64>,
+    /// Avec celle de ses ancêtres, diluée de moitié à chaque génération.
+    transmise: Option<f64>,
     pere: Option<&'a Carte>,
     mere: Option<&'a Carte>,
     /// Du père à la mère.
@@ -116,6 +118,7 @@ pub fn lire_consanguinite(app: &Application, d: &Demande) -> Resultat<Reponse> {
     let carte = |p: Id| &cartes[&p];
     rendre(&Consanguinite {
         coefficient: coefficients.de(personne),
+        transmise: coefficients.transmise(personne),
         pere: pere.map(carte),
         mere: mere.map(carte),
         branches: pere.zip(mere).map(|parents| presenter(&graphe, &branches, parents, &cartes)).unwrap_or_default(),

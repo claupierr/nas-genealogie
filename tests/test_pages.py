@@ -259,6 +259,7 @@ class Pages(unittest.TestCase):
         n = self.ouvrir("?personne=1-I3&fiche=1")  # ses parents, non ; son père, oui
         n.attendre(f"({self.APPARENTES}).includes('Aucun ancêtre commun connu entre ses parents.')")
         n.evaluer("document.querySelector('.apparentes summary').click()")
+        self.assertIn("Consanguinité transmise : 1/128 Celle de ses ancêtres, diluée de moitié à chaque génération.", n.evaluer(self.APPARENTES))
         self.assertIn("1 ancêtre aux parents apparentés Henri Louis Morel : 1/64", n.evaluer(self.APPARENTES))
         n.evaluer("document.querySelector('.apparentes details button').click()")
         n.attendre("document.querySelector('#identite h2').textContent.startsWith('Henri')")
@@ -797,6 +798,10 @@ class Pages(unittest.TestCase):
         self.choisir_couleur(n, "consanguinite")  # Henri seul a des parents apparentés
         n.attendre("document.querySelector('.degrade')?.innerText.includes('1/64') && document.querySelector('.legende').innerText.includes('Aucune connue')")
         self.assertEqual(n.evaluer("[...document.querySelectorAll('.personne[data-ref]:not(.sans-valeur, .centrale)')].map((e) => e.dataset.ref)"), ["1-I1"])
+        self.choisir_couleur(n, "transmise")  # et ses descendants, Émile au centre et Sophie, chacun moitié moins
+        n.attendre("document.querySelector('.degrade')?.innerText.includes('1/256')")
+        self.assertEqual(n.evaluer("[...document.querySelectorAll('.personne[data-ref]:not(.sans-valeur, .centrale)')].map((e) => e.dataset.ref).sort()"), ["1-I1", "1-I4"])
+        self.retenu("coloration", "transmise")
         self.choisir_couleur(n, "duree")
         self.retenu("coloration", "duree")
         n.cliquer("#theme")  # le gradient suit le fond

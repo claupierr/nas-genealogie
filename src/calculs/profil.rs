@@ -5,7 +5,7 @@ use super::mesures::{ACTIVITE, COUPLES, Mesures};
 use crate::stockage::graphe::Graphe;
 use crate::tables::Id;
 
-pub const CHAMPS: [&str; 6] = ["metier", "domaine", "duree", "mariage", "enfants", "consanguinite"];
+pub const CHAMPS: [&str; 7] = ["metier", "domaine", "duree", "mariage", "enfants", "consanguinite", "transmise"];
 
 /// Dans l'ordre de `CHAMPS`.
 pub struct Profil<'m> {
@@ -20,6 +20,8 @@ pub struct Profil<'m> {
     pub enfants: Option<i64>,
     /// Coefficient, si ses parents ont un ancêtre commun connu.
     pub consanguinite: Option<f64>,
+    /// Celle de ses ancêtres comprise, diluée de moitié à chaque génération.
+    pub transmise: Option<f64>,
 }
 
 pub fn decrire<'m>(mesures: &'m Mesures, graphe: &Graphe, coefficients: &Coefficients, personne: Id) -> Profil<'m> {
@@ -32,5 +34,6 @@ pub fn decrire<'m>(mesures: &'m Mesures, graphe: &Graphe, coefficients: &Coeffic
         mariage: nombre("mariages", personne),
         enfants: graphe.unions(personne).filter_map(|(c, _)| nombre(COUPLES, c)).max(),
         consanguinite: coefficients.de(personne),
+        transmise: coefficients.transmise(personne),
     }
 }

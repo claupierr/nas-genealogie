@@ -11,7 +11,7 @@ export interface Couple { conjoint: PersonneLiee | null; enfants: PersonneLiee[]
 
 // Personne d'une lignée, reliée aux siens. `enfants` : combien elle en a eu, présents ou non dans la lignée.
 export interface PersonneLiee extends Personne {
-  fin: number; metier: string; domaine: string | null; duree: number | null; mariage: number | null; enfants: number | null; consanguinite: number | null;
+  fin: number; metier: string; domaine: string | null; duree: number | null; mariage: number | null; enfants: number | null; consanguinite: number | null; transmise: number | null;
   parents?: (PersonneLiee | null | undefined)[]; couples?: Couple[]; fratrie?: PersonneLiee[]; relais?: boolean;
   cousins?: { nombres: number[]; fratries: Fratrie[] };  // de la personne centrale seulement ; nombres : par degré, demandés ou non
 }
@@ -48,7 +48,7 @@ export interface Branche { lien: string; montees: number; descentes: number; anc
 export interface Parente { etapes: { lien: string; personne: Personne }[]; chemin: Personne[]; sang: string | null; branches: Branche[]; total: number }
 
 // branches : du père à la mère ; ancetres : les siens dont les parents sont apparentés, avec leur coefficient.
-export interface Consanguinite { coefficient: number | null; pere: Personne | null; mere: Personne | null; branches: Branche[]; total: number; ancetres: [Personne, number][] }
+export interface Consanguinite { coefficient: number | null; transmise: number | null; pere: Personne | null; mere: Personne | null; branches: Branche[]; total: number; ancetres: [Personne, number][] }
 
 export interface Reglages { seuil_vivant: number; fratries: boolean; conjoints: boolean; distance_min: number }
 

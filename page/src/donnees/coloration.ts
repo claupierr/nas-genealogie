@@ -11,10 +11,10 @@ export interface Coloration { de: (p: PersonneLiee) => string | null; legende: L
 export interface Lignee { centre?: PersonneLiee; bouts?: [PersonneLiee, PersonneLiee] }
 interface Atteinte { p: PersonneLiee; cran: number; voie: number[]; conjoint?: boolean }
 type Atteintes = Map<string, Atteinte>;
-type Nombre = 'duree' | 'mariage' | 'enfants' | 'consanguinite';
+type Nombre = 'duree' | 'mariage' | 'enfants' | 'consanguinite' | 'transmise';
 
 export const VARIABLES = [['branche', 'Branche familiale'], ['generation', 'Écart de génération'], ['domaine', 'Domaine d’activité'], ['duree', 'Durée de vie'],
-  ['mariage', 'Âge au premier mariage'], ['enfants', 'Enfants par couple'], ['consanguinite', 'Consanguinité']];
+  ['mariage', 'Âge au premier mariage'], ['enfants', 'Enfants par couple'], ['consanguinite', 'Consanguinité'], ['transmise', 'Consanguinité transmise']];
 export const RANGS = 100;     // couleurs distinctes d'un gradient : l'œil n'en sépare pas davantage, et le dessin les trace par groupes
 const EXTREMES = 0.02;        // part des valeurs les plus basses, et les plus hautes, réunies au bout du gradient : une seule valeur folle l'écraserait
 const NEUTRE = 'gris';
@@ -27,7 +27,8 @@ const LIGNEES = [['pere', 'Père'], ['mere', 'Mère'], ['pere', 'Grand-père pat
 // Domaines d'activité, dans l'ordre et sous les noms du serveur (ACTIVITES, calculs/mesures.rs). Au-delà de sept, les couleurs ne se distinguent plus.
 const DOMAINES = ['Terre et élevage', 'Artisanat, industrie', 'Commerce, transport', 'Mer et pêche', 'Service', 'Administration, école, santé', 'Armée'];
 // Un coefficient divisé par deux à chaque génération se lit en puissances de deux : à échelle égale, un seul mariage proche écraserait tous les autres.
-const NOMBRES: Record<Nombre, Echelle> = { consanguinite: { unite: '', inconnu: 'Aucune connue', lire: Math.log2, dire: (v) => fraction(2 ** v) },
+const COEFFICIENT: Echelle = { unite: '', inconnu: 'Aucune connue', lire: Math.log2, dire: (v) => fraction(2 ** v) };
+const NOMBRES: Record<Nombre, Echelle> = { consanguinite: COEFFICIENT, transmise: COEFFICIENT,
   duree: { unite: 'ans', inconnu: 'Inconnue' }, mariage: { unite: 'ans', inconnu: 'Inconnu' }, enfants: { unite: 'enfants', inconnu: 'Aucun connu' } };
 
 /* lignee : { centre } (donnees/sablier.ts) ou { bouts: [un, deux] } (donnees/liaison.ts), entière : les couleurs ne dépendent pas des filtres.

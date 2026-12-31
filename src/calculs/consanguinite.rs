@@ -11,9 +11,14 @@ const BRANCHES: usize = 20;
 const CHEMINS_MAX: usize = 50_000;
 const PAIRES_MAX: usize = 100_000;
 
-/// Personne → probabilité que les deux exemplaires d'un même gène lui viennent d'un seul ancêtre : 1/16 si ses parents sont cousins germains.
-/// Seules y sont celles dont les parents ont un ancêtre commun connu.
-pub struct Coefficients(Table<Id, f64>);
+/// Seules y sont les personnes dont le nombre n'est pas nul, d'après les ancêtres connus.
+pub struct Coefficients {
+    /// Probabilité que les deux exemplaires d'un même gène viennent d'un seul ancêtre : 1/16 si les parents sont cousins germains, rien sans ancêtre commun.
+    propres: Table<Id, f64>,
+    /// Consanguinité ancestrale de Ballou, la personne comprise : probabilité qu'un de ses gènes soit passé par quelqu'un, elle ou un ancêtre, qui en avait
+    /// reçu deux fois le même. Diluée de moitié à chaque génération, là où le coefficient propre retombe à zéro dès que les parents ne sont pas apparentés.
+    transmises: Table<Id, f64>,
+}
 
 /// Personnes rangées ancêtres d'abord. Une boucle dans les données est coupée au lien qui la ferme.
 struct Rangees {
@@ -49,6 +54,7 @@ impl Coefficients {
     pub fn calculer(graphe: &Graphe) -> Self {
         let rangees = Rangees::de(graphe);
         let mut coefficients = vec![0.0; rangees.parents.len()];
+        let mut transmises = vec![0.0; rangees.parents.len()];
         let mut parts = vec![[0.0; 2]; rangees.parents.len()];
         let mut des_couples: Table<(usize, usize), f64> = Table::default(); // frères et sœurs ont le même
         for (r, parents) in rangees.parents.iter().enumerate() {
@@ -56,12 +62,19 @@ impl Coefficients {
                 coefficients[r] =
                     *des_couples.entry((pere, mere)).or_insert_with(|| parente(&rangees.parents, &coefficients[..r], &mut parts, pere, mere));
             }
+            let recue = parents.iter().map(|p| transmises[*p]).sum::<f64>() / 2.0;
+            transmises[r] = recue + (1.0 - recue) * coefficients[r];
         }
-        Self(rangees.rang.iter().map(|(p, r)| (*p, coefficients[*r])).filter(|(_, c)| *c > 0.0).collect())
+        let connus = |valeurs: &[f64]| rangees.rang.iter().map(|(p, r)| (*p, valeurs[*r])).filter(|(_, v)| *v > 0.0).collect();
+        Self { propres: connus(&coefficients), transmises: connus(&transmises) }
     }
 
     pub fn de(&self, p: Id) -> Option<f64> {
-        self.0.get(&p).copied()
+        self.propres.get(&p).copied()
+    }
+
+    pub fn transmise(&self, p: Id) -> Option<f64> {
+        self.transmises.get(&p).copied()
     }
 }
 
@@ -245,6 +258,19 @@ mod tests {
         let c = Coefficients::calculer(&g);
         assert!([3, 6, 7, 8, 1, 99].iter().all(|p| c.de(*p).is_none()));
         assert_eq!(branches(&g, 3, 6).total + branches(&g, 7, 7).total + branches(&g, 7, 99).total, 0);
+    }
+
+    /// 9, enfant de cousins germains (1/16), puis ses descendants : la moitié à chaque génération, plus ce que chacun ajoute.
+    #[test]
+    fn transmise_de_moitie_a_chaque_generation() {
+        let g = graphe(&[GERMAINS, &[(9, 30, &[31, 32]), (31, 0, &[33]), (31, 32, &[34])]].concat());
+        let c = Coefficients::calculer(&g);
+        assert_eq!([9, 31, 33].map(|p| c.transmise(p)), [Some(1.0 / 16.0), Some(1.0 / 32.0), Some(1.0 / 64.0)]);
+        assert_eq!([31, 33].map(|p| c.de(p)), [None, None]);
+        assert!([6, 8, 30, 1, 99].iter().all(|p| c.transmise(*p).is_none()));
+        let propre = c.de(34).unwrap(); // enfant d'un frère et d'une sœur qui la transmettent déjà
+        assert!(propre > 0.25);
+        assert_eq!(c.transmise(34), Some(1.0 / 32.0 + 31.0 / 32.0 * propre));
     }
 
     #[test]
