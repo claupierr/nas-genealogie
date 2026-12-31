@@ -123,7 +123,7 @@ Deno.test('cousins : l’ouverture reste sur les proches ; aucun, rien ne change
   assert.ok(d.proche.x2 < loin && d.cadre.x2 > loin);
 });
 
-Deno.test('demi-oncles : le lien part du seul parent partagé ; un ascendant à deux places n’a sa fratrie qu’une fois', () => {
+Deno.test('demi-oncles : le lien part du seul parent partagé ; un ascendant commun n’a sa carte et sa fratrie qu’une fois', () => {
   const [gp, gm, x] = ['gp', 'gm', 'x'].map((ref) => ({ ref })), a = { ref: 'a', parents: [gp, gm] }, noeud = (ref, ...enfants) => ({ personne: { ref }, enfants });
   const centre = { ref: 'c', parents: [a, { ref: 'b', parents: [null, x] }] };
   const fratries = [[1, noeud('demi', noeud('d'))], [2, noeud('autre', noeud('e'))]].map(([communs, membre]) => ({ ascendant: a, generation: 1, communs, membres: [membre] }));
@@ -133,7 +133,7 @@ Deno.test('demi-oncles : le lien part du seul parent partagé ; un ascendant à 
   const z = { ref: 'z', parents: [{ ref: 'zp' }, null] }, double = { ref: 'c', parents: [{ ref: 'a', parents: [z, null] }, { ref: 'b', parents: [z, null] }] };
   const deux = disposer({ ...double, cousins: { nombres: [], fratries: [{ ascendant: z, generation: 2, communs: 0, membres: [noeud('o', noeud('p', noeud('q')))] }] } }, options());
   sansChevauchement(deux);
-  assert.deepEqual(['z', 'o', 'p', 'q'].map((r) => deux.cartes.filter((c) => c.personne?.ref === r).length), [2, 1, 1, 1]);
+  assert.deepEqual(['z', 'o', 'p', 'q'].map((r) => deux.cartes.filter((c) => c.personne?.ref === r).length), [1, 1, 1, 1]);
 });
 
 Deno.test('un parent inconnu garde sa place ; deux inconnus n’encombrent pas', () => {
@@ -141,9 +141,62 @@ Deno.test('un parent inconnu garde sa place ; deux inconnus n’encombrent pas',
   assert.deepEqual(cartes.map((c) => [c.cle, c.places]), [['c#0', 1], ['a#0', 1], ['inconnu#c#0', 1]]);
 });
 
-Deno.test('implexe : l’ancêtre en double est dessiné à chaque place, avec son repère', () => {
+const vers = (d, ref) => d.liens.filter((l) => l.de?.ref === ref);
+
+Deno.test('ancêtre commun : une seule carte, un lien vers chacun de ses enfants', () => {
   const z = { ref: 'z' }, d = disposer({ ref: 'c', parents: [{ ref: 'a', parents: [z, null] }, { ref: 'b', parents: [z, null] }] }, options());
-  assert.deepEqual(d.cartes.filter((c) => c.personne === z).map((c) => [c.cle, c.places]), [['z#0', 2], ['z#1', 2]]);
+  assert.deepEqual(d.cartes.map((c) => [c.cle, c.places]), [['c#0', 1], ['a#0', 1], ['b#0', 1], ['z#0', 1], ['inconnu#a#0', 1]]);
+  assert.deepEqual(['a', 'b'].map((r) => vers(d, r).map((l) => l.haut.personne.ref)), [['z'], ['z']]);
+});
+
+Deno.test('ancêtres communs à deux générations d’écart : au-dessus du plus lointain ; l’autre lien passe entre les cartes', () => {
+  const [z, y, x, v] = ['z', 'y', 'x', 'v'].map((ref) => ({ ref })), a = { ref: 'a', parents: [z, y] }, e = { ref: 'e', parents: [z, y] };
+  const d = disposer({ ref: 'c', parents: [a, { ref: 'b', parents: [e, { ref: 'f', parents: [x, v] }] }] }, options());
+  sansChevauchement(d);
+  assert.deepEqual(['z', 'y', 'x'].map((r) => [de(d, r).generation, d.cartes.filter((c) => c.personne?.ref === r).length]), [[-3, 1], [-3, 1], [-3, 1]]);
+  const [passage, ...autres] = d.cartes.filter((c) => c.passage), [bas, haut] = vers(d, 'a');
+  assert.deepEqual([autres.length, passage.y, passage.relais, haut.haut.personne.ref, haut.bas, bas.haut, bas.bas], [0, de(d, 'e').y, true, 'z', passage, passage, de(d, 'a')]);
+});
+
+Deno.test('ancêtre remarié : une carte entre ses deux unions, chaque lien part de la bonne', () => {
+  const [m, f1, f2] = ['m', 'f1', 'f2'].map((ref) => ({ ref })), d = disposer({ ref: 'c', parents: [{ ref: 'a', parents: [m, f1] }, { ref: 'b', parents: [m, f2] }] }, options());
+  sansChevauchement(d);
+  assert.deepEqual([de(d, 'f1').x, de(d, 'f2').x].map((x) => x - de(d, 'm').x), [-carte.l, carte.l]);
+  assert.deepEqual([de(d, 'f1').cote, de(d, 'm').cote, de(d, 'f2').cote], ['gauche', 'milieu', 'droite']);
+  assert.deepEqual(['a', 'b'].map((r) => vers(d, r).map((l) => l.haut.x + l.dx - de(d, 'm').x)), [[-carte.l / 2], [carte.l / 2]]);
+});
+
+Deno.test('enfant d’un père et de sa fille : le père ne peut pas être au-dessus de lui-même, il garde deux places', () => {
+  const pere = { ref: 'p', parents: [{ ref: 'gp' }, null] }, d = disposer({ ref: 'c', parents: [pere, { ref: 'f', parents: [pere, { ref: 'm' }] }] }, options());
+  sansChevauchement(d);
+  assert.deepEqual(['p', 'f', 'm', 'gp'].map((r) => d.cartes.filter((c) => c.personne?.ref === r).map((c) => c.places)), [[2, 2], [1], [1], [1]]);
+});
+
+Deno.test('familles au hasard, pleines de cousins et de remariages : chacun une fois, au-dessus de tous ses enfants, relié à chacun, sans chevauchement', () => {
+  let graine = 7;
+  const hasard = (n) => { graine = graine * 48271 % 2147483647; return graine % n; };
+  for (let essai = 0; essai < 300; essai++) {
+    // parents pris une fois sur deux dans la génération au-dessus, sinon parmi les plus âgés : un conjoint peut alors être l'ancêtre de l'autre, et garder deux places
+    const parGeneration = essai % 2 === 0, n = 5 + hasard(40), gens = Array.from({ length: n }, (_, k) => ({ ref: `${k}`, sexe: k % 2 ? 'F' : 'M' }));
+    for (const [k, p] of gens.entries()) {
+      const pris = (sexe) => { const debut = parGeneration ? 6 * Math.floor(k / 6 + 1) : k + 1, ages = gens.slice(debut, debut + (parGeneration ? 6 : 8)).filter((q) => q.sexe === sexe); return ages.length && hasard(8) ? ages[hasard(ages.length)] : null; };
+      p.parents = [pris('M'), pris('F')];
+    }
+    const d = disposer(gens[0], options()), ascendants = new Set([gens[0]]);
+    for (const p of ascendants) for (const q of p.parents) if (q) ascendants.add(q);
+    sansChevauchement(d);
+    assert.equal(new Set(d.cartes.map((c) => c.cle)).size, d.cartes.length);
+    assert.equal(new Set(d.liens.map((l) => l.cle)).size, d.liens.length);
+    for (const p of ascendants) {
+      const siennes = d.cartes.filter((c) => c.personne === p);
+      assert.ok(siennes.length, `${p.ref} manque`);
+      if (!p.parents.some(Boolean)) continue;
+      let lien = d.liens.find((l) => l.bas.personne === p);  // de passage en passage, jusqu'à l'un de ses parents
+      while (lien.haut.passage) { assert.ok(lien.haut.y < lien.bas.y); lien = d.liens.find((l) => l.bas === lien.haut); }
+      assert.ok(p.parents.includes(lien.haut.personne) && lien.haut.y < siennes[0].y, `lien de ${p.ref}`);
+    }
+    if (parGeneration) assert.ok(d.cartes.every((c) => c.places === 1));
+  }
 });
 
 Deno.test('une boucle dans les données ne bloque pas le dessin', () => {

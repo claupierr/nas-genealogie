@@ -1,5 +1,9 @@
 **Windows 10 ou 11** : télécharger `Genealogie-Windows.zip`, l'extraire (clic droit, « Extraire tout… »), puis double-cliquer sur « Lancer Genealogie ». Mode d'emploi dans `LISEZ-MOI.txt`.
 
+## Nouveautés de la v2.3.0
+
+- **Arbre** : un ancêtre commun à plusieurs branches n'y figure plus qu'une fois ; un lien part vers chacun de ses enfants, au lieu d'une carte répétée et marquée « ×2 ».
+
 ## Nouveautés de la v2.2.0
 
 - **Consanguinité transmise** : ce qui reste, chez les descendants, des mariages entre parents proches, dilué de moitié à chaque génération. Une couleur de plus dans l'arbre et la constellation, une ligne dans la fiche.

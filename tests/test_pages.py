@@ -118,7 +118,7 @@ class Pages(unittest.TestCase):
         pere, mere = n.evaluer("['1-I1', '1-I2'].map((ref) => { const b = document.querySelector(`.personne[data-ref='${ref}']`).getBoundingClientRect(); return [b.left, b.right, b.top]; })")
         self.assertAlmostEqual(pere[1], mere[0], delta=0.5)
         self.assertAlmostEqual(pere[2], mere[2], delta=0.5)
-        self.assertEqual(n.evaluer("document.querySelectorAll('.implexe').length"), 4)  # Antoine et Claudine, chacun à deux places
+        self.assertEqual(n.evaluer("[document.querySelectorAll('.implexe').length, ...['1-I12', '1-I13'].map((ref) => document.querySelectorAll(`.personne[data-ref='${ref}']`).length)]"), [0, 1, 1])  # Antoine et Claudine, ancêtres par deux branches
         n.evaluer("(() => { const b = document.querySelector('#zoom-moins'); for (let i = 0; i < 12; i++) b.click(); })()")
         n.attendre("!document.querySelector('.personne') && document.querySelector('#arbre').matches('.de-loin')")
         n.evaluer("(() => { const d = document.querySelector('#dessin'), b = d.getBoundingClientRect(); d.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 })); })()")

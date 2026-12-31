@@ -189,8 +189,8 @@ export class DessinArbre extends ToileLignee {
     const { ctx, vue } = this, e = vue.echelle, traces = new Map<string, Trace>(), X = (x: number) => vue.x + x * e, Y = (y: number) => vue.y + y * e;
     const ponts: { x: number; y: number; l: number; sautees: number; opacite: number }[] = [];
     const ajouter = (lien: LienPlace, opacite: number) => {
-      const { haut, bas } = lien, xh = haut.x + lien.dx, yh = haut.y + haut.carte.h / 2, xb = bas.x, yb = bas.y - bas.carte.h / 2;
-      if (Math.max(xh, xb) < x1 || Math.min(xh, xb) > x2 || Math.max(yh, yb) < y1 || Math.min(yh, yb) > y2) return;
+      const { haut, bas } = lien, xh = haut.x + lien.dx, yh = haut.y + haut.carte.h / 2, haute = haut.carte.passage ? haut.y - haut.carte.h / 2 : yh, xb = bas.x, yb = bas.y - bas.carte.h / 2;
+      if (Math.max(xh, xb) < x1 || Math.min(xh, xb) > x2 || Math.max(yh, yb) < y1 || Math.min(haute, yb) > y2) return;
       if (this.#ecartee(haut.carte) || this.#ecartee(bas.carte)) return;
       if (lien.estompe) opacite *= ESTOMPE;
       const pointille = lien.sautees > 0, nomCouleur = lien.de ? this.coloration.de(lien.de) : INCONNUE, cle = `${nomCouleur} ${opacite} ${lien.evident} ${pointille}`, m = Y((yh + yb) / 2);
@@ -198,7 +198,8 @@ export class DessinArbre extends ToileLignee {
       if (!trace) traces.set(cle, trace = { chemin: new Path2D(), nomCouleur, epaisseur: lien.evident ? Math.max(2.5, 5 * e) : Math.max(0.4, 2 * e),
         opacite: opacite * (e < LISIBLE && !lien.evident ? 0.6 : 1), pointille, devant: lien.evident });
       if (pointille && !haut.carte.relais) ponts.push({ x: X(haut.carte.generation < 0 ? xh : xb), y: haut.carte.generation < 0 ? Y(yh) + 13 : Y(yb) - 13, l: (lien.dx ? 2 : 1) * haut.carte.l * e, sautees: lien.sautees, opacite });
-      trace.chemin.moveTo(X(xh), Y(yh));
+      trace.chemin.moveTo(X(xh), Y(haute));
+      if (haute !== yh) trace.chemin.lineTo(X(xh), Y(yh));
       trace.chemin.bezierCurveTo(X(xh), m, X(xb), m, X(xb), Y(yb));
     };
     const k = this.avancement;

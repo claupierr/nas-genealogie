@@ -73,9 +73,27 @@ Deno.test('descendants : relais par un enfant écarté, conjoint écarté, deux 
 Deno.test('implexe : un ancêtre atteint par deux lignées, une seule écartée ; boucle dans les données', () => {
   const g = p('g'), a = p('a', { parents: [g, null] }), b = p('b', { parents: [g, null] }), centre = p('c', { parents: [a, b] });
   assert.deepEqual(relies(reduire(centre, 'a g').monter()), ['a>c 0', 'g>a 0', 'g>c 1']);
-  assert.deepEqual(liens(reduire(centre, 'a g')), ['a#0>c#0 0', 'g#0>a#0 0', 'g#1>c#0 1']);
+  assert.deepEqual(liens(reduire(centre, 'a g')), ['a#0>c#0 0', 'g#0>a#0 0', 'g#0>c#0 1']);
   const tourne = p('t'), u = p('u', { parents: [tourne, null] });
   tourne.parents = [u, null];
   assert.equal(cartes(reduire(tourne, '')), 'inconnu#t#0>père t#0 t#1');  // seulement : le dessin s'arrête
   assert.deepEqual(relies(reduire(tourne, '').monter()), []);
+});
+
+Deno.test('familles au hasard, une personne sur trois écartée : chaque montrée a sa carte, et un lien vers le bas', () => {
+  let graine = 11;
+  const hasard = (n) => { graine = graine * 48271 % 2147483647; return graine % n; };
+  for (let essai = 0; essai < 300; essai++) {
+    const gens = Array.from({ length: 5 + hasard(40) }, (_, k) => p(`${k}`, { sexe: k % 2 ? 'F' : 'M' })), ecartees = new Set(gens.slice(1).filter(() => !hasard(3)));
+    for (const [k, q] of gens.entries()) q.parents = ['M', 'F'].map((sexe) => { const ages = gens.slice(k + 1, k + 9).filter((a) => a.sexe === sexe); return ages[hasard(ages.length + 1)] ?? null; });
+    const ascendants = new Set([gens[0]]);
+    for (const a of ascendants) for (const q of a.parents) if (q) ascendants.add(q);
+    const { cartes: posees, liens: traces } = disposer(restreindre(gens[0], (q) => !ecartees.has(q)), options), places = new Map(posees.filter((c) => c.personne).map((c) => [c.personne.ref, c]));
+    assert.deepEqual([...places.keys()].sort(), [...ascendants].filter((q) => !ecartees.has(q)).map((q) => q.ref).sort());
+    for (const l of traces) assert.ok(l.haut.y < l.bas.y, l.cle);
+    for (const a of ascendants) {
+      const directs = a.parents.filter((q) => q && !ecartees.has(q));
+      if (!ecartees.has(a) && directs.length) assert.ok(traces.some((l) => l.bas.personne?.ref === a.ref && !l.sautees), `lien de ${a.ref}`);
+    }
+  }
 });
