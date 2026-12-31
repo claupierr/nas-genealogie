@@ -22,7 +22,7 @@ export function useTeintes() {
   return [useSombre(), useSession('palette'), useSession('degrade')].join();
 }
 
-export const useVariable = () => String(useSession('coloration') ?? VARIABLES[0][0]);
+const useVariable = () => String(useSession('coloration') ?? VARIABLES[0][0]);
 
 // Couleurs d'une lignée selon la variable choisie. Les filtres n'y comptent que pour les générations : ailleurs, une personne garde sa couleur.
 export function useColoration(lignee: Lignee | undefined, sens: string | null, retenus: Filtres) {

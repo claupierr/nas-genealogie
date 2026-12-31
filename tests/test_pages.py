@@ -513,31 +513,26 @@ class Pages(unittest.TestCase):
         n.evaluer("history.back()")
         n.attendre("document.querySelector('#qui b').textContent.includes('Émile') && document.querySelector('#autour').hidden")
 
-    def test_constellation_infobulle(self):
-        """Après une seconde de survol : le nom et la valeur qui colore, au-dessus de la bulle, qu'elle suit ; rien une fois la souris partie."""
+    def test_constellation_valeurs(self):
+        """De près, à la souris comme au doigt, la valeur qui colore s'écrit dans la bulle ; de loin, ou sans valeur, rien. Un nom long ne déplace pas le dessin."""
+        guet = """void (() => { const p = CanvasRenderingContext2D.prototype, vrai = p.fillText; window.ecrits = [];
+            p.fillText = function (texte, ...place) { window.ecrits.push(texte); return vrai.call(this, texte, ...place); }; })()"""
+        self.session(coloration="duree")
+        for largeur, hauteur in ((1280, 860), (390, 844)):
+            n = self.ouvrir_ciel("?personne=1-I3", largeur, hauteur)
+            n.evaluer(guet)
+            x, y = self.bulle(n, "1-I1")
+            n.molette(x, y, 200)
+            self.image(n)
+            self.assertFalse(n.evaluer("ecrits.includes('75')"))
+            if largeur > 400:
+                n.molette(x, y, -900)
+            else:
+                for _ in range(2):  # deux petits écarts : les doigts restent à l'écran, où que soit la bulle
+                    n.pincer(*self.bulle(n, "1-I1"), 40, 160)
+            n.attendre("ecrits.includes('75')")
+            self.assertFalse(n.evaluer("ecrits.some((t) => /null|Inconnu/.test(t))"))
         n = self.ouvrir_ciel("?personne=1-I3")
-        lire = "[...document.querySelectorAll('#bulle:not([hidden]) > *')].map((e) => e.textContent)"
-        self.assertEqual(n.evaluer(lire), [])
-        x, y = self.bulle(n, "1-I1")
-        n.pointer(x, y)
-        n.attendre("document.querySelector('#qui b').textContent.includes('Henri')")
-        self.assertEqual(n.evaluer(lire), [])  # le lien se voit déjà, pas l'info-bulle
-        n.attendre(f"{lire}.length === 2")
-        self.assertEqual(n.evaluer(lire), ["Henri Louis Morel", "Père"])
-        n.evaluer(self.CHAMP % (".entete-ciel select", "duree"))
-        n.attendre(f"{lire}[1] === '75 ans'")
-        haut = "document.querySelector('#bulle').getBoundingClientRect().top"
-        avant = n.evaluer(haut)
-        n.molette(x, y, -200)
-        n.attendre(f"{haut} !== {avant} && {lire}.length === 2")
-        n.pointer(5, 5)
-        n.attendre(f"{lire}.length === 0")
-        n.evaluer(self.CHAMP % (".entete-ciel select", "consanguinite"))
-        n.pointer(*self.bulle(n, "1-I6"))  # ses parents sont sans lien connu : aucune valeur, aucune info-bulle
-        n.attendre("document.querySelector('#qui b').textContent.includes('Auguste')")
-        self.assertEqual(n.evaluer(f"new Promise((r) => setTimeout(() => r({lire}), 1300))"), [])
-        n.pointer(5, 5)
-        n.attendre("document.querySelector('#qui b').textContent.includes('Émile')")
         hauteur = "document.querySelector('#ciel').clientHeight"  # un nom long ne prend pas une ligne de plus : le dessin bougerait
         avant = n.evaluer(hauteur)
         n.evaluer("void (document.querySelector('#qui b').textContent = 'Prénom '.repeat(60))")

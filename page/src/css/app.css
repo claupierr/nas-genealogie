@@ -355,8 +355,6 @@ input[type="range"] { width: 100%; height: 40px; margin: 0; accent-color: var(--
 .suite-liste { align-self: center; width: 100%; font-size: 14px; }
 #bulle { position: fixed; z-index: 10; max-width: 260px; padding: 8px 12px; border: 1px solid var(--bordure); border-radius: 12px; background: var(--surface); font-size: 13px; pointer-events: none; animation: fondu var(--court); }
 #bulle p { display: flex; align-items: center; gap: 6px; }
-#bulle.breve { display: flex; gap: 7px; max-width: none; padding: 2px 8px; border: 0; border-radius: 7px; background: var(--surface-2); font-size: 12px; white-space: nowrap; }
-#bulle.breve p { color: var(--texte-2); }
 .page-regroupements main { max-width: 900px; margin: 0 auto; }
 .page-regroupements .barre { max-width: 900px; margin: 0 auto 10px; }
 .ecriture { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 0; border-bottom: 1px solid var(--filet); }

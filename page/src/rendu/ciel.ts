@@ -7,6 +7,7 @@ import type { Version } from '../donnees/etiquettes.ts';
 import { departs, lienSuivi } from '../donnees/ciel.ts';
 import { DOUBLE, cleLien, duCentre, trajet } from '../donnees/coudes.ts';
 import { sansCollision } from '../donnees/etiquettes.ts';
+import { limiter } from '../noyau/calcul.ts';
 import { longueur, versEcran } from '../noyau/repere.ts';
 import { dates, enTitre, nom, pluriel, prenom } from '../noyau/format.ts';
 import { calme } from '../noyau/mouvement.ts';
@@ -23,6 +24,8 @@ interface Lien { points: Point[]; bouts: [number, number] }                  // 
 const RAYON_NOM = 5;        // pixels : en deçà, une bulle ne porte pas de nom
 const RAYON_DETAIL = 2;     // en deçà : pas de contour
 const ECHELLE_DATES = 0.7;  // à partir de laquelle dates et profession s'écrivent sous le nom
+const ECHELLE_VALEURS = 1.5;  // à partir de laquelle le nombre qui colore s'écrit dans la bulle, si elle y tient
+const VALEUR = { petite: 12, grande: 24, part: 0.4, bord: 7 };  // taille du texte en pixels, selon le rayon ; place libre au bord
 const LETTRES = 30;         // d'une profession, au plus
 const ESTOMPE = 0.13;
 const FONDU = 120;          // ms : d'un lien en évidence à l'autre
@@ -129,6 +132,7 @@ export class DessinCiel extends ToileLignee {
     ctx.globalAlpha = 1;
     this.#suivi();
     this.#bulles(devant);
+    this.#valeurs(devant);
     this.#noms(devant);
   }
 
@@ -271,6 +275,26 @@ export class DessinCiel extends ToileLignee {
     ctx.fill();
     this.#cerner([0], 3, couleurs.fond, 1.5);
     this.#cerner([0], 3, couleurs.texte, 5);
+  }
+
+  // De près, au milieu de la bulle : le nombre qui lui donne sa couleur, s'il est connu et s'il y tient.
+  #valeurs(personnes: PersonneCiel[]) {
+    const { ctx } = this, { dire } = this.etat!.coloration;
+    if (!dire || this.vue.echelle < ECHELLE_VALEURS) return;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const p of personnes) {
+      const texte = dire(lue(p)), r = this.rayons[p.k] - VALEUR.bord;
+      if (!texte) continue;
+      for (let taille = limiter(Math.round(r * VALEUR.part), VALEUR.petite, VALEUR.grande); taille >= VALEUR.petite; taille--) {
+        const police = `500 ${taille}px Roboto, system-ui, sans-serif`;
+        if (Math.hypot(this.mesurer(texte, police), taille) > 2 * r) continue;
+        ctx.fillStyle = this.encre(p.k ? this.teinte(this.noms[p.k]) : this.couleurs!.centre);
+        ctx.font = police;
+        ctx.fillText(texte, ...this.places[p.k]);
+        break;
+      }
+    }
   }
 
   // Prénom et nom, contre la bulle et hors des traits, comme les stations d'un plan ; de près, dates et profession dessous s'il y a la place. Les personnes du lien suivi sont servies les premières.

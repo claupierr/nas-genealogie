@@ -41,6 +41,9 @@ export function contraste(rvb: Rvb, sombre: boolean) {
   return (a + 0.05) / (b + 0.05);
 }
 
+// Encre qui se lit sur cette couleur : blanche jusqu'à l'orange (contraste d'au moins 3,5), pour ne pas alterner entre deux rouges voisins.
+export const encreSur = (rvb: Rvb) => (luminance(rvb) > 0.25 ? '#131417' : '#ffffff');
+
 // Premier k, de 0 à 1, pour lequel couleur(k) se détache assez du fond.
 function premier(couleur: (k: number) => Rvb, sombre: boolean, assez: number) {
   if (contraste(couleur(0), sombre) >= assez) return 0;

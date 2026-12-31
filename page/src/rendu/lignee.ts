@@ -1,4 +1,5 @@
 // Canvas d'une lignée (arbre, constellation) : couleurs communes, couleur de chaque personne, liens tracés ensemble.
+import { encreSur } from '../donnees/palettes.ts';
 import { cssDe } from './couleurs.ts';
 import { couleur } from '../noyau/theme.ts';
 import { Toile } from './toile.ts';
@@ -10,6 +11,7 @@ const POINTILLE = [2, 7];  // pixels : lien par-dessus des générations écart�
 
 export abstract class ToileLignee extends Toile<CouleursLignee> {
   teintes = new Map<string | null, string>();
+  encres = new Map<string, string>();
 
   // Au premier dessin, puis après un changement de thème ; faux si elles étaient déjà lues.
   lireCouleurs() {
@@ -26,6 +28,16 @@ export abstract class ToileLignee extends Toile<CouleursLignee> {
   teinte(nomCouleur: string | null) {
     if (!this.teintes.has(nomCouleur)) this.teintes.set(nomCouleur, cssDe(nomCouleur));
     return this.teintes.get(nomCouleur)!;
+  }
+
+  // Encre lisible sur cette couleur CSS, que le Canvas sait relire en « #rrvvbb ».
+  encre(teinte: string) {
+    if (!this.encres.has(teinte)) {
+      this.ctx.fillStyle = teinte;
+      const lue = String(this.ctx.fillStyle);
+      this.encres.set(teinte, encreSur([1, 3, 5].map((i) => parseInt(lue.slice(i, i + 2), 16) / 255)));
+    }
+    return this.encres.get(teinte)!;
   }
 
   // traces : clé → { chemin (Path2D), nomCouleur, epaisseur, opacite, pointille, devant (par-dessus les autres) }. Les liens de même style n'en font

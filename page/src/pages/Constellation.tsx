@@ -132,9 +132,6 @@ export default function Constellation() {
     const suite = sous !== null ? fil(montre, sous) : suivies ? suivies.flatMap(enPas) : appuyee && k ? fil(montre, k) : [];
     const accent = suite.length ? new Set(suite.flat()) : sous === null && rangs ? new Set(rangs) : null;  // ceux du lien, sans leurs proches
     scene.current!.montrer({ coloration, choisie: sous ?? k, accent, suite, garde: garder(montres) });
-    const p = sous === null ? null : montre.personnes[sous] as unknown as PersonneLiee;  // la coloration ne lit que ses champs propres (rendu/ciel.ts)
-    const valeur = p && coloration.dire(p);  // sans valeur, rien : le nom est déjà écrit à côté de la bulle
-    scene.current!.annoncer(valeur ? { k: sous!, titre: nomComplet(p), lignes: [valeur] } : null);
     if (aViser.current && k !== null) scene.current!.viser(montre.personnes[k]);
     aViser.current = false;
   }, [ciel, vu, coloration, chemin, appuyee, survol, montres]);

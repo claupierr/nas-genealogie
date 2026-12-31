@@ -84,7 +84,7 @@ export default function Carte() {
     return () => mienne.detruire();
   }, [surGroupe]);
 
-  const enPoints = useParametre('mode') === 'points', faits = useParametre('faits'), { retenus, montres, enGeste } = useFiltres(), etendues = useEtendues(REGLAGES);
+  const enPoints = useParametre('mode') === 'points', faits = useParametre('faits'), { montres, enGeste } = useFiltres(), etendues = useEtendues(REGLAGES);
   const donnees = vu?.donnees, etapes = groupe ? null : vu?.etapes ?? null, lieu = groupe ? null : vu?.lieu ?? null;
   useLayoutEffect(() => {
     if (!donnees) return;
