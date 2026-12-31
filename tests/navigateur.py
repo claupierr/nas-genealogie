@@ -21,6 +21,7 @@ import base64
 import json
 import math
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -34,6 +35,10 @@ try:
 except ImportError:  # les tests de pages sont alors ignorés
     connect = None
     ConnectionClosed = WebSocketException = OSError
+
+
+# Police abandonnée parce que l'essai a déjà changé de page (NS_BINDING_ABORTED), fréquent sur un PC rapide. Un fichier absent a un autre code.
+POLICE_INTERROMPUE = re.compile(r"^downloadable font: download failed .*status=2152398850\b")
 
 
 def disponible() -> bool:
@@ -275,6 +280,8 @@ class Onglet:
             if message.get("method") == "log.entryAdded":
                 entree = message["params"]
                 if entree.get("level") == "error" and (entree.get("source") or {}).get("context") == self.contexte:
+                    if POLICE_INTERROMPUE.search(entree.get("text") or ""):
+                        continue
                     objets = [x for x in entree.get("args", []) if x.get("type") not in ("string", "number")]  # sinon écrits « [object Object] »
                     pile = [f"{c['url'].rsplit('/', 1)[-1]}:{c['lineNumber']}" for c in (entree.get("stackTrace") or {}).get("callFrames", [])[:4]]
                     sorties.append(f"{entree.get('text')} {json.dumps(objets, ensure_ascii=False)[:600] if objets else ''} {pile}")

@@ -5,6 +5,7 @@ Lancé seul, ce fichier réécrit les fichiers d'essai du dossier `exemples/`.
 Une personne : (clé, prénoms, nom, sexe, naissance, lieu, décès, plus) ; une union : (père, mère, enfants, date).
 """
 
+import os
 from pathlib import Path
 
 LYON, ARRAS, PRIVAS = "Lyon,69000,Rhône,Rhône-Alpes,FRANCE,", "Arras,62000,Pas-de-Calais,Nord-Pas-de-Calais,FRANCE,", "Privas,07000,Ardèche,Rhône-Alpes,FRANCE,"
@@ -84,8 +85,17 @@ def gedcom(personnes: list, unions: list, decalage: int = 0, encodage: str = "UT
 
 
 def ecrire(source, morel: str | None = None, vasseur: str | None = None) -> None:
-    (source / "MOREL_export.ged").write_text(morel or gedcom(MOREL, UNIONS_MOREL), encoding="utf-8", newline="\r\n")
-    (source / "VASSEUR_export.ged").write_text(vasseur or gedcom(VASSEUR, UNIONS_VASSEUR), encoding="utf-8")
+    _remplacer(source / "MOREL_export.ged", morel or gedcom(MOREL, UNIONS_MOREL), newline="\r\n")
+    _remplacer(source / "VASSEUR_export.ged", vasseur or gedcom(VASSEUR, UNIONS_VASSEUR))
+
+
+def _remplacer(chemin: Path, contenu: str, newline: str | None = None) -> None:
+    """Donne toujours une date plus récente. Sur un PC rapide, deux écritures peuvent porter la même (le système la compte par pas de quelques
+    millisecondes) ; à taille égale, le serveur croirait alors le fichier inchangé."""
+    avant = chemin.stat().st_mtime_ns if chemin.exists() else 0
+    chemin.write_text(contenu, encoding="utf-8", newline=newline)
+    if chemin.stat().st_mtime_ns <= avant:
+        os.utime(chemin, ns=(avant + 10_000_000, avant + 10_000_000))
 
 
 EXEMPLES = Path(__file__).resolve().parent.parent / "exemples"
