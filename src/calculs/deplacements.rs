@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use super::localisation::distance;
 use crate::erreur::Resultat;
-use crate::gedcom::dates::{self, Precision};
+use crate::gedcom::dates;
 use crate::stockage::choix::Point;
 use crate::stockage::consultation::{Evenement, Sujet, evenements};
 use crate::stockage::graphe::Graphe;
@@ -35,8 +35,6 @@ pub struct Fait {
     pub signe: &'static str,
     /// Rang de la commune.
     pub site: Option<usize>,
-    /// S'il est connu.
-    pub mois: Option<usize>,
 }
 
 pub type Faits = Table<Id, Vec<Fait>>;
@@ -62,14 +60,13 @@ fn lire(e: &Evenement, type_: Type, site_de: &Table<Id, usize>) -> Fait {
         annee,
         signe,
         site: e.lieu.and_then(|l| site_de.get(&l).copied()),
-        mois: e.debut.as_ref().filter(|_| matches!(e.precision, Precision::Jour | Precision::Mois)).and_then(|d| d.get(5..7)?.parse().ok()),
     }
 }
 
 /// La naissance d'abord, même si sa date n'est qu'approchée ; à date égale, le décès en dernier. Le reste départage toujours de même.
 fn rang(f: &Fait) -> impl Ord + use<> {
     let ordre = if f.ordre.is_empty() { "9999".to_owned() } else { f.ordre.clone() };
-    (f.type_ != Type::Naissance, ordre, f.type_ == Type::Deces, f.type_, f.site, f.signe, f.mois)
+    (f.type_ != Type::Naissance, ordre, f.type_ == Type::Deces, f.type_, f.site, f.signe)
 }
 
 /// Personne → ses faits dans l'ordre, naissances d'enfants comprises.
@@ -154,7 +151,7 @@ mod tests {
     use super::*;
 
     fn fait(type_: Type, annee: i64, site: usize) -> Fait {
-        Fait { type_, ordre: format!("{annee}-01-01"), annee: Some(annee), signe: "", site: Some(site), mois: None }
+        Fait { type_, ordre: format!("{annee}-01-01"), annee: Some(annee), signe: "", site: Some(site) }
     }
 
     #[test]
@@ -225,7 +222,7 @@ mod tests {
             ("BIRT", Some("1763-01-02"), Some("1773-12-30"), "approximative", Some(1)),
             ("DEAT", None, Some("1799-12-31"), "avant", Some(1)),
         ]);
-        let lus: Vec<_> = faits.iter().map(|f| (f.type_, f.annee, f.signe, f.mois)).collect();
-        assert_eq!(lus, [(Type::Naissance, Some(1768), "v", None), (Type::Autre, Some(1767), "", None), (Type::Deces, Some(1800), "av", None)]);
+        let lus: Vec<_> = faits.iter().map(|f| (f.type_, f.annee, f.signe)).collect();
+        assert_eq!(lus, [(Type::Naissance, Some(1768), "v"), (Type::Autre, Some(1767), ""), (Type::Deces, Some(1800), "av")]);
     }
 }

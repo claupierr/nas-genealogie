@@ -43,6 +43,12 @@ export const CARTES: CarteStat[] = [
   { titre: 'Enfants par couple', picto: 'personnes', note: 'Seuls comptent les enfants présents dans l’arbre.', vues: [
     { nom: 'Évolution', phrase: AU_MOINS_UN, blocs: [evolue('enfants', { unite: 'enfant', qui: 'couple' })] },
     { nom: 'Répartition', phrase: AU_MOINS_UN, blocs: [{ mesure: 'enfants' }] }] },
+  { titre: 'Fratrie', picto: 'personnes', note: 'Pour chaque personne : elle et ses frères et sœurs, demis compris. Une personne morte avant 5 ans compte dans la fratrie des autres, sans avoir la sienne.', vues: [
+    { nom: 'Évolution', phrase: connus('Parents connus'), blocs: [evolue('freres', { unite: 'enfant', qui: 'personne' })] },
+    { nom: 'Répartition', phrase: connus('Parents connus'), blocs: [{ mesure: 'freres' }] }] },
+  { titre: 'Fratrie > 5 ans', picto: 'personnes', note: `Ceux de la fratrie qui ont dépassé 5 ans, la personne comprise. ${SANS_AGE}`, vues: [
+    { nom: 'Évolution', phrase: connus('Parents connus'), blocs: [evolue('survivants', { unite: 'enfant', qui: 'personne' })] },
+    { nom: 'Répartition', phrase: connus('Parents connus'), blocs: [{ mesure: 'survivants' }] }] },
   { titre: 'Domaines d’activité', picto: 'metier', note: 'Chacun compte une fois, pour sa première profession connue. Périodes : par année de naissance.', vues: [
     { phrase: connus('Profession connue'), blocs: [{ mesure: 'activites', forme: 'aires', mots: { qui: 'personne' } }] }] },
   { titre: 'Prénoms', picto: 'prenom', ecritures: 'prenoms', option: true, vues: [
@@ -63,7 +69,6 @@ export const CARTES: CarteStat[] = [
     { nom: 'Départements', phrase: varies('connus'), blocs: [{ mesure: 'departements_deces' }] },
     { nom: 'Par période', phrase: varies('connus'), blocs: [{ mesure: 'communes_deces', forme: 'periodes' }] },
     { nom: 'Distance', phrase: connus('Distance entre naissance et décès connue'), blocs: [{ mesure: 'distances' }] }] },
-  { titre: 'Mois de naissance', picto: 'calendrier', note: 'Mois du baptême si celui de la naissance est inconnu.', vues: [{ phrase: connus('Connu'), blocs: [{ mesure: 'mois' }] }] },
 ];
 
 // L'option « Tous les prénoms » a ses propres mesures.
@@ -101,8 +106,8 @@ const NATURES: Record<string, [string, string]> = { prenoms: ['Prénom', 'Préno
   communes_deces: ['Lieu de décès', 'Lieu de décès connu'],
   departements_deces: ['Lieu de décès', 'Lieu de décès connu'], distances: ['Lieu de décès', 'Distance entre naissance et décès connue'], durees: ['Âge au décès', 'Âge au décès connu'],
   mortalite: ['Mortalité avant 5 ans', 'Enfants comptés'],
-  mariages: ['Âge au premier mariage', 'Âge au premier mariage connu'], enfants: ['Enfants par couple', 'Couples avec au moins un enfant connu'], mois: ['Mois de naissance', 'Mois de naissance connu'] };
-const ENSEMBLES: Record<string, string> = { durees: 'Personnes décédées, sauf avant 5 ans', mortalite: 'Tous les enfants', enfants: 'Tous les couples', mariages: 'Personnes en couple', metiers_repris: 'Profession connue, ainsi que celle d’un parent ou d’un grand-parent' };
+  mariages: ['Âge au premier mariage', 'Âge au premier mariage connu'], enfants: ['Enfants par couple', 'Couples avec au moins un enfant connu'], freres: ['Fratrie', 'Parents connus'], survivants: ['Fratrie > 5 ans', 'Parents connus'] };
+const ENSEMBLES: Record<string, string> = { durees: 'Personnes décédées, sauf avant 5 ans', mortalite: 'Tous les enfants', enfants: 'Tous les couples', freres: 'Personnes, sauf mortes avant 5 ans', survivants: 'Personnes, sauf mortes avant 5 ans', mariages: 'Personnes en couple', metiers_repris: 'Profession connue, ainsi que celle d’un parent ou d’un grand-parent' };
 const nature = (mesure: string) => mesure.replace(/_tous$/, '');
 
 // { titre, sousTitre } d'une liste de personnes ; libelle : celui de la valeur, donné par le serveur.

@@ -19,7 +19,7 @@ FAMILLE = [("jb", "Jean Baptiste", "LEFEBVRE", "M", "1 JAN 1800", fictif.LYON, "
 UNIONS = [("jb", "marthe", ["jbf", "marthe2", "anonyme"], "4 MAY 1825"), ("jbf", "", ["petit"], "")]
 PERSONNES = fictif.MOREL + fictif.DISPERSES + FAMILLE
 MESURES = ("prenoms", "prenoms_tous", "transmis", "transmis_tous", "transmis_de", "transmis_de_tous", "noms", "metiers", "metiers_repris", "domaines", "activites", "communes_naissance",
-           "communes_deces", "departements_deces", "distances", "durees", "mortalite", "mariages", "enfants", "mois")
+           "communes_deces", "departements_deces", "distances", "durees", "mortalite", "mariages", "enfants", "freres", "survivants")
 
 
 class Nombres(unittest.TestCase):
@@ -141,9 +141,10 @@ class Nombres(unittest.TestCase):
         self.assertEqual(self.lignes("metiers_repris", **siens), {"vigneron": 1})
         self.assertEqual(self.lignes("transmis_de", **suite), {"mere": 1})  # Marthe, comme sa mère
         self.assertEqual(self.lignes("domaines", **siens), {"Terre et élevage": 3})  # une fois par personne, même avec trois métiers de la terre
-        self.assertEqual(self.lignes("mois", **siens), {"1": 1, "3": 1, "6": 1})
         self.assertEqual(self.lignes("mariages", **siens), {"20": 1, "25": 1})
         self.assertEqual(self.lignes("enfants", **siens), {"1": 1, "3": 1})
+        for filtres in (siens, suite):  # Jean-Baptiste, avec Marthe Anne et l'enfant anonyme, comptés comme morts avant 5 ans et donc sans fratrie à eux ; les autres n'ont pas de parents connus
+            self.assertEqual((self.lignes("freres", **filtres), self.lignes("survivants", **filtres)), ({"3": 1}, {"1": 1}))
 
     def test_ages_et_mortalite(self):
         """Calculé à la main. L'enfant anonyme, mort le jour de sa naissance, ne compte que dans la mortalité ; Marthe Anne et Victor, sans âge au décès ni preuve de survie, aussi."""

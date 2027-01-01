@@ -1076,7 +1076,7 @@ class Pages(unittest.TestCase):
         """Cinq graphes ; toucher une période ouvre la liste de ce qu'elle compte."""
         n = self.ouvrir_statistiques("?personne=1-I6")  # Auguste : un enfant mort à un jour
         self.assertEqual(n.evaluer("[...document.querySelectorAll('.carte-n:has(.evolution) h2')].map((h) => h.textContent)"),
-                         ["Âge au décès", "Mortalité avant 5 ans", "Âge au premier mariage", "Enfants par couple", "Domaines d’activité"])
+                         ["Âge au décès", "Mortalité avant 5 ans", "Âge au premier mariage", "Enfants par couple", "Fratrie", "Fratrie > 5 ans", "Domaines d’activité"])
         for graphe in range(5):
             with self.subTest(graphe=graphe):
                 ici = f"document.querySelectorAll('.evolution')[{graphe}].querySelector('button')"

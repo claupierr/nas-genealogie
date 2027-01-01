@@ -16,7 +16,7 @@ const COURTE = 8;  // lignes avant « Voir plus » ; 5 quand la carte a deux par
 const GLISSANT = 'Chaque point porte sur 50 ans, de 10 ans en 10 ans.', LECTURE = `${GLISSANT} Trait : la médiane. Fond clair : les 70 % du milieu (P15 à P85). Point creux : moins de 5 valeurs.`, LECTURE_TAUX = `En %. ${GLISSANT} Point creux : moins de 5 enfants.`,
   LECTURE_PARTS = `En % des personnes. ${GLISSANT} Pâle : moins de 5 personnes.`, VIDE = 'Aucune donnée avec ces filtres.';
 const SEXES: Record<string, string> = { F: 'Femmes', M: 'Hommes' };
-const FIXES = /^(durees|mortalite|mariages|enfants|mois|distances|transmis_de|domaines)/;  // toujours montrées en entier
+const FIXES = /^(durees|mortalite|mariages|enfants|freres|survivants|distances|transmis_de|domaines)/;  // toujours montrées en entier
 
 // Mesures d'une carte, telles que le serveur les a rendues, et les réglages demandés alors.
 export interface ReponseCarte { mesures: Record<string, MesureRecue>; sens: string; tousPrenoms: boolean }

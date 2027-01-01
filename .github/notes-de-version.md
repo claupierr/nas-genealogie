@@ -4,7 +4,8 @@
 
 - **Statistiques** : les graphes d'évolution portent sur 50 ans glissants, avec un point tous les 10 ans, au lieu de périodes de 25 ans. Les onglets « Par période » et les listes vont de 50 ans en 50 ans.
 - **Statistiques** : un filtre de plus, la branche du fichier, comme dans l'arbre et la constellation.
-- **Statistiques** : la carte « Lieux de naissance » est retirée ; l'écran Carte montre ces lieux.
+- **Statistiques** : deux cartes de plus, « Fratrie » et « Fratrie > 5 ans », par personne, comme les couleurs de l'arbre et de la constellation.
+- **Statistiques** : les cartes « Lieux de naissance » (l'écran Carte montre ces lieux) et « Mois de naissance » sont retirées.
 
 ## Nouveautés de la v2.5.0
 

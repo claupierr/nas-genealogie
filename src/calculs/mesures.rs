@@ -21,6 +21,9 @@ pub const ACTIVITE: &str = "activites";
 pub const COUPLES: &str = "enfants";
 /// En remontant, celle des frères et sœurs : un ancêtre, par construction, n'est jamais mort enfant.
 pub const MORTALITE: &str = "mortalite";
+/// Combien ils sont dans la fratrie d'une personne, demis et elle compris ; puis ceux d'entre eux qui ont dépassé cinq ans.
+pub const FRERES: &str = "freres";
+pub const SURVIVANTS: &str = "survivants";
 /// Domaines de referentiels/domaines.json réunis en sept, plus un pour le reste : au-delà, les couleurs d'un graphe ne se distinguent plus.
 /// Mêmes noms, même ordre dans page/src/donnees/coloration.ts.
 const ACTIVITES: [(&str, &[&str]); 7] = [
@@ -36,7 +39,6 @@ const AUTRE_ACTIVITE: &str = "Autre";
 /// Au-delà, une date est fausse.
 const AGES_VRAISEMBLABLES: std::ops::RangeInclusive<i64> = 0..=115;
 const MARIAGES_VRAISEMBLABLES: std::ops::RangeInclusive<i64> = 12..=90;
-const MOIS: [&str; 12] = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
 const DE_QUI: [(&str, &str); 4] =
     [("pere", "Du père"), ("mere", "De la mère"), ("grand_pere", "D’un grand-père"), ("grand_mere", "D’une grand-mère")];
 const SUR_PLACE: &str = "commune";
@@ -403,7 +405,7 @@ fn mesurer_vies(mesures: &mut Mesures, s: &Sources) {
         },
     );
 
-    // mariage, mois de naissance
+    // mariage
     let au_mariage = ages(&noces, MARIAGES_VRAISEMBLABLES);
     let tranches = libelles_fixes(tranches_de_noces());
     mesures.insert(
@@ -418,9 +420,6 @@ fn mesurer_vies(mesures: &mut Mesures, s: &Sources) {
             ..Default::default()
         },
     );
-    let mois = libelles_fixes((1..).zip(MOIS).map(|(k, m): (usize, _)| (k.to_string(), m)));
-    let valeurs = naissances.iter().filter_map(|(p, f)| Some((*p, vec![mois.get_index(f.mois?.checked_sub(1)?)?.0.clone()]))).collect();
-    mesures.insert("mois", Mesure { valeurs, libelles: mois.clone(), fixe: true, ..Default::default() });
 
     // enfants par couple
     let tranches = libelles_fixes(tranches_d_enfants());
@@ -435,7 +434,7 @@ fn mesurer_vies(mesures: &mut Mesures, s: &Sources) {
         COUPLES,
         Mesure {
             valeurs: ranger(&enfants, &tranches),
-            libelles: tranches,
+            libelles: tranches.clone(),
             base: Some(Arc::new(graphe.couples.keys().copied().collect())),
             fixe: true,
             nombres: Some(enfants),
@@ -443,6 +442,34 @@ fn mesurer_vies(mesures: &mut Mesures, s: &Sources) {
             ..Default::default()
         },
     );
+
+    // fratrie : sans ligne à elle pour une personne morte avant cinq ans, ou dont les parents sont inconnus
+    let a_survecu = |p: &Id| leurs_sorts.get(p) == Some(&Sort::Survie);
+    let concernes: Arc<Ensemble<Id>> = Arc::new(personnes.keys().filter(|p| leurs_sorts.get(*p) != Some(&Sort::Mort)).copied().collect());
+    let (mut freres, mut survivants) = (Table::default(), Table::default());
+    for p in concernes.iter().filter(|p| graphe.origine.contains_key(*p)) {
+        let fratrie = graphe.fratrie(*p);
+        let siens = || std::iter::once(p).chain(fratrie.iter().flat_map(|(_, f)| f));
+        freres.insert(*p, siens().count() as i64);
+        let grands = siens().filter(|f| a_survecu(f)).count() as i64;
+        if grands > 0 {
+            survivants.insert(*p, grands);
+        }
+    }
+    for (nom, nombres) in [(FRERES, freres), (SURVIVANTS, survivants)] {
+        mesures.insert(
+            nom,
+            Mesure {
+                valeurs: ranger(&nombres, &tranches),
+                libelles: tranches.clone(),
+                base: Some(concernes.clone()),
+                fixe: true,
+                nombres: Some(nombres),
+                annees: Some(nes.clone()),
+                ..Default::default()
+            },
+        );
+    }
 }
 
 #[cfg(test)]
@@ -450,7 +477,7 @@ mod tests {
     use super::*;
 
     fn fait(ordre: &str, signe: &'static str) -> Fait {
-        Fait { type_: Type::Autre, ordre: ordre.to_owned(), annee: ordre.get(..4).and_then(|a| a.parse().ok()), signe, site: None, mois: None }
+        Fait { type_: Type::Autre, ordre: ordre.to_owned(), annee: ordre.get(..4).and_then(|a| a.parse().ok()), signe, site: None }
     }
 
     #[test]
