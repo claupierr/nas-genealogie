@@ -31,13 +31,13 @@ class Liens(unittest.TestCase):
         self.assertEqual(lues["1-I1"], ["Instituteur", "Administration, école, santé", 75, 28, 1, 1, 0, 1 / 64, 1 / 64])  # Lucien, son demi-frère, a vécu un jour
         self.assertEqual(lues["1-I10"], [None, None, None, None, 1, 1, 1, None, None])  # Anne, sans date sûre, a eu un enfant
         fratrie = self.lire("/api/arbre/1-I6")  # Auguste, le père de Lucien
-        durees = {p[fratrie["champs"].index("ref")]: p[fratrie["champs"].index("duree")] for p in fratrie["personnes"]}
-        self.assertEqual([durees["1-I9"], durees["1-I1"]], [None, 75])  # mort avant 5 ans : sans couleur, comme un âge inconnu
+        lucien = next(p for p in (dict(zip(fratrie["champs"], ligne)) for ligne in fratrie["personnes"]) if p["ref"] == "1-I9")
+        self.assertEqual([lucien[c] for c in ("duree", "freres", "survivants")], [None] * 3)  # mort avant 5 ans : sans couleur, comme un inconnu ; sa fiche compte les siens
         self.assertEqual(lues["1-I3"][5:7], [0, 0])  # enfant unique
         self.assertEqual(lues["1-I12"][5:7], [None, None])  # parents inconnus
 
     def test_fratrie_de_la_fiche(self):
-        """Demi-frères compris, avec le parent partagé (1 : le père) ; autant que le nombre qui colore."""
+        """Demi-frères compris, avec le parent partagé (1 : le père) ; autant que le nombre qui colore, sauf pour un mort avant 5 ans, sans couleur."""
         for ref, attendue, survivants in (("1-I1", [("Lucien", 1)], 0), ("1-I9", [("Henri Louis", 1)], 1), ("1-I10", [("Anne", 0)], 1), ("1-I3", [], 0)):
             fiche = self.lire(f"/api/personnes/{ref}")
             self.assertEqual(([(p["prenoms"], p["communs"]) for p in fiche["fratrie"]], fiche["survivants"]), (attendue, survivants), ref)

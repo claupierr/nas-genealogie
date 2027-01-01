@@ -5,7 +5,7 @@
 - **Constellation, « Enfants par couple »** : corrigé. Le nombre écrit dans une bulle, et sa couleur, étaient faux ; l'arbre, lui, était juste.
 - **Arbre, de près** : le nombre qui donne sa couleur à une carte (durée de vie, enfants, consanguinité…) s'écrit dans une pastille, sous les dates.
 - **Frères et sœurs** : deux couleurs de plus dans l'arbre et la constellation, leur nombre et celui de ceux qui ont dépassé 5 ans. La fiche dit les deux et montre aussi les demi-frères et demi-sœurs.
-- **Durée de vie** : un enfant mort avant 5 ans n'est plus coloré, comme si son âge était inconnu ; l'échelle ne porte que sur les vies plus longues.
+- **Durée de vie, frères et sœurs** : un enfant mort avant 5 ans n'y est plus coloré ; l'échelle des durées ne porte que sur les vies plus longues.
 - ⚠️ **Mortalité avant 5 ans** : un âge au décès inconnu compte maintenant comme un décès avant 5 ans, sauf preuve du contraire (une union, un enfant, un métier, des dates éloignées). Les taux sont donc nettement plus élevés qu'avant.
 - **Consanguinité** en pour cent, à deux décimales : 6,25 % pour un enfant de cousins germains, au lieu de 1/16.
 - **Légende des branches** : le nom de famille de chacune. La mère a maintenant la couleur de son père, dont elle porte le nom.

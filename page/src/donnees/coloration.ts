@@ -30,7 +30,7 @@ const LIGNEES = [['pere', 'Père'], ['mere', 'Mère'], ['pere', 'Père du père'
 const DOMAINES = ['Terre et élevage', 'Artisanat, industrie', 'Commerce, transport', 'Mer et pêche', 'Service', 'Administration, école, santé', 'Armée'];
 // Un coefficient divisé par deux à chaque génération se lit en puissances de deux : à échelle égale, un seul mariage proche écraserait tous les autres.
 const COEFFICIENT: Echelle = { unite: '%', inconnu: 'Aucune connue', lire: Math.log2, dire: (v) => pourCent(2 ** v) };
-const FRATRIE: Echelle = { unite: '', inconnu: 'Parents inconnus' };
+const FRATRIE: Echelle = { unite: '', inconnu: 'Parents inconnus, ou mort avant 5 ans' };
 const NOMBRES: Record<Nombre, Echelle> = { consanguinite: COEFFICIENT, transmise: COEFFICIENT,
   duree: { unite: 'ans', inconnu: 'Inconnue ou moins de 5 ans' }, mariage: { unite: 'ans', inconnu: 'Inconnu' }, enfants: { unite: 'enfants', inconnu: 'Aucun connu' }, freres: FRATRIE, survivants: FRATRIE };
 
