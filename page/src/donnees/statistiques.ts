@@ -58,10 +58,6 @@ export const CARTES: CarteStat[] = [
     { nom: 'Par domaine', phrase: connus('Profession connue'), blocs: [{ mesure: 'domaines' }] },
     { nom: 'Par période', phrase: varies('connus'), blocs: [{ mesure: 'metiers', forme: 'periodes' }] },
     { nom: 'En famille', phrase: recu('le métier'), blocs: [{ mesure: 'metiers_repris' }] }] },
-  { titre: 'Lieux de naissance', picto: 'carte', surCarte: true, vues: [
-    { nom: 'Communes', phrase: varies('connus'), blocs: [{ mesure: 'communes_naissance' }] },
-    { nom: 'Départements', phrase: varies('connus'), blocs: [{ mesure: 'departements_naissance' }] },
-    { nom: 'Par période', phrase: varies('connus'), blocs: [{ mesure: 'communes_naissance', forme: 'periodes' }] }] },
   { titre: 'Lieux de décès', picto: 'deces', surCarte: true, vues: [
     { nom: 'Communes', phrase: varies('connus'), blocs: [{ mesure: 'communes_deces' }] },
     { nom: 'Départements', phrase: varies('connus'), blocs: [{ mesure: 'departements_deces' }] },
@@ -95,14 +91,14 @@ export function colonnes(evolution: [number, number][]) {
 
 // --- Liste ouverte, gardée dans un seul paramètre de l'adresse ---
 
-// criteres : { mesure, cle, tranche, commune, ensemble, sexe } pour des personnes ; { sens, sans_filtre } : une moitié de la lignée, hors de la période et du sexe choisis ; { valeurs: mesure, tri, sexe } pour des valeurs.
+// criteres : { mesure, cle, tranche, commune, ensemble, sexe } pour des personnes ; { sens, sans_filtre } : une moitié de la lignée, hors des filtres ; { valeurs: mesure, tri, sexe } pour des valeurs.
 export const ecrireListe = (criteres: Criteres) => new URLSearchParams(Object.entries(criteres).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([c, v]) => [c, String(v)])).toString();
 export const lireListe = (texte: string | null): Record<string, string> | null => (texte ? Object.fromEntries(new URLSearchParams(texte)) : null);
 
 const NATURES: Record<string, [string, string]> = { prenoms: ['Prénom', 'Prénom connu'], transmis: ['Prénom reçu', 'Prénom reçu d’un parent ou d’un grand-parent'], transmis_de: ['Prénom reçu', 'Prénom reçu'],
   noms: ['Nom de famille', 'Nom connu'], metiers: ['Profession', 'Profession connue'], domaines: ['Professions', 'Profession connue'], activites: ['Domaine d’activité', 'Profession connue'],
   metiers_repris: ['Métier repris', 'Métier repris d’un parent ou d’un grand-parent'], communes_naissance: ['Lieu de naissance', 'Lieu de naissance connu'],
-  departements_naissance: ['Lieu de naissance', 'Lieu de naissance connu'], communes_deces: ['Lieu de décès', 'Lieu de décès connu'],
+  communes_deces: ['Lieu de décès', 'Lieu de décès connu'],
   departements_deces: ['Lieu de décès', 'Lieu de décès connu'], distances: ['Lieu de décès', 'Distance entre naissance et décès connue'], durees: ['Âge au décès', 'Âge au décès connu'],
   mortalite: ['Mortalité avant 5 ans', 'Enfants comptés'],
   mariages: ['Âge au premier mariage', 'Âge au premier mariage connu'], enfants: ['Enfants par couple', 'Couples avec au moins un enfant connu'], mois: ['Mois de naissance', 'Mois de naissance connu'] };

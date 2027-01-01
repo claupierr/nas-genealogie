@@ -157,7 +157,7 @@ export default function Arbre() {
   );
   return (
     <>
-      <Filtres cle="branche" etat={etat}>Seules restent les personnes de cette branche et de la période, et la personne centrale. Un pointillé passe par-dessus les générations écartées.</Filtres>
+      <Filtres cles={['branche']} etat={etat}>Seules restent les personnes de cette branche et de la période, et la personne centrale. Un pointillé passe par-dessus les générations écartées.</Filtres>
       <main id="ecran">
         <AvecFrise annees={etat.annees} en="section" className="carte" aria-label="Période vécue">{(frise) => (
           <>
@@ -171,7 +171,7 @@ export default function Arbre() {
                     <Rond picto="moins" titre="Réduire" id="zoom-moins" onClick={() => scene.current!.zoomer(1 / 1.3)} />
                     <Rond picto="recadrer" titre="Revenir près de la personne centrale" id="recadrer" onClick={() => scene.current!.recadrer()} />
                     <Rond picto="arbre" titre="Voir tout l’arbre" id="tout-voir" onClick={() => scene.current!.toutVoir()} />
-                    <BoutonFiltrer cle="branche" />
+                    <BoutonFiltrer cles={['branche']} />
                     <Rond picto="reglages" titre="Réglages d’affichage" popoverTarget="affichage" />
                     <Rond picto="personnes" titre="Cousins" id="montrer-cousins" className={cousins ? 'rond actif' : 'rond'} hidden={!!places} popoverTarget="cousins" />
                   </div>

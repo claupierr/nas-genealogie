@@ -126,7 +126,7 @@ export default function Carte() {
   const { sans_lieu, a_verifier, sans_date } = donnees?.absents ?? { sans_lieu: 0, a_verifier: 0, sans_date: 0 };
   return (
     <>
-      <Filtres cle="branche" etat={etat}>La période porte sur l’année des événements.</Filtres>
+      <Filtres cles={['branche']} etat={etat}>La période porte sur l’année des événements.</Filtres>
       <main id="ecran">
         <AvecFrise annees={etat.annees} aria-label="Période">{(frise) => (
           <>
@@ -140,7 +140,7 @@ export default function Carte() {
                 </div>
                 <div className="commandes">
                   <Rond picto="recadrer" titre="Tout voir" id="tout-voir" onClick={toutVoir} />
-                  <BoutonFiltrer cle="branche" />
+                  <BoutonFiltrer cles={['branche']} />
                   <Rond picto="reglages" titre="Personnes, cercles et distances" popoverTarget="affichage" />
                 </div>
               </section>

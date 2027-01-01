@@ -1,4 +1,4 @@
-//! Évolutions par pas de 25 ans : valeur centrale et étendue habituelle d'un âge ou d'un nombre d'enfants, part des enfants morts en bas âge,
+//! Évolutions par périodes de 50 ans : valeur centrale et étendue habituelle d'un âge ou d'un nombre d'enfants, part des enfants morts en bas âge,
 //! part de chaque domaine d'activité.
 
 use serde::Serialize;

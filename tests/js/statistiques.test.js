@@ -8,9 +8,9 @@ Deno.test('en tête de ligne', () => {
 });
 
 Deno.test('périodes : celle en cours n’a pas de fin, les vides sont dessinées', () => {
-  assert.equal(periode(1775, 2026), '1775 – 1799');
-  assert.equal(periode(2025, 2026), 'depuis 2025');
-  assert.deepEqual(colonnes([[1700, 3], [1775, 2]]).map((c) => [c.tranche, c.n]), [[1700, 3], [1725, 0], [1750, 0], [1775, 2]]);
+  assert.equal(periode(1750, 2026), '1750 – 1799');
+  assert.equal(periode(2000, 2026), 'depuis 2000');
+  assert.deepEqual(colonnes([[1700, 3], [1850, 2]]).map((c) => [c.tranche, c.n]), [[1700, 3], [1750, 0], [1800, 0], [1850, 2]]);
   assert.deepEqual(colonnes([]), []);
 });
 

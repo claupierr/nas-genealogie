@@ -146,7 +146,7 @@ export default function Constellation() {
   const qui: Personne | undefined = survolee !== null ? ciel!.personnes[survolee] : fiche;
   return (
     <>
-      <Filtres cle="branche" etat={etat}>Seules restent les personnes de cette branche et de la période, et la personne centrale. Un pointillé passe par-dessus les générations écartées.</Filtres>
+      <Filtres cles={['branche']} etat={etat}>Seules restent les personnes de cette branche et de la période, et la personne centrale. Un pointillé passe par-dessus les générations écartées.</Filtres>
       <section id="affichage" className="boite de-cote" popover="auto" aria-label="Tailles">
         <h2>Tailles</h2>
         <Reglettes reglages={TAILLES} />
@@ -177,7 +177,7 @@ export default function Constellation() {
                 {/* Le sélecteur s'applique à la personne choisie : elle devient le centre. */}
                 <Segments nom="Personnes dessinées" cle="sens" choix={[['ascendants', 'Ascendants'], ['descendants', 'Descendants']]} actif={ciel?.sens ?? ''} surChoix={(s) => aller({ sens: ecrireSens(s), autour: null })} />
                 {frise}
-                <BoutonFiltrer cle="branche" />
+                <BoutonFiltrer cles={['branche']} />
                 <Rond picto="reglages" titre="Tailles des bulles et des traits" popoverTarget="affichage" />
                 <Rond picto="recadrer" titre="Tout voir" id="tout-voir" onClick={() => scene.current!.toutVoir()} />
                 <Rond picto="accueil" titre="Revenir à la personne centrale" id="accueil" onClick={() => aller({ personne: etat.centrale, autour: null })} />

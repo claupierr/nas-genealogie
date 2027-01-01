@@ -6,7 +6,7 @@ export interface PointParts { tranche: number; n: number; parts: Record<string, 
 export type PointEmpile = PointParts & { etages: Map<string, [number, number]> };
 export interface Mots { unite?: string; qui: string; taux?: string }
 
-export const ANS_PAR_TRANCHE = 25;
+export const ANS_PAR_TRANCHE = 50;  // comme calculs/statistiques.rs
 export const ASSEZ = 5;  // valeurs dans une période : en dessous, le point est creux et n'a pas de bande (comme calculs/evolutions.rs)
 const PAS = [1, 2, 5, 10, 20, 25, 50], GRADUATIONS = 4;
 
@@ -16,9 +16,9 @@ export function graduer(plusHaute: number) {
   return { pas, sommet: Math.max(1, Math.ceil(plusHaute / pas)) * pas };
 }
 
-// Années écrites sous le graphe : tous les 25, 50 ou 100 ans selon sa longueur.
+// Années écrites sous le graphe : tous les 50 ou 100 ans selon sa longueur.
 export function reperes(de: number, a: number) {
-  const pas = a - de > 200 ? 100 : a - de > 75 ? 50 : 25, suite: number[] = [];
+  const pas = a - de > 200 ? 100 : 50, suite: number[] = [];
   for (let t = Math.ceil(de / pas) * pas; t <= a; t += pas) suite.push(t);
   return suite;
 }

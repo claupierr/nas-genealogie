@@ -20,6 +20,8 @@ import { AvecFrise } from '../rendu/frise.tsx';
 import { Panneau, useParente } from '../rendu/panneau.tsx';
 import { useEcran } from './Ecran.tsx';
 
+const FILTRES: ('sexe' | 'branche')[] = ['sexe', 'branche'];
+
 interface Effectif { total: number; retenus: number }
 interface Compte { focus: Personne; personnes: number; ascendants?: Effectif; descendants?: Effectif }
 interface Recue extends Compte { mesures: Record<string, MesureRecue> }
@@ -51,7 +53,7 @@ function useCartes(filtres: Filtrage, tousPrenoms: boolean, version: number) {
   return { reponses, comptee, recues, pret: recues === CARTES.length ? cle : undefined };
 }
 
-// Ascendants, ou descendants, de la personne : tous ceux connus, puis ceux que gardent la période et le sexe choisis.
+// Ascendants, ou descendants, de la personne : tous ceux connus, puis ceux que gardent les filtres.
 function Chiffre({ moitie, effectif: { total, retenus }, ouvrir }: { moitie: 'ascendants' | 'descendants'; effectif: Effectif; ouvrir: (criteres: Criteres) => void }) {
   const liste = { mesure: 'prenoms', ensemble: 1, sens: moitie };
   return (
@@ -65,10 +67,10 @@ function Chiffre({ moitie, effectif: { total, retenus }, ouvrir }: { moitie: 'as
 export default function Statistiques() {
   const { etat, modifierEtat, chercherPersonne } = useEcran({ surPersonne: (ref) => centrer(ref) }), [version, setVersion] = useState(0);
   const personne = useParametre('personne'), autour = useParametre('autour') ?? personne ?? etat.centrale, sens = lirePopulation(useParametre('population')), entiere = sens === POPULATIONS[1], tousPrenoms = useParametre('prenoms') === 'tous';
-  const de = useParametre('de'), a = useParametre('a'), sexe = useParametre('sexe');  // pas d'aperçu : chaque période demande ses nombres au serveur
-  const filtres = useMemo(() => ({ focus: autour, sens, ...Object.fromEntries(Object.entries({ de, a, sexe }).filter(([, v]) => v !== null && v !== 'tout')) }) as Filtrage, [autour, sens, de, a, sexe]);
+  const de = useParametre('de'), a = useParametre('a'), sexe = useParametre('sexe'), branche = useParametre('branche');  // pas d'aperçu : chaque période demande ses nombres au serveur
+  const filtres = useMemo(() => ({ focus: autour, sens, ...Object.fromEntries(Object.entries({ de, a, sexe, branche }).filter(([, v]) => v !== null && v !== 'tout')) }) as Filtrage, [autour, sens, de, a, sexe, branche]);
   const { reponses, comptee, recues, pret } = useCartes(filtres, tousPrenoms, version);
-  const adresseCarte = `/carte?${new URLSearchParams({ personne: autour, autour, parcours: 'non', de: de ?? 'tout', a: a ?? 'tout', mode: 'points', perimetre: entiere ? 'tous' : sens })}`;  // la carte n'a pas le filtre du sexe
+  const adresseCarte = `/carte?${new URLSearchParams({ personne: autour, autour, parcours: 'non', de: de ?? 'tout', a: a ?? 'tout', mode: 'points', perimetre: entiere ? 'tous' : sens, ...(branche && { branche }) })}`;  // la carte n'a pas le filtre du sexe
 
   // --- Liste et fiche ---
   const demandee = useParametre('liste'), avecFiche = useParametre('fiche') !== null, [liste, setListe] = useState<ListeRecue | null>(null), [fiche, setFiche] = useState<Fiche | null>(null);
@@ -97,7 +99,7 @@ export default function Statistiques() {
   useTitre(comptee && `${seule ? nomComplet(seule) : 'Toute la base'} — Statistiques`);
   return (
     <>
-      <Filtres cle="sexe" etat={etat}>Personnes ayant vécu pendant cette période.</Filtres>
+      <Filtres cles={FILTRES} etat={etat}>Personnes ayant vécu pendant cette période.</Filtres>
       <main id="ecran">
         <AvecFrise annees={etat.annees} en="section" className="carte" aria-label="Période vécue" repere={naissance === null ? null : { annee: naissance, titre: `Naissance de ${prenom(seule!)}, ${naissance}` }}>{(frise) => (
           <>
@@ -109,7 +111,7 @@ export default function Statistiques() {
                   <p className="discret" id="resume" role="status">{comptee && `${pluriel(comptee.personnes, 'personne')}. Choisir une ligne, un point ou un nombre pour voir la liste.`}</p></div>
                 <Segments nom="Personnes comptées" cle="population" choix={[['lignee', comptee ? prenom(comptee.focus) : '…', 'Ascendants et descendants'], ['base', 'Toute la base']]} actif={sens}
                   surChoix={(s) => changerAdresse({ population: s === POPULATIONS[1] ? s : null, liste: null })} />
-                <BoutonFiltrer cle="sexe" />
+                <BoutonFiltrer cles={FILTRES} />
               </section>
               <div id="cartes" data-pret={pret}>
                 {CARTES.map((c, k) => <Carte key={c.titre} carte={c} reponse={reponses[k]} attente={k >= recues} adresseCarte={c.surCarte ? adresseCarte : ''} ouvrir={ouvrir} surOption={surOption} />)}

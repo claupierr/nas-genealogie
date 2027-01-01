@@ -1,5 +1,11 @@
 **Windows 10 ou 11** : télécharger `Genealogie-Windows.zip`, l'extraire (clic droit, « Extraire tout… »), puis double-cliquer sur « Lancer Genealogie ». Mode d'emploi dans `LISEZ-MOI.txt`.
 
+## Nouveautés de la v2.6.0
+
+- **Statistiques** : périodes de 50 ans au lieu de 25, dans les graphes, les onglets « Par période » et les listes.
+- **Statistiques** : un filtre de plus, la branche du fichier, comme dans l'arbre et la constellation.
+- **Statistiques** : la carte « Lieux de naissance » est retirée ; l'écran Carte montre ces lieux.
+
 ## Nouveautés de la v2.5.0
 
 - **Constellation, « Enfants par couple »** : corrigé. Le nombre écrit dans une bulle, et sa couleur, étaient faux ; l'arbre, lui, était juste.

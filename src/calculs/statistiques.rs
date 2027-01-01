@@ -15,7 +15,7 @@ use crate::stockage::consultation::Carte;
 use crate::stockage::graphe::Graphe;
 use crate::tables::{Ensemble, Id, Table};
 
-const ANS_PAR_TRANCHE: i64 = 25;
+const ANS_PAR_TRANCHE: i64 = 50;
 /// Par mesure ; la suite se demande.
 const LIGNES: usize = 50;
 /// Mesures filtrées gardées en mémoire.
@@ -40,6 +40,8 @@ pub struct Filtre {
     pub a: Option<i64>,
     /// « F » ou « M ».
     pub sexe: Option<&'static str>,
+    /// Fichier d'où vient la personne, 0 pour la descendance commune (calculs/branches).
+    pub branche: Option<i64>,
 }
 
 /// Frères et sœurs des ascendants de la personne, sans elle.
@@ -62,7 +64,8 @@ fn retenir(population: &Population, graphe: &Graphe, f: &Filtre, fratries: bool)
     };
     lignee.retain(|p| {
         let periode = || population.vies.get(p).is_some_and(|v| f.a.is_none_or(|a| v.debut <= a) && f.de.is_none_or(|de| v.fin >= de));
-        f.sexe.is_none_or(|s| population.personnes[p].sexe == s) && (f.de.is_none() && f.a.is_none() || periode())
+        let personne = &population.personnes[p];
+        f.sexe.is_none_or(|s| personne.sexe == s) && f.branche.is_none_or(|b| personne.branche == b) && (f.de.is_none() && f.a.is_none() || periode())
     });
     lignee
 }

@@ -55,7 +55,7 @@ function Graphe<P extends { tranche: number }>({ nom, axes, points, textesDe, su
 export function Courbe({ points, mots, surPeriode }: { points: Point[]; mots: Mots; surPeriode: (tranche: number) => void }) {
   const { bandes, ...axes } = disposer(points), { x, y } = placer(axes), milieu = (p: Point) => x(p.tranche + ANS_PAR_TRANCHE / 2);
   return (
-    <Graphe nom="Évolution, par 25 ans" axes={axes} points={points} textesDe={(p) => dire(p, mots)} surClic={(p) => surPeriode(p.tranche)}>
+    <Graphe nom={`Évolution, par ${ANS_PAR_TRANCHE} ans`} axes={axes} points={points} textesDe={(p) => dire(p, mots)} surClic={(p) => surPeriode(p.tranche)}>
       {bandes.map((bande) => <path key={bande[0].tranche} className="bande" d={contour(bande, x, y, (p) => [p.bas!, p.haut!])} />)}
       <path className="mediane" d={`M${suivre(points.map((p) => [milieu(p), y(p.valeur)]))}`} />
       {points.map((p) => <circle key={p.tranche} className={p.n < ASSEZ ? 'creux' : ''} cx={milieu(p)} cy={y(p.valeur)} r={4.5} />)}
@@ -72,7 +72,7 @@ export function Aires({ points, ordre, qui, couleurDe, surPart }: { points: Poin
     surPart(p.tranche, e.detail ? toucher(suite, k, (e.clientX - colonne.left) / colonne.width, 100 * (H - MARGES.bas - hauteur) / HAUTEUR) : undefined);  // detail nul : au clavier
   };
   return (
-    <Graphe nom="Parts, par 25 ans" axes={axes} points={points} textesDe={(p) => direParts(p, qui)} surClic={surClic}>
+    <Graphe nom={`Parts, par ${ANS_PAR_TRANCHE} ans`} axes={axes} points={points} textesDe={(p) => direParts(p, qui)} surClic={surClic}>
       {suites.map((suite) => [
         ...valeurs.filter((v) => suite.some((p) => p.parts[v])).map((v) => <path key={`${suite[0].tranche} ${v}`} className="aire" fill={cssDe(couleurDe(v))} d={contour(suite, x, y, (p) => p.etages.get(v)!)} />),
         ...suite.filter((p) => p.n < ASSEZ).map((p) => <rect key={p.tranche} className="voile" x={x(p.tranche)} y={MARGES.haut} width={x(p.tranche + ANS_PAR_TRANCHE) - x(p.tranche)} height={HAUTEUR} />)])}

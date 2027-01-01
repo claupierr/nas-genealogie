@@ -19,7 +19,7 @@ FAMILLE = [("jb", "Jean Baptiste", "LEFEBVRE", "M", "1 JAN 1800", fictif.LYON, "
 UNIONS = [("jb", "marthe", ["jbf", "marthe2", "anonyme"], "4 MAY 1825"), ("jbf", "", ["petit"], "")]
 PERSONNES = fictif.MOREL + fictif.DISPERSES + FAMILLE
 MESURES = ("prenoms", "prenoms_tous", "transmis", "transmis_tous", "transmis_de", "transmis_de_tous", "noms", "metiers", "metiers_repris", "domaines", "activites", "communes_naissance",
-           "departements_naissance", "communes_deces", "departements_deces", "distances", "durees", "mortalite", "mariages", "enfants", "mois")
+           "communes_deces", "departements_deces", "distances", "durees", "mortalite", "mariages", "enfants", "mois")
 
 
 class Nombres(unittest.TestCase):
@@ -69,7 +69,7 @@ class Nombres(unittest.TestCase):
         self.lire("/api/statistiques", 404, mesure="mesure_inconnue")
         filtres = [self.de("sophie"), self.de("petit"), self.de("jb", "descendants"), self.de("pierre", "descendants"), self.de("sophie", sexe="F"),
                    self.de("sophie", de=1820, a=1900), self.de("jb", "descendants", de=1826), self.de("petit", a=1870, sexe="M"),
-                   self.de("jbf", "lignee"), self.de("henri", "lignee", a=1930), {"sens": "base"}, {"sens": "base", "sexe": "F", "de": 1850}]
+                   self.de("jbf", "lignee"), self.de("henri", "lignee", a=1930), {"sens": "base"}, {"sens": "base", "sexe": "F", "de": 1850}, {"sens": "base", "branche": 2}]
         with ThreadPoolExecutor(4) as plusieurs:
             for ecarts in plusieurs.map(lambda cas: self.ecarts(*cas), [(mesure, filtre) for filtre in filtres for mesure in MESURES]):
                 self.assertEqual(ecarts, [])
@@ -120,7 +120,7 @@ class Nombres(unittest.TestCase):
     def test_activites(self):
         """Une personne, une activité : celle de son premier métier."""
         m = self.lire("/api/statistiques", mesure="activites", **self.de("petit"))["mesures"]["activites"]
-        self.assertEqual([(p["tranche"], p["n"], p["parts"]) for p in m["evolution"]], [(1800, 2, {"Terre et élevage": 2}), (1825, 1, {"Terre et élevage": 1})])
+        self.assertEqual([(p["tranche"], p["n"], p["parts"]) for p in m["evolution"]], [(1800, 3, {"Terre et élevage": 3})])
 
     def test_periodes_et_communes(self):
         """Les nombres du panneau ouvrent eux aussi une liste de cette longueur."""
@@ -153,13 +153,13 @@ class Nombres(unittest.TestCase):
 
         siens, suite = self.de("petit"), self.de("jb", "descendants")
         self.assertEqual(self.lignes("durees", **siens), {"60": 2, "70": 1})   # 60, 64 et 77 ans (à quatre jours de ses 78)
-        self.assertEqual(points("durees", **siens), ((3, 3), [(1850, 1, 60), (1875, 2, 77)]))  # par année du décès
-        self.assertEqual(points("durees", **suite), ((1, 1), [(1875, 1, 64)]))
-        self.assertEqual(points("mariages", **siens), ((2, 3), [(1825, 2, 25)]))
-        self.assertEqual(points("enfants", **siens), ((2, 2), [(1825, 1, 3), (1850, 1, 1)]))  # à défaut d'union datée, le premier enfant
-        self.assertEqual(points("mortalite", **siens), ((2, 2), [(1825, 2, 100)]))  # frères et sœurs des ancêtres, jamais les ancêtres
-        self.assertEqual(points("mortalite", **suite), ((4, 4), [(1825, 3, 66.7), (1850, 1, 100)]))
-        self.assertEqual(points("durees", **siens, de=1870)[1], [(1875, 2, 77)])  # la période porte sur l'année du décès
+        self.assertEqual(points("durees", **siens), ((3, 3), [(1850, 3, 64)]))  # par année du décès
+        self.assertEqual(points("durees", **suite), ((1, 1), [(1850, 1, 64)]))
+        self.assertEqual(points("mariages", **siens), ((2, 3), [(1800, 2, 25)]))
+        self.assertEqual(points("enfants", **siens), ((2, 2), [(1800, 1, 3), (1850, 1, 1)]))  # à défaut d'union datée, le premier enfant
+        self.assertEqual(points("mortalite", **siens), ((2, 2), [(1800, 2, 100)]))  # frères et sœurs des ancêtres, jamais les ancêtres
+        self.assertEqual(points("mortalite", **suite), ((4, 4), [(1800, 3, 66.7), (1850, 1, 100)]))
+        self.assertEqual(points("durees", **siens, de=1870)[1], [(1850, 2, 77)])  # la période porte sur l'année du décès
 
     def test_lignee(self):
         """Chacun une fois, même par deux chemins ; la personne elle-même n'est pas comptée. Les fiches des deux fichiers ne sont pas réunies ici."""
@@ -195,6 +195,16 @@ class Nombres(unittest.TestCase):
         self.assertEqual((reponse["personnes"], reponse["focus"]["prenoms"], "ascendants" in reponse), (len(PERSONNES) + len(fictif.VASSEUR), "Victor", False))
         self.assertEqual(self.refs(sens="base"), {f"{fichier}-I{k + 1 + decalage}" for fichier, siens, decalage in ((1, PERSONNES, self.decalage), (2, fictif.VASSEUR, 0)) for k in range(len(siens))})
         self.assertEqual(reponse["mesures"], self.lire("/api/statistiques", mesure=["prenoms", "mortalite"], **self.de("ida", "base"))["mesures"])
+
+    def test_filtre_par_fichier(self):
+        """Chaque fichier a les siens, et l'ensemble fait toute la base ; se combine au sexe."""
+        def combien(**filtres):
+            return self.lire("/api/statistiques", mesure="prenoms", sens="base", **filtres)["personnes"]
+        parts = [combien(branche=b) for b in (0, 1, 2)]
+        self.assertEqual((sum(parts), parts[1] > 0, parts[2] > 0), (combien(), True, True))
+        self.assertEqual(combien(branche=1, sexe="F") + combien(branche=1, sexe="M"), parts[1])
+        self.assertTrue(all(ref.startswith("2-") for ref in self.refs(sens="base", branche=2)))
+        self.lire("/api/statistiques", 422, mesure="prenoms", sens="base", branche="x")
 
     def test_mortalite_de_la_lignee(self):
         """Frères et sœurs des ancêtres, et descendants ; toute la base : tous les enfants."""

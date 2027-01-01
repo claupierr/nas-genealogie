@@ -40,6 +40,7 @@ fn filtre(base: &Connection, choisis: &Connection, d: &Demande) -> Resultat<Filt
         de: d.entier("de")?,
         a: d.entier("a")?,
         sexe: d.parmi("sexe", &[("F", "F"), ("M", "M")])?,
+        branche: d.entier("branche")?,
         focus: if sens == Sens::Base { 0 } else { personne_focus(base, choisis, d.texte("focus"))? },
     })
 }

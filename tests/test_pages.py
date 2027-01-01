@@ -1166,6 +1166,17 @@ class Pages(unittest.TestCase):
         externes = n.evaluer("performance.getEntriesByType('resource').map((r) => r.name).filter((u) => !u.startsWith(location.origin))")
         self.assertEqual(externes, [])
 
+    def test_statistiques_par_fichier(self):
+        """Un fichier en a moins que toute la base, le bouton le signale, et la carte ouverte d'ici garde ce choix."""
+        personnes = "Number(document.querySelector('#resume').textContent.match(/^[\\d\\s]+/)[0].replace(/\\s/g, ''))"
+        n = self.ouvrir_statistiques("?personne=1-I4&population=base")
+        tous = n.evaluer(personnes)
+        n.evaluer("(() => { const s = document.querySelector('#filtres [name=branche]'); s.value = '2'; s.dispatchEvent(new Event('change')); })()")
+        n.attendre(f"location.search.includes('branche=2') && {CARTES_PRETES} && {personnes} < {tous} && document.querySelector('#filtrer').matches('.actif')")
+        self.assertIn("branche=2", n.evaluer("[...document.querySelectorAll('#cartes a')].find((a) => a.textContent === 'Voir sur la carte').href"))
+        n.evaluer("document.querySelector('#sans-filtre').click()")
+        n.attendre(f"!location.search.includes('branche') && {CARTES_PRETES} && {personnes} === {tous}")
+
     def test_statistiques_telephone(self):
         n = self.ouvrir_statistiques("?personne=1-I4", 390, 844)
         self.assertEqual(n.evaluer("[document.documentElement.scrollWidth, document.documentElement.scrollHeight]"), [390, 844])

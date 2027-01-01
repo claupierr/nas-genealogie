@@ -11,19 +11,23 @@ import { Bouton, Rond } from './elements.tsx';
 type Cle = 'branche' | 'sexe';
 const SEXES: [string, string][] = [['', 'Femmes et hommes'], ['F', 'Femmes'], ['M', 'Hommes']];
 
-export function Filtres({ cle, etat, children }: { cle: Cle; etat: Etat; children: ReactNode }) {
+function Champ({ cle, etat }: { cle: Cle; etat: Etat }) {
   const branches = [...etat.branches.map((b) => b.id), ...(etat.jonction ? [0] : [])].map((id): [string, string] => [String(id), nomBranche(id)]);
-  const champ = <Choix name={cle} valeur={useParametre(cle) ?? ''} surValeur={(v) => changerAdresse({ [cle]: v })} choix={cle === 'sexe' ? SEXES : [['', 'Toutes'], ...branches]} />;
+  return <label>{cle === 'sexe' ? 'Sexe' : 'Branche du fichier'} <Choix name={cle} valeur={useParametre(cle) ?? ''} surValeur={(v) => changerAdresse({ [cle]: v })} choix={cle === 'sexe' ? SEXES : [['', 'Toutes'], ...branches]} /></label>;
+}
+
+export function Filtres({ cles, etat, children }: { cles: Cle[]; etat: Etat; children: ReactNode }) {
   return (
     <section id="filtres" className="boite" popover="auto" aria-label="Filtres">
       <h2>Filtres</h2>
-      <label>{cle === 'sexe' ? 'Sexe' : 'Branche du fichier'} {champ}</label>
+      {cles.map((cle) => <Champ key={cle} cle={cle} etat={etat} />)}
       <p className="discret">{children}</p>
-      <Bouton className="contour" id="sans-filtre" onClick={() => changerAdresse({ ...ecrirePeriode({ de: null, a: null }), [cle]: null })}>Tout afficher</Bouton>
+      <Bouton className="contour" id="sans-filtre" onClick={() => changerAdresse({ ...ecrirePeriode({ de: null, a: null }), ...Object.fromEntries(cles.map((cle) => [cle, null])) })}>Tout afficher</Bouton>
     </section>
   );
 }
 
-export function BoutonFiltrer({ cle }: { cle: Cle }) {
-  return <Rond picto="filtre" titre="Filtrer" id="filtrer" className={useParametre(cle) ? 'rond actif' : 'rond'} popoverTarget="filtres" />;
+export function BoutonFiltrer({ cles }: { cles: Cle[] }) {
+  const choisis = { branche: useParametre('branche'), sexe: useParametre('sexe') };
+  return <Rond picto="filtre" titre="Filtrer" id="filtrer" className={cles.some((cle) => choisis[cle]) ? 'rond actif' : 'rond'} popoverTarget="filtres" />;
 }

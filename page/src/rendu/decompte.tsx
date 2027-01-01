@@ -7,6 +7,7 @@ import { tenter } from '../noyau/message.ts';
 import type { Personne } from '../noyau/modeles.ts';
 import type { Ligne } from '../donnees/listes.ts';
 import { objet } from '../donnees/listes.ts';
+import { ANS_PAR_TRANCHE } from '../donnees/evolution.ts';
 import type { Criteres, LigneStat } from '../donnees/statistiques.ts';
 import { periode, titreListe, titrePeriodes, titreValeurs } from '../donnees/statistiques.ts';
 import { useFrappe } from '../gestes/frappe.ts';
@@ -79,7 +80,7 @@ function Personnes({ criteres, filtres, personnes: recue, ouvrir, surPersonne, s
         <>
           <h3>{titrePeriodes(criteres.mesure)}</h3>
           <Histogramme evolution={evolution} choisie={tranche} surPeriode={(t) => changer({ tranche: t ?? undefined })} />
-          <Discret>{`Une colonne pour 25 ans. ${pluriel(datees, unite)} avec une date connue.`}</Discret>
+          <Discret>{`Une colonne pour ${ANS_PAR_TRANCHE} ans. ${pluriel(datees, unite)} avec une date connue.`}</Discret>
         </>
       )}
       {communes.length > 0 && !criteres.commune && (
