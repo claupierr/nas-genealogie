@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Serialize;
 
-use super::evolutions::{self, Point};
+use super::evolutions::{self, ANS_PAR_TRANCHE, Point, glisser};
 use super::libelles::Cle;
 use super::mesures::{COUPLES, MORTALITE, Mesure, Mesures};
 use super::variantes::Domaine;
@@ -15,7 +15,6 @@ use crate::stockage::consultation::Carte;
 use crate::stockage::graphe::Graphe;
 use crate::tables::{Ensemble, Id, Table};
 
-const ANS_PAR_TRANCHE: i64 = 50;
 /// Par mesure ; la suite se demande.
 const LIGNES: usize = 50;
 /// Mesures filtrées gardées en mémoire.
@@ -144,9 +143,10 @@ pub struct Effectif {
 /// Élément, et la personne qui le représente.
 type Element = (Id, Id);
 
-/// Élément → première année de sa période.
-type Tranches = Table<Id, i64>;
+/// Élément → son année, si elle est assez sûre.
+type Annees = Table<Id, i64>;
 
+/// Première année de sa période, pour des périodes qui ne se recouvrent pas.
 fn periode(annee: i64) -> i64 {
     annee.div_euclid(ANS_PAR_TRANCHE) * ANS_PAR_TRANCHE
 }
@@ -155,10 +155,10 @@ pub struct Statistiques {
     pub population: Population,
     pub graphe: Arc<Graphe>,
     pub mesures: Mesures,
-    nes: Tranches,
-    morts: Tranches,
+    nes: Annees,
+    morts: Annees,
     /// Des mesures qui ont leur propre année.
-    propres: Table<&'static str, Tranches>,
+    propres: Table<&'static str, Annees>,
     chiffres: Mutex<Table<(&'static str, Filtre), Arc<Chiffres>>>,
     /// Celles du dernier filtre : une page demande ses mesures une à une.
     retenues: Mutex<Table<(Filtre, bool), Arc<Ensemble<Id>>>>,
@@ -166,22 +166,19 @@ pub struct Statistiques {
 
 impl Statistiques {
     pub fn nouvelles(population: Population, graphe: Arc<Graphe>, mesures: Mesures) -> Self {
-        let tranches = |lire: fn(&Carte) -> (Option<i64>, &str)| -> Tranches {
+        let annees = |lire: fn(&Carte) -> (Option<i64>, &str)| -> Annees {
             population
                 .personnes
                 .iter()
                 .map(|(p, d)| (*p, lire(d)))
                 .filter(|(_, (_, signe))| situee(signe))
-                .filter_map(|(p, (annee, _))| Some((p, periode(annee?))))
+                .filter_map(|(p, (annee, _))| Some((p, annee?)))
                 .collect()
         };
         Self {
-            nes: tranches(|d| (d.naissance, &d.signe_naissance)),
-            morts: tranches(|d| (d.deces, &d.signe_deces)),
-            propres: mesures
-                .iter()
-                .filter_map(|(nom, m)| Some((*nom, m.annees.as_ref()?.iter().map(|(e, a)| (*e, periode(*a))).collect())))
-                .collect(),
+            nes: annees(|d| (d.naissance, &d.signe_naissance)),
+            morts: annees(|d| (d.deces, &d.signe_deces)),
+            propres: mesures.iter().filter_map(|(nom, m)| Some((*nom, m.annees.clone()?))).collect(),
             population,
             graphe,
             mesures,
@@ -249,9 +246,13 @@ impl Statistiques {
         }
     }
 
-    /// Élément → première année de sa période, si sa date est assez sûre.
-    pub fn tranches(&self, nom: &str) -> &Tranches {
+    fn annees(&self, nom: &str) -> &Annees {
         self.propres.get(nom).unwrap_or(if self.mesure(nom).1.au_deces { &self.morts } else { &self.nes })
+    }
+
+    /// Première année de la période d'un élément.
+    pub fn tranche(&self, nom: &str, element: Id) -> Option<i64> {
+        self.annees(nom).get(&element).copied().map(periode)
     }
 
     pub fn libelle(&self, nom: &str, cle: &str) -> Libelle {
@@ -308,12 +309,12 @@ impl Statistiques {
 
     fn evolution(&self, nom: &str, elements: &[Element]) -> Vec<Point> {
         let mesure = self.mesure(nom).1;
-        let tranches = self.tranches(nom);
-        let dates = elements.iter().filter_map(|(e, _)| Some((*tranches.get(e)?, e)));
+        let annees = self.annees(nom);
+        let dates = || elements.iter().filter_map(|(e, _)| Some((*annees.get(e)?, e)));
         if let Some(nombres) = mesure.nombres.as_ref().filter(|n| !n.is_empty()) {
-            return evolutions::decrire(grouper(dates.map(|(t, e)| (t, nombres[e]))));
+            return evolutions::decrire(glisser(dates().map(|(a, e)| (a, nombres[e]))));
         }
-        let valeurs = grouper(dates.map(|(t, e)| (t, mesure.valeurs[e][0].clone())));
+        let valeurs = glisser(dates().map(|(a, e)| (a, mesure.valeurs[e][0].clone())));
         if mesure.en_parts { evolutions::repartir(valeurs) } else { evolutions::taux(valeurs) }
     }
 
@@ -356,12 +357,12 @@ impl Statistiques {
 
     /// Valeur la plus fréquente de chaque période, de la plus récente à la plus ancienne.
     fn periodes(&self, nom: &str, elements: &[Element]) -> Vec<Periode> {
-        let (valeurs, tranches) = (&self.mesure(nom).1.valeurs, self.tranches(nom));
+        let valeurs = &self.mesure(nom).1.valeurs;
         let mut comptes: Table<(i64, &Cle), usize> = Table::default();
         for (e, _) in elements {
-            if let Some(t) = tranches.get(e) {
+            if let Some(t) = self.tranche(nom, *e) {
                 for c in &valeurs[e] {
-                    *comptes.entry((*t, c)).or_default() += 1;
+                    *comptes.entry((t, c)).or_default() += 1;
                 }
             }
         }
@@ -377,13 +378,13 @@ impl Statistiques {
 
     /// Ce qu'un nombre a compté, du plus ancien au plus récent.
     pub fn lister(&self, nom: &str, filtre: &Filtre, critere: &Critere) -> Vec<Element> {
-        let (valeurs, communes, tranches) = (&self.mesure(nom).1.valeurs, &self.mesures["communes_naissance"].valeurs, self.tranches(nom));
+        let (valeurs, communes, annees) = (&self.mesure(nom).1.valeurs, &self.mesures["communes_naissance"].valeurs, self.annees(nom));
         let a = |valeurs: &Table<Id, Vec<Cle>>, element: Id, cle: &str| valeurs.get(&element).is_some_and(|v| v.iter().any(|c| &**c == cle));
         let mut trouves = self.elements(nom, filtre, critere.base);
         trouves.retain(|(e, p)| {
             critere.cle.is_none_or(|c| a(valeurs, *e, c))
                 && critere.commune.is_none_or(|c| a(communes, *p, c))
-                && critere.tranche.is_none_or(|t| tranches.get(e) == Some(&t))
+                && critere.tranche.is_none_or(|t| annees.get(e).is_some_and(|a| (t..t + ANS_PAR_TRANCHE).contains(a)))
         });
         let rang = |(e, p): &Element| {
             let d = &self.population.personnes[p];
@@ -397,12 +398,4 @@ impl Statistiques {
 fn premieres(mut lignes: Vec<Ligne>) -> Vec<Ligne> {
     lignes.truncate(LIGNES);
     lignes
-}
-
-fn grouper<V>(paires: impl Iterator<Item = (i64, V)>) -> Table<i64, Vec<V>> {
-    let mut groupes: Table<i64, Vec<V>> = Table::default();
-    for (tranche, v) in paires {
-        groupes.entry(tranche).or_default().push(v);
-    }
-    groupes
 }

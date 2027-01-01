@@ -1,4 +1,4 @@
-//! Évolutions par périodes de 50 ans : valeur centrale et étendue habituelle d'un âge ou d'un nombre d'enfants, part des enfants morts en bas âge,
+//! Évolutions par périodes glissantes de 50 ans, tous les 10 ans : valeur centrale et étendue habituelle d'un âge ou d'un nombre d'enfants, part des enfants morts en bas âge,
 //! part de chaque domaine d'activité.
 
 use serde::Serialize;
@@ -7,6 +7,9 @@ use super::libelles::Cle;
 use super::survie::Sort;
 use crate::tables::Table;
 
+/// Comme page/src/donnees/evolution.ts.
+pub const ANS_PAR_TRANCHE: i64 = 50;
+const PAS: i64 = 10;
 /// Valeurs, dans une période, pour en dire l'étendue.
 const ASSEZ: usize = 5;
 /// Centiles.
@@ -27,6 +30,25 @@ pub enum Point {
 /// `valeurs` : triées, au moins une.
 pub fn centile(valeurs: &[i64], rang: usize) -> i64 {
     valeurs[(valeurs.len() - 1).min(valeurs.len() * rang / 100)]
+}
+
+/// (Année, valeur) → première année de chaque période glissante, avec toutes les valeurs de ses cinquante ans : une valeur sert à cinq périodes. La
+/// première commence, et la dernière finit, avec les dates connues : aucune n'est à moitié vide, sauf si toutes les dates tiennent en une seule.
+pub fn glisser<V: Clone>(datees: impl Iterator<Item = (i64, V)>) -> Table<i64, Vec<V>> {
+    let datees: Vec<(i64, V)> = datees.map(|(annee, v)| (annee.div_euclid(PAS) * PAS, v)).collect();
+    let mut periodes: Table<i64, Vec<V>> = Table::default();
+    let Some((premiere, fin)) = datees.iter().map(|(d, _)| *d).min().zip(datees.iter().map(|(d, _)| *d).max()) else { return periodes };
+    let recul = ANS_PAR_TRANCHE - PAS;
+    let derniere = premiere.max(fin - recul);
+    for (dizaine, v) in datees {
+        for k in 0..=recul / PAS {
+            let tranche = dizaine - k * PAS;
+            if (premiere..=derniere).contains(&tranche) {
+                periodes.entry(tranche).or_default().push(v.clone());
+            }
+        }
+    }
+    periodes
 }
 
 fn par_periode<V>(mut valeurs: Table<i64, V>) -> impl Iterator<Item = (i64, V)> {
@@ -76,6 +98,23 @@ pub fn repartir(valeurs: Table<i64, Vec<Cle>>) -> Vec<Point> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 1803 à 1871 : trois périodes de cinquante ans, chacune avec tout ce qu'elle couvre ; en moins de cinquante ans, une seule.
+    #[test]
+    fn periodes_glissantes() {
+        let trier = |datees: &[(i64, i64)]| {
+            let mut periodes: Vec<(i64, Vec<i64>)> = glisser(datees.iter().copied()).into_iter().collect();
+            periodes.sort();
+            periodes
+        };
+        assert_eq!(
+            trier(&[(1803, 1), (1849, 2), (1850, 3), (1871, 4)]),
+            [(1800, vec![1, 2]), (1810, vec![2, 3]), (1820, vec![2, 3]), (1830, vec![2, 3, 4])]
+        );
+        assert_eq!(trier(&[(1848, 1), (1851, 2)]), [(1840, vec![1, 2])]);
+        assert_eq!(trier(&[(1700, 1), (1800, 2)]), [(1700, vec![1]), (1760, vec![2])]);
+        assert!(trier(&[]).is_empty());
+    }
 
     #[test]
     fn l_etendue_demande_assez_de_valeurs() {

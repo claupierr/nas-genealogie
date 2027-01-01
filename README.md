@@ -82,7 +82,7 @@ branche familiale, génération, domaine d'activité, durée de vie, âge au mar
 
 ![Carte : naissances et décès par lieu](docs/carte.png)
 
-![Statistiques : évolutions par 50 ans](docs/statistiques.png)
+![Statistiques : évolutions sur 50 ans glissants](docs/statistiques.png)
 
 La carte utilise les coordonnées présentes dans le fichier GEDCOM. Une commune sans position n'est pas dessinée : vous la placez dans
 « Vérifier les lieux », une fois pour toutes.

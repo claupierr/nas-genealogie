@@ -153,13 +153,13 @@ class Nombres(unittest.TestCase):
 
         siens, suite = self.de("petit"), self.de("jb", "descendants")
         self.assertEqual(self.lignes("durees", **siens), {"60": 2, "70": 1})   # 60, 64 et 77 ans (à quatre jours de ses 78)
-        self.assertEqual(points("durees", **siens), ((3, 3), [(1850, 3, 64)]))  # par année du décès
-        self.assertEqual(points("durees", **suite), ((1, 1), [(1850, 1, 64)]))
-        self.assertEqual(points("mariages", **siens), ((2, 3), [(1800, 2, 25)]))
-        self.assertEqual(points("enfants", **siens), ((2, 2), [(1800, 1, 3), (1850, 1, 1)]))  # à défaut d'union datée, le premier enfant
-        self.assertEqual(points("mortalite", **siens), ((2, 2), [(1800, 2, 100)]))  # frères et sœurs des ancêtres, jamais les ancêtres
-        self.assertEqual(points("mortalite", **suite), ((4, 4), [(1800, 3, 66.7), (1850, 1, 100)]))
-        self.assertEqual(points("durees", **siens, de=1870)[1], [(1850, 2, 77)])  # la période porte sur l'année du décès
+        self.assertEqual(points("durees", **siens), ((3, 3), [(1860, 3, 64)]))  # par année du décès : 1860, 1880 et 1890 tiennent en cinquante ans
+        self.assertEqual(points("durees", **suite), ((1, 1), [(1890, 1, 64)]))
+        self.assertEqual(points("mariages", **siens), ((2, 3), [(1820, 2, 25)]))
+        self.assertEqual(points("enfants", **siens), ((2, 2), [(1820, 2, 3)]))  # à défaut d'union datée, le premier enfant
+        self.assertEqual(points("mortalite", **siens), ((2, 2), [(1820, 2, 100)]))  # frères et sœurs des ancêtres, jamais les ancêtres
+        self.assertEqual(points("mortalite", **suite), ((4, 4), [(1820, 4, 75)]))
+        self.assertEqual(points("durees", **siens, de=1870)[1], [(1880, 2, 77)])  # la période porte sur l'année du décès
 
     def test_lignee(self):
         """Chacun une fois, même par deux chemins ; la personne elle-même n'est pas comptée. Les fiches des deux fichiers ne sont pas réunies ici."""

@@ -2,7 +2,7 @@
 
 ## Nouveautés de la v2.6.0
 
-- **Statistiques** : périodes de 50 ans au lieu de 25, dans les graphes, les onglets « Par période » et les listes.
+- **Statistiques** : les graphes d'évolution portent sur 50 ans glissants, avec un point tous les 10 ans, au lieu de périodes de 25 ans. Les onglets « Par période » et les listes vont de 50 ans en 50 ans.
 - **Statistiques** : un filtre de plus, la branche du fichier, comme dans l'arbre et la constellation.
 - **Statistiques** : la carte « Lieux de naissance » est retirée ; l'écran Carte montre ces lieux.
 

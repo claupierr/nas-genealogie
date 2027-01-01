@@ -6,7 +6,7 @@ export interface PointParts { tranche: number; n: number; parts: Record<string, 
 export type PointEmpile = PointParts & { etages: Map<string, [number, number]> };
 export interface Mots { unite?: string; qui: string; taux?: string }
 
-export const ANS_PAR_TRANCHE = 50;  // comme calculs/statistiques.rs
+export const ANS_PAR_TRANCHE = 50, PAS_GLISSANT = 10;  // périodes de 50 ans ; celles d'un graphe se recouvrent, tous les 10 ans (comme calculs/evolutions.rs)
 export const ASSEZ = 5;  // valeurs dans une période : en dessous, le point est creux et n'a pas de bande (comme calculs/evolutions.rs)
 const PAS = [1, 2, 5, 10, 20, 25, 50], GRADUATIONS = 4;
 
@@ -23,11 +23,14 @@ export function reperes(de: number, a: number) {
   return suite;
 }
 
+// Ce qu'un point occupe en largeur : les dix ans au milieu de sa période.
+export const colonne = (tranche: number): [number, number] => [tranche + (ANS_PAR_TRANCHE - PAS_GLISSANT) / 2, tranche + (ANS_PAR_TRANCHE + PAS_GLISSANT) / 2];
+
 // Suites de périodes voisines : un graphe s'interrompt où il en manque une.
 function grouper<P extends { tranche: number }>(points: P[]) {
   const suites: P[][] = [];
   for (const p of points) {
-    if (suites.length && p.tranche - suites.at(-1)!.at(-1)!.tranche === ANS_PAR_TRANCHE) suites.at(-1)!.push(p); else suites.push([p]);
+    if (suites.length && p.tranche - suites.at(-1)!.at(-1)!.tranche === PAS_GLISSANT) suites.at(-1)!.push(p); else suites.push([p]);
   }
   return suites;
 }
@@ -58,7 +61,7 @@ export function empiler(points: PointParts[], ordre: string[]) {
   return { ...bornes(points), valeurs, suites };
 }
 
-// Valeur dessinée à cet endroit, si la période en compte : entre deux périodes, l'aire de l'une peut déborder sur l'autre. avance : de 0 à 1 dans la période ; part : en %.
+// Valeur dessinée à cet endroit, si la période en compte : entre deux périodes, l'aire de l'une peut déborder sur l'autre. avance : de 0 à 1 dans sa colonne ; part : en %.
 export function toucher(suite: PointEmpile[], k: number, avance: number, part: number) {
   const p = suite[k], voisine = suite[avance < 0.5 ? k - 1 : k + 1] ?? p, poids = Math.abs(avance - 0.5);
   const trouvee = [...p.etages].find(([v, [, haut]]) => part <= haut * (1 - poids) + voisine.etages.get(v)![1] * poids)?.[0];

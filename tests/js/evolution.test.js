@@ -15,9 +15,9 @@ Deno.test('années : écart selon la longueur', () => {
 });
 
 Deno.test('bande : coupée où l’étendue est inconnue ou la période vide', () => {
-  const { de, a, bandes, sommet } = disposer([p(1600, 50, 30, 71), p(1650, 52, 31, 70), p(1700, 90), p(1750, 60, 40, 72), p(1850, 61, 40, 75)]);
-  assert.deepEqual([de, a, sommet], [1600, 1900, 100]);
-  assert.deepEqual(bandes.map((b) => b.map((q) => q.tranche)), [[1600, 1650], [1750], [1850]]);
+  const { de, a, bandes, sommet } = disposer([p(1700, 50, 30, 71), p(1710, 52, 31, 70), p(1720, 90), p(1730, 60, 40, 72), p(1750, 61, 40, 75)]);
+  assert.deepEqual([de, a, sommet], [1700, 1800, 100]);
+  assert.deepEqual(bandes.map((b) => b.map((q) => q.tranche)), [[1700, 1710], [1730], [1750]]);
 });
 
 Deno.test('texte d’un point', () => {
@@ -27,9 +27,9 @@ Deno.test('texte d’un point', () => {
 });
 
 Deno.test('aires : parts empilées jusqu’à 100 %, coupées à une période vide ; valeur touchée', () => {
-  const points = [{ tranche: 1700, n: 4, parts: { a: 1, c: 3 } }, { tranche: 1750, n: 2, parts: { c: 1, a: 1 } }, { tranche: 1850, n: 1, parts: { c: 1 } }];
+  const points = [{ tranche: 1700, n: 4, parts: { a: 1, c: 3 } }, { tranche: 1710, n: 2, parts: { c: 1, a: 1 } }, { tranche: 1730, n: 1, parts: { c: 1 } }];
   const { de, a, valeurs, suites } = empiler(points, ['c', 'b', 'a']);
-  assert.deepEqual([de, a, valeurs, suites.map((s) => s.map((q) => q.tranche))], [1700, 1900, ['c', 'a'], [[1700, 1750], [1850]]]);
+  assert.deepEqual([de, a, valeurs, suites.map((s) => s.map((q) => q.tranche))], [1700, 1780, ['c', 'a'], [[1700, 1710], [1730]]]);
   assert.deepEqual([...suites[0][0].etages], [['c', [0, 75]], ['a', [75, 100]]]);
   assert.deepEqual([toucher(suites[0], 0, 0.5, 74), toucher(suites[0], 0, 0.5, 76), toucher(suites[0], 0, 1, 70), toucher(suites[0], 0, 0, 74)], ['c', 'a', 'a', 'c']);
   assert.deepEqual([toucher(suites[1], 0, 0.9, 100), toucher(suites[1], 0, 0.9, 101)], ['c', undefined]);

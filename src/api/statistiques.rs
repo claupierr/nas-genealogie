@@ -167,8 +167,7 @@ pub fn lister(app: &Application, d: &Demande) -> Resultat<Reponse> {
 
 fn detailler(s: &Statistiques, mesure: &str, filtre: &Filtre, critere: &Critere, trouves: &[(Id, Id)], choisis: &Connection) -> Resultat<Details> {
     let toutes_periodes = critere.tranche.map(|_| s.lister(mesure, filtre, &Critere { tranche: None, ..*critere }));
-    let tranches = s.tranches(mesure);
-    let mut evolution = compter(toutes_periodes.as_deref().unwrap_or(trouves).iter().filter_map(|(e, _)| tranches.get(e).copied()));
+    let mut evolution = compter(toutes_periodes.as_deref().unwrap_or(trouves).iter().filter_map(|(e, _)| s.tranche(mesure, *e)));
     evolution.sort_unstable();
     let variantes = match critere.cle.zip(domaine_de(mesure)) {
         Some((cle, domaine)) => {

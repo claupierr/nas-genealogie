@@ -1,9 +1,9 @@
-// Graphes d'évolution, par périodes. Courbe : valeur centrale en trait net, étendue habituelle en fond clair. Aires : parts empilées jusqu'à 100 %.
+// Graphes d'évolution, par périodes glissantes. Courbe : valeur centrale en trait net, étendue habituelle en fond clair. Aires : parts empilées jusqu'à 100 %.
 // Toucher une période ouvre la liste de ce qu'elle compte ; dans les aires, celle de la valeur touchée.
 import type { MouseEvent, ReactNode } from 'react';
 import { useRef } from 'react';
 import type { Mots, Point, PointParts } from '../donnees/evolution.ts';
-import { ANS_PAR_TRANCHE, ASSEZ, dire, direParts, disposer, empiler, reperes, toucher } from '../donnees/evolution.ts';
+import { ANS_PAR_TRANCHE, ASSEZ, colonne, dire, direParts, disposer, empiler, reperes, toucher } from '../donnees/evolution.ts';
 import { periode } from '../donnees/statistiques.ts';
 import { annoncer } from './bulle.ts';
 import { cssDe } from './couleurs.ts';
@@ -31,7 +31,7 @@ function contour<P extends { tranche: number }>(suite: P[], x: Mesure, y: Mesure
 function Graphe<P extends { tranche: number }>({ nom, axes, points, textesDe, surClic, children }: {
   nom: string; axes: Axes; points: P[]; textesDe: (p: P) => string[]; surClic: (p: P, e: MouseEvent<HTMLElement>, graphe: DOMRect) => void; children: ReactNode;
 }) {
-  const { x, y } = placer(axes), graphe = useRef<SVGSVGElement>(null), valeurs = Array.from({ length: Math.floor(axes.sommet / axes.pas) + 1 }, (_, k) => k * axes.pas);
+  const { x, y } = placer(axes), largeur = ([debut, fin]: [number, number]) => x(fin) - x(debut), graphe = useRef<SVGSVGElement>(null), valeurs = Array.from({ length: Math.floor(axes.sommet / axes.pas) + 1 }, (_, k) => k * axes.pas);
   return (
     <div className="evolution" role="group" aria-label={nom}>
       <svg viewBox={`0 0 ${L} ${H}`} aria-hidden="true" ref={graphe}>
@@ -43,7 +43,7 @@ function Graphe<P extends { tranche: number }>({ nom, axes, points, textesDe, su
       {points.map((p) => {
         const textes = textesDe(p), { tranche } = p;
         return (
-          <Bouton key={tranche} data-tranche={tranche} aria-label={`${periode(tranche)} : ${textes.join(', ')}`} style={{ left: `${100 * x(tranche) / L}%`, width: `${100 * (x(tranche + ANS_PAR_TRANCHE) - x(tranche)) / L}%` }}
+          <Bouton key={tranche} data-tranche={tranche} aria-label={`${periode(tranche)} : ${textes.join(', ')}`} style={{ left: `${100 * x(colonne(tranche)[0]) / L}%`, width: `${100 * largeur(colonne(tranche)) / L}%` }}
             onClick={(e) => surClic(p, e, graphe.current!.getBoundingClientRect())} {...annoncer(periode(tranche), textes)} />
         );
       })}
@@ -55,10 +55,10 @@ function Graphe<P extends { tranche: number }>({ nom, axes, points, textesDe, su
 export function Courbe({ points, mots, surPeriode }: { points: Point[]; mots: Mots; surPeriode: (tranche: number) => void }) {
   const { bandes, ...axes } = disposer(points), { x, y } = placer(axes), milieu = (p: Point) => x(p.tranche + ANS_PAR_TRANCHE / 2);
   return (
-    <Graphe nom={`Évolution, par ${ANS_PAR_TRANCHE} ans`} axes={axes} points={points} textesDe={(p) => dire(p, mots)} surClic={(p) => surPeriode(p.tranche)}>
+    <Graphe nom={`Évolution, sur ${ANS_PAR_TRANCHE} ans glissants`} axes={axes} points={points} textesDe={(p) => dire(p, mots)} surClic={(p) => surPeriode(p.tranche)}>
       {bandes.map((bande) => <path key={bande[0].tranche} className="bande" d={contour(bande, x, y, (p) => [p.bas!, p.haut!])} />)}
       <path className="mediane" d={`M${suivre(points.map((p) => [milieu(p), y(p.valeur)]))}`} />
-      {points.map((p) => <circle key={p.tranche} className={p.n < ASSEZ ? 'creux' : ''} cx={milieu(p)} cy={y(p.valeur)} r={4.5} />)}
+      {points.filter((p) => p.n < ASSEZ || points.length === 1).map((p) => <circle key={p.tranche} className={p.n < ASSEZ ? 'creux' : ''} cx={milieu(p)} cy={y(p.valeur)} r={3.5} />)}
     </Graphe>
   );
 }
@@ -68,14 +68,14 @@ export function Aires({ points, ordre, qui, couleurDe, surPart }: { points: Poin
   const { de, a, valeurs, suites } = empiler(points, ordre), axes = { de, a, pas: 25, sommet: 100 }, { x, y } = placer(axes);
   const surClic = (p: PointParts, e: MouseEvent<HTMLElement>, graphe: DOMRect) => {
     const suite = suites.find((s) => s.some((q) => q.tranche === p.tranche))!, k = suite.findIndex((q) => q.tranche === p.tranche);
-    const colonne = e.currentTarget.getBoundingClientRect(), hauteur = (e.clientY - graphe.top) / graphe.height * H;
-    surPart(p.tranche, e.detail ? toucher(suite, k, (e.clientX - colonne.left) / colonne.width, 100 * (H - MARGES.bas - hauteur) / HAUTEUR) : undefined);  // detail nul : au clavier
+    const bouton = e.currentTarget.getBoundingClientRect(), hauteur = (e.clientY - graphe.top) / graphe.height * H;
+    surPart(p.tranche, e.detail ? toucher(suite, k, (e.clientX - bouton.left) / bouton.width, 100 * (H - MARGES.bas - hauteur) / HAUTEUR) : undefined);  // detail nul : au clavier
   };
   return (
-    <Graphe nom={`Parts, par ${ANS_PAR_TRANCHE} ans`} axes={axes} points={points} textesDe={(p) => direParts(p, qui)} surClic={surClic}>
+    <Graphe nom={`Parts, sur ${ANS_PAR_TRANCHE} ans glissants`} axes={axes} points={points} textesDe={(p) => direParts(p, qui)} surClic={surClic}>
       {suites.map((suite) => [
         ...valeurs.filter((v) => suite.some((p) => p.parts[v])).map((v) => <path key={`${suite[0].tranche} ${v}`} className="aire" fill={cssDe(couleurDe(v))} d={contour(suite, x, y, (p) => p.etages.get(v)!)} />),
-        ...suite.filter((p) => p.n < ASSEZ).map((p) => <rect key={p.tranche} className="voile" x={x(p.tranche)} y={MARGES.haut} width={x(p.tranche + ANS_PAR_TRANCHE) - x(p.tranche)} height={HAUTEUR} />)])}
+        ...suite.filter((p) => p.n < ASSEZ).map((p) => <rect key={p.tranche} className="voile" x={x(colonne(p.tranche)[0])} y={MARGES.haut} width={x(colonne(p.tranche)[1]) - x(colonne(p.tranche)[0])} height={HAUTEUR} />)])}
     </Graphe>
   );
 }
