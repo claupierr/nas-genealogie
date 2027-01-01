@@ -1,7 +1,6 @@
 // Légende d'une coloration, où se choisit la palette, et choix de la variable qui colore.
 import type { ReactNode } from 'react';
 import { useId, useMemo, useRef, useState } from 'react';
-import { limiter } from '../noyau/calcul.ts';
 import { useSession, useSombre } from '../noyau/crochets.ts';
 import { retenir } from '../noyau/session.ts';
 import type { Legende as Contenu, Lignee } from '../donnees/coloration.ts';
@@ -9,6 +8,7 @@ import { VARIABLES, colorer } from '../donnees/coloration.ts';
 import type { Filtres } from '../donnees/filtres.ts';
 import { retenue } from '../donnees/filtres.ts';
 import { CATEGORIES, DEGRADES } from '../donnees/palettes.ts';
+import { ancrer } from './ancrage.ts';
 import { Choix } from './champs.tsx';
 import { INCONNUE, cssDe, paletteChoisie } from './couleurs.ts';
 import { Bouton } from './elements.tsx';
@@ -40,12 +40,6 @@ const Puce = ({ nom, palettes }: { nom: string | null; palettes?: Palettes }) =>
 // Boîte des palettes, telle qu'à son ouverture : dégradés pour un nombre, couleurs distinctes pour des catégories.
 interface Ouverture { legende: Contenu; actuelle: string; place: { left: string; top: string; bottom: string } }
 
-// Sous la légende, ou au-dessus si elle est en bas de l'écran.
-function placer(touche: HTMLElement) {
-  const { left, top, bottom } = touche.getBoundingClientRect(), dessous = bottom < innerHeight / 2;
-  return { left: `${limiter(left, 8, innerWidth - LARGEUR - 8)}px`, top: dessous ? `${bottom + 8}px` : 'auto', bottom: dessous ? 'auto' : `${innerHeight - top + 8}px` };
-}
-
 // legende : celle de donnees/coloration.ts ; nom : de la variable. La toucher ouvre les palettes.
 export function Legende({ legende, nom }: { legende: Contenu; nom: string }) {
   useTeintes();
@@ -64,7 +58,7 @@ export function Legende({ legende, nom }: { legende: Contenu; nom: string }) {
         {gradient && inconnu && <li><Puce nom={null} />{inconnu}</li>}
       </ul>
       <div className="boite palettes" popover="auto" role="group" aria-label="Palettes de couleurs" id={id} ref={boite} style={ouverture?.place}
-        onBeforeToggle={(e) => { if (e.newState === 'open') setOuverture({ legende, actuelle: paletteChoisie(cle), place: placer(touche.current!) }); }}>
+        onBeforeToggle={(e) => { if (e.newState === 'open') setOuverture({ legende, actuelle: paletteChoisie(cle), place: ancrer(touche.current!, LARGEUR) }); }}>
         {ouverture && <Palettes {...ouverture} surChoix={(choix) => { boite.current!.hidePopover(); retenir(choix); }} />}
       </div>
     </>

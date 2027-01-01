@@ -1,6 +1,6 @@
 // Graphes d'évolution sans page (donnees/evolution.ts) : axes, bandes, textes.
 import assert from 'node:assert/strict';
-import { dire, direParts, disposer, empiler, graduer, reperes, toucher } from '../../page/src/donnees/evolution.ts';
+import { decouper, dire, direParts, disposer, empiler, graduer, reperes, toucher } from '../../page/src/donnees/evolution.ts';
 
 const p = (tranche, valeur, bas = null, haut = null, n = 9) => ({ tranche, valeur, bas, haut, n });
 
@@ -34,4 +34,10 @@ Deno.test('aires : parts empilées jusqu’à 100 %, coupées à une période vi
   assert.deepEqual([toucher(suites[0], 0, 0.5, 74), toucher(suites[0], 0, 0.5, 76), toucher(suites[0], 0, 1, 70), toucher(suites[0], 0, 0, 74)], ['c', 'a', 'a', 'c']);
   assert.deepEqual([toucher(suites[1], 0, 0.9, 100), toucher(suites[1], 0, 0.9, 101)], ['c', undefined]);
   assert.deepEqual(direParts(points[0], 'personne'), ['c : 75 % (3)', 'a : 25 % (1)', '4 personnes']);
+});
+
+Deno.test('courbe : en tirets où il y a peu de valeurs, et par-dessus une période absente', () => {
+  const p = (tranche, n) => ({ tranche, n, valeur: 1, bas: null, haut: null }), dire = (points) => decouper(points).map(({ sur, suite }) => [sur, suite.map((q) => q.tranche)]);
+  assert.deepEqual(dire([p(1700, 9), p(1710, 9), p(1720, 2), p(1730, 9), p(1740, 9), p(1760, 9)]), [[true, [1700, 1710]], [false, [1710, 1720, 1730]], [true, [1730, 1740]], [false, [1740, 1760]]]);
+  assert.deepEqual([dire([p(1700, 9)]), dire([p(1700, 2)]), dire([])], [[[true, [1700]]], [[false, [1700]]], []]);
 });

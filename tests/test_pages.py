@@ -1072,12 +1072,27 @@ class Pages(unittest.TestCase):
                     n.attendre("!document.querySelector('#liste').hidden && document.querySelectorAll('.comptees > li').length === window.compte")
                     self.assertTrue(n.evaluer("document.querySelector('#sous-titre').textContent.startsWith(String(window.compte))"))
 
+    def test_statistiques_explication(self):
+        """Aucune explication dans les cartes : elle s'ouvre sous le logo, entière dans l'écran, et se ferme en touchant ailleurs ; un logo sans explication n'est pas un bouton."""
+        for largeur, hauteur in ((1280, 860), (390, 844)):
+            with self.subTest(largeur=largeur):
+                n = self.ouvrir_statistiques("?personne=1-I6", largeur, hauteur)
+                self.assertEqual(n.evaluer("[...document.querySelectorAll('.carte-n:not(:has(button.pastille)) h2')].map((h) => h.textContent)"), ["Prénoms", "Noms de famille", "Lieux de décès"])
+                self.assertNotIn("de 10 ans en 10 ans", n.evaluer("document.querySelector('#cartes').innerText"))
+                n.cliquer("button.pastille")
+                n.attendre("document.querySelector('.explication:popover-open')")
+                texte, boite = n.evaluer("(() => { const e = document.querySelector('.explication:popover-open'), r = e.getBoundingClientRect(); return [e.innerText, [r.left, r.top, innerWidth - r.right, innerHeight - r.bottom]]; })()")
+                self.assertTrue(texte.startswith("Âge au décès") and "de 10 ans en 10 ans" in texte, texte)
+                self.assertGreaterEqual(min(boite), 0)
+                n.cliquer("#qui")
+                n.attendre("!document.querySelector('.explication:popover-open')")
+
     def test_statistiques_evolution(self):
-        """Cinq graphes ; toucher une période ouvre la liste de ce qu'elle compte."""
+        """Sept graphes ; toucher une période ouvre la liste de ce qu'elle compte."""
         n = self.ouvrir_statistiques("?personne=1-I6")  # Auguste : un enfant mort à un jour
         self.assertEqual(n.evaluer("[...document.querySelectorAll('.carte-n:has(.evolution) h2')].map((h) => h.textContent)"),
                          ["Âge au décès", "Mortalité avant 5 ans", "Âge au premier mariage", "Enfants par couple", "Fratrie", "Fratrie > 5 ans", "Domaines d’activité"])
-        for graphe in range(5):
+        for graphe in range(7):
             with self.subTest(graphe=graphe):
                 ici = f"document.querySelectorAll('.evolution')[{graphe}].querySelector('button')"
                 n.evaluer(f"document.querySelector('#fermer-liste').click(); window.compte = Number({ici}.ariaLabel.match(/(\\d+) \\p{{L}}+$/u)[1]); {ici}.click()")

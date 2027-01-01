@@ -108,7 +108,7 @@ export default function Statistiques() {
                 <div><h2 id="qui">{comptee && (seule ? nomComplet(seule) : 'Toute la base')}</h2>
                   {seule && <p className="discret" id="vie">{vie(seule)}</p>}
                   {seule && <p id="effectifs">{(['ascendants', 'descendants'] as const).map((moitie) => <Chiffre key={moitie} moitie={moitie} effectif={comptee![moitie]!} ouvrir={ouvrir} />)}</p>}
-                  <p className="discret" id="resume" role="status">{comptee && `${pluriel(comptee.personnes, 'personne')}. Choisir une ligne, un point ou un nombre pour voir la liste.`}</p></div>
+                  <p className="discret" id="resume" role="status">{comptee && `${pluriel(comptee.personnes, 'personne')}. Une ligne, un point ou un nombre ouvre sa liste ; un logo bleu, son explication.`}</p></div>
                 <Segments nom="Personnes comptées" cle="population" choix={[['lignee', comptee ? prenom(comptee.focus) : '…', 'Ascendants et descendants'], ['base', 'Toute la base']]} actif={sens}
                   surChoix={(s) => changerAdresse({ population: s === POPULATIONS[1] ? s : null, liste: null })} />
                 <BoutonFiltrer cles={FILTRES} />

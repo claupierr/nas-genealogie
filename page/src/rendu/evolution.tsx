@@ -3,13 +3,13 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { useRef } from 'react';
 import type { Mots, Point, PointParts } from '../donnees/evolution.ts';
-import { ANS_PAR_TRANCHE, ASSEZ, colonne, dire, direParts, disposer, empiler, reperes, toucher } from '../donnees/evolution.ts';
+import { ANS_PAR_TRANCHE, ASSEZ, colonne, decouper, dire, direParts, disposer, empiler, reperes, toucher } from '../donnees/evolution.ts';
 import { periode } from '../donnees/statistiques.ts';
 import { annoncer } from './bulle.ts';
 import { cssDe } from './couleurs.ts';
 import { Bouton } from './elements.tsx';
 
-const [L, H] = [340, 190], MARGES = { gauche: 32, droite: 10, haut: 10, bas: 24 }, SEULE = 6;  // SEULE : demi-largeur d'une bande sans voisine
+const [L, H] = [340, 190], MARGES = { gauche: 32, droite: 10, haut: 10, bas: 24 }, SEULE = 6;  // SEULE : demi-largeur de ce qui n'a pas de voisine
 const HAUTEUR = H - MARGES.haut - MARGES.bas;
 
 interface Axes { de: number; a: number; pas: number; sommet: number }
@@ -21,10 +21,16 @@ const suivre = (coins: number[][]) => coins.map(([u, v]) => `${u.toFixed(1)},${v
 const placer = ({ de, a, sommet }: Axes): { x: Mesure; y: Mesure } => (
   { x: (annee) => MARGES.gauche + (annee - de) / (a - de) * (L - MARGES.gauche - MARGES.droite), y: (v) => H - MARGES.bas - v / sommet * HAUTEUR });
 
-// Contour fermé entre les valeurs basse et haute de périodes voisines ; une période seule a une largeur à elle. bornesDe(p) : [basse, haute]
+// Coins de la ligne qui passe par ces périodes, en leur milieu ; une période seule a une largeur à elle. valeurDe(p)
+const ligne = <P extends { tranche: number }>(suite: P[], x: Mesure, y: Mesure, valeurDe: (p: P) => number) => suite.flatMap((p) => {
+  const milieu = x(p.tranche + ANS_PAR_TRANCHE / 2);
+  return (suite.length > 1 ? [milieu] : [milieu - SEULE, milieu + SEULE]).map((u) => [u, y(valeurDe(p))]);
+});
+
+// Contour fermé entre les valeurs basse et haute de périodes voisines. bornesDe(p) : [basse, haute]
 function contour<P extends { tranche: number }>(suite: P[], x: Mesure, y: Mesure, bornesDe: (p: P) => [number, number]) {
-  const milieu = (p: P) => x(p.tranche + ANS_PAR_TRANCHE / 2), bord = (p: P, cote: 0 | 1) => (suite.length > 1 ? [milieu(p)] : [milieu(p) - SEULE, milieu(p) + SEULE]).map((u) => [u, y(bornesDe(p)[cote])]);
-  return `M${suivre([...suite.flatMap((p) => bord(p, 1)), ...suite.flatMap((p) => bord(p, 0)).reverse()])}Z`;
+  const bord = (cote: 0 | 1) => ligne(suite, x, y, (p) => bornesDe(p)[cote]);
+  return `M${suivre([...bord(1), ...bord(0).reverse()])}Z`;
 }
 
 // Années en bas, valeurs à gauche, le dessin, puis un bouton par période, sur toute la hauteur. textesDe(p) ; surClic(p, e, graphe)
@@ -53,12 +59,11 @@ function Graphe<P extends { tranche: number }>({ nom, axes, points, textesDe, su
 
 // mots : voir donnees/evolution.ts ; surPeriode(tranche)
 export function Courbe({ points, mots, surPeriode }: { points: Point[]; mots: Mots; surPeriode: (tranche: number) => void }) {
-  const { bandes, ...axes } = disposer(points), { x, y } = placer(axes), milieu = (p: Point) => x(p.tranche + ANS_PAR_TRANCHE / 2);
+  const { bandes, ...axes } = disposer(points), { x, y } = placer(axes);
   return (
     <Graphe nom={`Évolution, sur ${ANS_PAR_TRANCHE} ans glissants`} axes={axes} points={points} textesDe={(p) => dire(p, mots)} surClic={(p) => surPeriode(p.tranche)}>
       {bandes.map((bande) => <path key={bande[0].tranche} className="bande" d={contour(bande, x, y, (p) => [p.bas!, p.haut!])} />)}
-      <path className="mediane" d={`M${suivre(points.map((p) => [milieu(p), y(p.valeur)]))}`} />
-      {points.filter((p) => p.n < ASSEZ || points.length === 1).map((p) => <circle key={p.tranche} className={p.n < ASSEZ ? 'creux' : ''} cx={milieu(p)} cy={y(p.valeur)} r={3.5} />)}
+      {decouper(points).map(({ sur, suite }) => <path key={suite[0].tranche} className={sur ? 'mediane' : 'mediane incertaine'} d={`M${suivre(ligne(suite, x, y, (p) => p.valeur))}`} />)}
     </Graphe>
   );
 }

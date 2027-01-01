@@ -2,19 +2,19 @@
 import { memo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { court, nombre } from '../noyau/format.ts';
-import { Picto } from '../noyau/pictos.tsx';
 import { couleurDomaine } from '../donnees/coloration.ts';
+import { POPULATIONS } from '../donnees/filtres.ts';
 import type { Bloc, CarteStat, Criteres, LigneStat, MesureRecue, VueStat } from '../donnees/statistiques.ts';
-import { distinguer, mesureDe, periode, phraseMoitie } from '../donnees/statistiques.ts';
+import { distinguer, expliquer, mesureDe, periode, phraseMoitie } from '../donnees/statistiques.ts';
 import { animerHauteur } from './animation.ts';
 import { LigneBarre } from './barres.tsx';
 import { Bouton, Discret } from './elements.tsx';
 import { Aires, Courbe } from './evolution.tsx';
+import { Pastille } from './explication.tsx';
 import { Legende, useTeintes } from './legende.tsx';
 
 const COURTE = 8;  // lignes avant « Voir plus » ; 5 quand la carte a deux parties
-const GLISSANT = 'Chaque point porte sur 50 ans, de 10 ans en 10 ans.', LECTURE = `${GLISSANT} Trait : la médiane. Fond clair : les 70 % du milieu (P15 à P85). Point creux : moins de 5 valeurs.`, LECTURE_TAUX = `En %. ${GLISSANT} Point creux : moins de 5 enfants.`,
-  LECTURE_PARTS = `En % des personnes. ${GLISSANT} Pâle : moins de 5 personnes.`, VIDE = 'Aucune donnée avec ces filtres.';
+const VIDE = 'Aucune donnée avec ces filtres.';
 const SEXES: Record<string, string> = { F: 'Femmes', M: 'Hommes' };
 const FIXES = /^(durees|mortalite|mariages|enfants|freres|survivants|distances|transmis_de|domaines)/;  // toujours montrées en entier
 
@@ -30,13 +30,12 @@ interface Propres { carte: CarteStat; reponse: ReponseCarte | null; attente: boo
 // attente : une nouvelle réponse est demandée ; ouvrir(criteres) : liste demandée ; surOption(tous) : « Tous les prénoms » basculé
 export const Carte = memo(function Carte({ carte, reponse, attente, adresseCarte, ouvrir, surOption }: Propres) {
   const [vue, setVue] = useState(carte.vues[0]), [etendue, setEtendue] = useState(false), element = useRef<HTMLElement>(null);
-  const { note } = carte, texteNote = typeof note === 'object' ? note[reponse?.sens ?? 'lignee'] : note;
   const premier = vue.blocs[0], donnees = (bloc: Bloc) => reponse!.mesures[mesureDe(bloc.mesure, reponse!.tousPrenoms)];
   const etendre = () => animerHauteur(element.current!, () => setEtendue(!etendue));
   return (
     <section className={attente ? 'carte carte-n attente-n' : 'carte carte-n'} aria-label={carte.titre} ref={element}>
       <div className="tete">
-        <span className="pastille" data-teinte="gris"><Picto nom={carte.picto} /></span>
+        <Pastille picto={carte.picto} titre={carte.titre} explication={expliquer(carte, reponse?.sens ?? POPULATIONS[0])} />
         <div><h2>{carte.titre}</h2><p className="discret">{reponse && <Phrase vue={vue} mesure={mesureDe(premier.mesure, reponse.tousPrenoms)} donnees={donnees(premier)} ouvrir={ouvrir} />}</p></div>
       </div>
       {carte.vues.length > 1 && (
@@ -52,7 +51,6 @@ export const Carte = memo(function Carte({ carte, reponse, attente, adresseCarte
           : premier.forme === 'aires' ? <Parts bloc={premier} donnees={donnees(premier)} titre={carte.titre} ouvrir={ouvrir} />
             : <Repartition vue={vue} donnees={donnees} tousPrenoms={reponse.tousPrenoms} etendue={etendue} etendre={etendre} ouvrir={ouvrir} />)}
       </div>
-      {note && <Discret>{texteNote}</Discret>}
       {(carte.ecritures || carte.surCarte) && (
         <p className="suite">
           {carte.surCarte && <Link to={adresseCarte}>Voir sur la carte</Link>}
@@ -98,7 +96,7 @@ function Repartition({ vue, donnees, tousPrenoms, etendue, etendre, ouvrir }: {
 
 function Evolution({ bloc: { mesure, mots }, donnees: { evolution: points }, ouvrir }: { bloc: Bloc; donnees: MesureRecue; ouvrir: Ouvrir }) {
   if (!points.length) return <Discret>{VIDE}</Discret>;
-  return <><Courbe points={points} mots={mots!} surPeriode={(tranche) => ouvrir({ mesure, tranche })} /><Discret>{mots!.taux ? LECTURE_TAUX : LECTURE}</Discret></>;
+  return <Courbe points={points} mots={mots!} surPeriode={(tranche) => ouvrir({ mesure, tranche })} />;
 }
 
 // Valeurs dans l'ordre du serveur ; les personnes sans date de naissance n'ont pas de période.
@@ -110,7 +108,6 @@ function Parts({ bloc: { mesure, mots }, donnees: { evolution: points, sections:
     <>
       <Aires points={points} ordre={presentes} qui={mots!.qui} couleurDe={couleurDomaine} surPart={(tranche, cle) => ouvrir({ mesure, cle, tranche })} />
       <Legende legende={{ classes: presentes.map((v) => [couleurDomaine(v), v]) }} nom={titre} />
-      <Discret>{LECTURE_PARTS}</Discret>
     </>
   );
 }

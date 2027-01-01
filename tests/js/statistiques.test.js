@@ -1,7 +1,7 @@
 // Statistiques sans page (donnees/statistiques.ts) : phrases, colonnes, titres, liste gardée dans l'adresse.
 import assert from 'node:assert/strict';
 import { enTitre } from '../../page/src/noyau/format.ts';
-import { CARTES, colonnes, distinguer, ecrireListe, lireListe, mesureDe, periode, phraseMoitie, titreListe, titreValeurs } from '../../page/src/donnees/statistiques.ts';
+import { CARTES, colonnes, distinguer, ecrireListe, expliquer, lireListe, mesureDe, periode, phraseMoitie, titreListe, titreValeurs } from '../../page/src/donnees/statistiques.ts';
 
 Deno.test('en tête de ligne', () => {
   assert.deepEqual(['maçon', 'LEFEBVRE', 'Les Portes-en-Ré', 'épicier'].map(enTitre), ['Maçon', 'Lefebvre', 'Les Portes-en-Ré', 'Épicier']);
@@ -17,6 +17,14 @@ Deno.test('périodes : celle en cours n’a pas de fin, les vides sont dessinée
 Deno.test('communes de même nom : le département les distingue', () => {
   const l = (libelle, precision) => ({ libelle, precision });
   assert.deepEqual(distinguer([l('Lyon', 'Rhône'), l('Aytré', 'Charente-Maritime'), l('Lyon', 'Yonne')]).map((x) => x.complement), ['Rhône', '', 'Yonne']);
+});
+
+Deno.test('explication : les signes du graphe, puis ce que la carte compte', () => {
+  const de = (titre, population = 'base') => expliquer(CARTES.find((c) => c.titre === titre), population), signes = (titre) => de(titre).reperes.map(([s]) => s);
+  assert.deepEqual(['Enfants par couple', 'Mortalité avant 5 ans', 'Domaines d’activité', 'Professions'].map(signes), [['trait', 'etendue', 'tirets'], ['trait', 'tirets'], ['voile'], []]);
+  assert.equal(de('Enfants par couple').reperes[2][1], 'Moins de 5 couples');
+  assert.deepEqual(['base', 'lignee'].map((p) => de('Mortalité avant 5 ans', p).lignes.length), [2, 3]);
+  assert.deepEqual(de('Prénoms'), { reperes: [], lignes: [] });
 });
 
 Deno.test('moitié : par sexe si les deux sont connus', () => {

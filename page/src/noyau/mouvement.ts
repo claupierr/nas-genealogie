@@ -2,7 +2,7 @@
 export const calme = matchMedia('(prefers-reduced-motion: reduce)');
 
 // Mêmes éléments que dans css/app.css, qui y rogne l'onde. Pas les cartes de l’arbre : leur repère « ×n » déborde.
-const ONDULABLES = 'nav a, .rond, .place, .plein, .contour, .segments button, .vues button, .proche, .lieu, .ligne-n, button.jeton, .flottant li button';
+const ONDULABLES = 'nav a, .rond, .place, .plein, .contour, .segments button, .vues button, .proche, .lieu, .ligne-n, button.jeton, button.pastille, .flottant li button';
 
 // Un cercle s'étend depuis le point d'appui, puis s'efface au relâchement. Un seul écouteur pour toute la page.
 export function activerOndulations() {

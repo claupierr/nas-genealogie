@@ -7,7 +7,7 @@ export type PointEmpile = PointParts & { etages: Map<string, [number, number]> }
 export interface Mots { unite?: string; qui: string; taux?: string }
 
 export const ANS_PAR_TRANCHE = 50, PAS_GLISSANT = 10;  // périodes de 50 ans ; celles d'un graphe se recouvrent, tous les 10 ans (comme calculs/evolutions.rs)
-export const ASSEZ = 5;  // valeurs dans une période : en dessous, le point est creux et n'a pas de bande (comme calculs/evolutions.rs)
+export const ASSEZ = 5;  // valeurs dans une période : en dessous, la courbe est en tirets et n'a pas de bande (comme calculs/evolutions.rs)
 const PAS = [1, 2, 5, 10, 20, 25, 50], GRADUATIONS = 4;
 
 // Axe des valeurs, de zéro à un compte rond.
@@ -40,6 +40,16 @@ const bornes = (points: { tranche: number }[]) => ({ de: points[0].tranche, a: p
 // points : ceux du serveur, { tranche, n, valeur, bas, haut }, dans l'ordre. bandes : suites dont l'étendue est connue.
 export function disposer(points: Point[]) {
   return { ...bornes(points), bandes: grouper(points.filter((q) => q.bas !== null)), ...graduer(Math.max(...points.map((p) => p.haut ?? p.valeur))) };
+}
+
+// Morceaux de la courbe, chacun repartant du dernier point du précédent : `sur` entre deux périodes voisines qui ont assez de valeurs. Un point seul fait un morceau.
+export function decouper(points: Point[]) {
+  const assez = (p: Point) => p.n >= ASSEZ, morceaux: { sur: boolean; suite: Point[] }[] = points.length === 1 ? [{ sur: assez(points[0]), suite: points }] : [];
+  for (const [k, p] of points.slice(1).entries()) {
+    const avant = points[k], sur = assez(avant) && assez(p) && p.tranche - avant.tranche === PAS_GLISSANT;
+    if (morceaux.at(-1)?.sur === sur) morceaux.at(-1)!.suite.push(p); else morceaux.push({ sur, suite: [avant, p] });
+  }
+  return morceaux;
 }
 
 // Ce que dit un point, une ligne par idée. mots : { unite, qui, taux }.

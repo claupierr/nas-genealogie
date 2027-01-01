@@ -2,7 +2,7 @@
 import { enTitre } from '../noyau/format.ts';
 import type { NomPicto } from '../noyau/pictos.tsx';
 import type { Mots, Point, PointParts } from './evolution.ts';
-import { ANS_PAR_TRANCHE } from './evolution.ts';
+import { ANS_PAR_TRANCHE, ASSEZ, PAS_GLISSANT } from './evolution.ts';
 
 export interface LigneStat { cle: string; libelle: string; precision: string; n: number; tranche?: number; depuis?: [number, string] | null; complement?: string }
 interface Section { sexe: string | null; lignes: LigneStat[]; periodes?: LigneStat[]; anciennete?: LigneStat[] }
@@ -12,7 +12,7 @@ export interface MesureRecue {
 type Compteur = 'differents' | 'connus' | 'base';
 export interface Bloc { mesure: string; titre?: string; forme?: 'evolution' | 'aires' | 'periodes' | 'anciennete'; mots?: Mots }
 export interface VueStat { nom?: string; phrase: (string | { nombre: Compteur })[]; moitie?: { tous: string; suite: string }; blocs: Bloc[] }
-export interface CarteStat { titre: string; picto: NomPicto; note?: string | Record<string, string>; ecritures?: string; option?: boolean; surCarte?: boolean; vues: VueStat[] }
+export interface CarteStat { titre: string; picto: NomPicto; note?: string[] | Record<string, string[]>; ecritures?: string; option?: boolean; surCarte?: boolean; vues: VueStat[] }
 export type Criteres = Record<string, string | number | null | undefined>;
 
 export const periode = (tranche: number, cetteAnnee = new Date().getFullYear()) => (tranche + ANS_PAR_TRANCHE > cetteAnnee ? `depuis ${tranche}` : `${tranche} – ${tranche + ANS_PAR_TRANCHE - 1}`);
@@ -26,30 +26,30 @@ const recu = (quoi: string) => [CONNUS, ' personnes sur ', BASE, ` ont ${quoi} d
 
 const evolue = (mesure: string, mots: Mots): Bloc => ({ mesure, forme: 'evolution', mots });
 // Règle du serveur : calculs/survie.rs.
-const SANS_AGE = 'Un enfant dont l’âge au décès est inconnu compte comme mort avant 5 ans, sauf preuve du contraire : une union, un enfant, un métier, des dates éloignées.';
+const SANS_AGE = 'Âge au décès inconnu : compté comme mort avant 5 ans, sauf preuve du contraire (union, enfant, métier, dates éloignées).';
 
 // vue : { nom, phrase, blocs: [{ mesure, titre, forme }] } ; forme : 'evolution' (un graphe ; mots : voir donnees/evolution.ts), 'aires' (la part de chaque valeur, période par période), 'periodes' (la première valeur de chaque période), 'anciennete' (première apparition), sinon les plus fréquentes.
-// note : un texte, ou un par population comptée.
+// note : ce que la carte compte, en phrases courtes, ou par population comptée.
 export const CARTES: CarteStat[] = [
-  { titre: 'Âge au décès', picto: 'duree', note: 'À partir de 5 ans : plus tôt, un décès compte dans la mortalité avant 5 ans.', vues: [
+  { titre: 'Âge au décès', picto: 'duree', note: ['À partir de 5 ans : plus tôt, un décès compte dans « Mortalité avant 5 ans ».'], vues: [
     { nom: 'Évolution', phrase: connus('Connu'), blocs: [evolue('durees', { unite: 'an', qui: 'personne' })] },
     { nom: 'Répartition', phrase: connus('Connu'), moitie: { tous: 'ont vécu', suite: 'ans' }, blocs: [{ mesure: 'durees' }] }] },
-  { titre: 'Mortalité avant 5 ans', picto: 'deces', note: { lignee: `Un ancêtre n’est jamais mort enfant : on compte ici les frères et sœurs des ancêtres, et les descendants. ${SANS_AGE}`, base: SANS_AGE }, vues: [
+  { titre: 'Mortalité avant 5 ans', picto: 'deces', note: { lignee: ['Un ancêtre n’est jamais mort enfant : on compte donc ses frères et sœurs, et les descendants.', SANS_AGE], base: [SANS_AGE] }, vues: [
     { nom: 'Évolution', phrase: COMPTES, blocs: [evolue('mortalite', { qui: 'enfant', taux: 'morts avant 5 ans' })] },
     { nom: 'Répartition', phrase: COMPTES, blocs: [{ mesure: 'mortalite' }] }] },
   { titre: 'Âge au premier mariage', picto: 'mariage', vues: [
     { nom: 'Évolution', phrase: connus('Connu'), blocs: [evolue('mariages', { unite: 'an', qui: 'personne' })] },
     { nom: 'Répartition', phrase: connus('Connu'), moitie: { tous: 'avaient', suite: 'ans' }, blocs: [{ mesure: 'mariages' }] }] },
-  { titre: 'Enfants par couple', picto: 'personnes', note: 'Seuls comptent les enfants présents dans l’arbre.', vues: [
+  { titre: 'Enfants par couple', picto: 'personnes', note: ['Seuls comptent les enfants présents dans l’arbre.'], vues: [
     { nom: 'Évolution', phrase: AU_MOINS_UN, blocs: [evolue('enfants', { unite: 'enfant', qui: 'couple' })] },
     { nom: 'Répartition', phrase: AU_MOINS_UN, blocs: [{ mesure: 'enfants' }] }] },
-  { titre: 'Fratrie', picto: 'personnes', note: 'Pour chaque personne : elle et ses frères et sœurs, demis compris. Une personne morte avant 5 ans compte dans la fratrie des autres, sans avoir la sienne.', vues: [
+  { titre: 'Fratrie', picto: 'personnes', note: ['Pour chaque personne : elle, ses frères et ses sœurs, demis compris.', 'Une personne morte avant 5 ans compte dans la fratrie des autres, mais n’a pas la sienne.'], vues: [
     { nom: 'Évolution', phrase: connus('Parents connus'), blocs: [evolue('freres', { unite: 'enfant', qui: 'personne' })] },
     { nom: 'Répartition', phrase: connus('Parents connus'), blocs: [{ mesure: 'freres' }] }] },
-  { titre: 'Fratrie > 5 ans', picto: 'personnes', note: `Ceux de la fratrie qui ont dépassé 5 ans, la personne comprise. ${SANS_AGE}`, vues: [
+  { titre: 'Fratrie > 5 ans', picto: 'personnes', note: ['Ceux de la fratrie qui ont dépassé 5 ans, la personne comprise.', SANS_AGE], vues: [
     { nom: 'Évolution', phrase: connus('Parents connus'), blocs: [evolue('survivants', { unite: 'enfant', qui: 'personne' })] },
     { nom: 'Répartition', phrase: connus('Parents connus'), blocs: [{ mesure: 'survivants' }] }] },
-  { titre: 'Domaines d’activité', picto: 'metier', note: 'Chacun compte une fois, pour sa première profession connue. Périodes : par année de naissance.', vues: [
+  { titre: 'Domaines d’activité', picto: 'metier', note: ['Chacun compte une fois, pour sa première profession connue, à son année de naissance.'], vues: [
     { phrase: connus('Profession connue'), blocs: [{ mesure: 'activites', forme: 'aires', mots: { qui: 'personne' } }] }] },
   { titre: 'Prénoms', picto: 'prenom', ecritures: 'prenoms', option: true, vues: [
     { nom: 'Les plus portés', phrase: varies('connus'), blocs: [{ mesure: 'prenoms' }] },
@@ -59,7 +59,7 @@ export const CARTES: CarteStat[] = [
     { nom: 'Les plus fréquents', phrase: varies('connus'), blocs: [{ mesure: 'noms' }] },
     { nom: 'Les plus anciens', phrase: varies('connus'), blocs: [{ mesure: 'noms', forme: 'anciennete' }] },
     { nom: 'Par période', phrase: varies('connus'), blocs: [{ mesure: 'noms', forme: 'periodes' }] }] },
-  { titre: 'Professions', picto: 'metier', ecritures: 'metiers', note: 'Une personne qui a exercé plusieurs métiers compte dans chacun.', vues: [
+  { titre: 'Professions', picto: 'metier', ecritures: 'metiers', note: ['Une personne qui a exercé plusieurs métiers compte dans chacun.'], vues: [
     { nom: 'Les plus fréquentes', phrase: varies('connus'), blocs: [{ mesure: 'metiers' }] },
     { nom: 'Par domaine', phrase: connus('Profession connue'), blocs: [{ mesure: 'domaines' }] },
     { nom: 'Par période', phrase: varies('connus'), blocs: [{ mesure: 'metiers', forme: 'periodes' }] },
@@ -70,6 +70,17 @@ export const CARTES: CarteStat[] = [
     { nom: 'Par période', phrase: varies('connus'), blocs: [{ mesure: 'communes_deces', forme: 'periodes' }] },
     { nom: 'Distance', phrase: connus('Distance entre naissance et décès connue'), blocs: [{ mesure: 'distances' }] }] },
 ];
+
+// Ce qui explique une carte : les signes de son graphe (dessinés dans css/app.css), puis des phrases. Le même dans toutes ses vues.
+export interface Explication { reperes: [signe: 'trait' | 'etendue' | 'tirets' | 'voile', texte: string][]; lignes: string[] }
+export function expliquer({ note = [], vues }: CarteStat, population: string): Explication {
+  const graphe = vues.flatMap((v) => v.blocs).find((b) => b.mots), notes = Array.isArray(note) ? note : note[population];
+  if (!graphe) return { reperes: [], lignes: notes };
+  const { taux, qui } = graphe.mots!, peu = `Moins de ${ASSEZ} ${qui}s`;
+  const reperes: Explication['reperes'] = graphe.forme === 'aires' ? [['voile', peu]] : taux ? [['trait', `Enfants ${taux}, en %`], ['tirets', peu]]
+    : [['trait', 'Médiane : la moitié au-dessus, la moitié en dessous'], ['etendue', 'Les 70 % du milieu'], ['tirets', peu]];
+  return { reperes, lignes: [`Calculé sur ${ANS_PAR_TRANCHE} ans, de ${PAS_GLISSANT} ans en ${PAS_GLISSANT} ans.`, ...notes] };
+}
 
 // L'option « Tous les prénoms » a ses propres mesures.
 const AVEC_TOUS = new Set(['prenoms', 'transmis', 'transmis_de']);
