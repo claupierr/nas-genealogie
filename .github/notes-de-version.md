@@ -3,6 +3,7 @@
 ## Nouveautés de la v2.5.0
 
 - **Constellation, « Enfants par couple »** : corrigé. Le nombre écrit dans une bulle, et sa couleur, étaient faux ; l'arbre, lui, était juste.
+- **Arbre, de près** : le nombre qui donne sa couleur à une carte (durée de vie, enfants, consanguinité…) s'écrit dans une pastille, sous les dates.
 - **Frères et sœurs** : deux couleurs de plus dans l'arbre et la constellation, leur nombre et celui de ceux qui ont dépassé 5 ans. La fiche dit les deux et montre aussi les demi-frères et demi-sœurs.
 - ⚠️ **Mortalité avant 5 ans** : un âge au décès inconnu compte maintenant comme un décès avant 5 ans, sauf preuve du contraire (une union, un enfant, un métier, des dates éloignées). Les taux sont donc nettement plus élevés qu'avant.
 - **Consanguinité** en pour cent, à deux décimales : 6,25 % pour un enfant de cousins germains, au lieu de 1/16.

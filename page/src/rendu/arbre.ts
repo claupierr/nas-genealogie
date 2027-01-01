@@ -16,6 +16,8 @@ interface Place { carte: Carte; x: number; y: number; x0: number; y0: number; no
 interface LienPlace { cle: string; haut: Place; dx: number; bas: Place; de: PersonneLiee | null; sautees: number; nouveau: boolean; evident: boolean; estompe: boolean }
 
 export const LISIBLE = 0.3;  // échelle en deçà de laquelle les cartes sont des rectangles
+const ECHELLE_VALEURS = 0.8;  // à partir de laquelle le nombre qui colore s'écrit sous la carte
+const PASTILLE = 20;         // ce dont il dépasse de la carte (.valeur, css/app.css)
 const MARGE = 150;           // pixels autour de l'écran où les cartes sont déjà prêtes
 const ESTOMPE = 0.25;       // comme .en-retrait (css/app.css)
 const REPERE = 9;            // rayon minimal du repère autour d'une personne mise en avant, vue de loin
@@ -111,6 +113,7 @@ export class DessinArbre extends ToileLignee {
     if (!this.places.size || !this.canvas.width) return;
     if (this.lireCouleurs()) for (const p of this.places.values()) if (p.element) this.#peindre(p);  // le thème vient de changer
     const { vue } = this, e = vue.echelle, lisible = e >= LISIBLE;
+    this.couche.classList.toggle('de-pres', e >= ECHELLE_VALEURS);
     this.couche.style.transform = `translate(${vue.x}px, ${vue.y}px) scale(${e})`;
     const x1 = (-MARGE - vue.x) / e, x2 = (this.l + MARGE - vue.x) / e, y1 = (-MARGE - vue.y) / e, y2 = (this.h + MARGE - vue.y) / e;
     const visibles: Place[] = [];
@@ -158,6 +161,9 @@ export class DessinArbre extends ToileLignee {
     const nomCouleur = this.coloration.de(personne);
     element.style.setProperty('--teinte', this.teinte(nomCouleur));
     element.classList.toggle('sans-valeur', nomCouleur === null);
+    const valeur = element.querySelector<HTMLElement>('.valeur')!;
+    valeur.textContent = this.coloration.dire?.(personne) ?? '';
+    valeur.style.color = nomCouleur === null ? '' : this.encre(this.teinte(nomCouleur));
   }
 
   #remplir(place: Place) {
@@ -172,7 +178,6 @@ export class DessinArbre extends ToileLignee {
       element.replaceChildren(creer('b', { textContent: 'Inconnu' }), creer('span', { textContent: c.role ?? '' }));
       return;
     }
-    this.#peindre(place);
     element.dataset.ref = p.ref;
     element.title = `${nomComplet(p)}, ${vie(p)}`;
     element.onclick = () => this.surChoix(p.ref);
@@ -180,14 +185,16 @@ export class DessinArbre extends ToileLignee {
       creer('b', { textContent: prenom(p) }), creer('span', { textContent: nom(p) }),
       creer('small', { textContent: annees(p), className: p.signe_naissance === 'est' ? 'estimee' : '' }),
       ...(c.numero ? [creer('em', { className: 'numero', textContent: String(c.numero), title: `Personne ${c.numero}` })] : []),
-      ...(c.places > 1 ? [creer('em', { className: 'implexe', textContent: `×${c.places}`, title: `Présent à ${c.places} places de l’arbre` })] : []));
+      ...(c.places > 1 ? [creer('em', { className: 'implexe', textContent: `×${c.places}`, title: `Présent à ${c.places} places de l’arbre` })] : []),
+      creer('em', { className: 'valeur' }));
+    this.#peindre(place);
   }
 
   // --- Canvas ---
 
   #liens(x1: number, x2: number, y1: number, y2: number) {
     const { ctx, vue } = this, e = vue.echelle, traces = new Map<string, Trace>(), X = (x: number) => vue.x + x * e, Y = (y: number) => vue.y + y * e;
-    const ponts: { x: number; y: number; l: number; sautees: number; opacite: number }[] = [];
+    const sousPastille = e >= ECHELLE_VALEURS && this.coloration.dire ? PASTILLE : 0, ponts: { x: number; y: number; l: number; sautees: number; opacite: number }[] = [];
     const ajouter = (lien: LienPlace, opacite: number) => {
       const { haut, bas } = lien, xh = haut.x + lien.dx, yh = haut.y + haut.carte.h / 2, haute = haut.carte.passage ? haut.y - haut.carte.h / 2 : yh, xb = bas.x, yb = bas.y - bas.carte.h / 2;
       if (Math.max(xh, xb) < x1 || Math.min(xh, xb) > x2 || Math.max(yh, yb) < y1 || Math.min(haute, yb) > y2) return;
@@ -197,7 +204,7 @@ export class DessinArbre extends ToileLignee {
       let trace = traces.get(cle);
       if (!trace) traces.set(cle, trace = { chemin: new Path2D(), nomCouleur, epaisseur: lien.evident ? Math.max(2.5, 5 * e) : Math.max(0.4, 2 * e),
         opacite: opacite * (e < LISIBLE && !lien.evident ? 0.6 : 1), pointille, devant: lien.evident });
-      if (pointille && !haut.carte.relais) ponts.push({ x: X(haut.carte.generation < 0 ? xh : xb), y: haut.carte.generation < 0 ? Y(yh) + 13 : Y(yb) - 13, l: (lien.dx ? 2 : 1) * haut.carte.l * e, sautees: lien.sautees, opacite });
+      if (pointille && !haut.carte.relais) ponts.push({ x: X(haut.carte.generation < 0 ? xh : xb), y: haut.carte.generation < 0 ? Math.min(Y(yh + sousPastille) + 13, Y(yb) - 9) : Y(yb) - 13, l: (lien.dx ? 2 : 1) * haut.carte.l * e, sautees: lien.sautees, opacite });
       trace.chemin.moveTo(X(xh), Y(haute));
       if (haute !== yh) trace.chemin.lineTo(X(xh), Y(yh));
       trace.chemin.bezierCurveTo(X(xh), m, X(xb), m, X(xb), Y(yb));

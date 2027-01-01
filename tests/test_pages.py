@@ -852,6 +852,32 @@ class Pages(unittest.TestCase):
         bornes = "(() => { const i = [...document.querySelectorAll('.legende .degrade i')].map((e) => e.textContent); return [i[0], i.at(-1)]; })()"
         self.assertEqual(n.evaluer(bornes), ["0", "5"])
 
+    def test_arbre_valeurs(self):
+        """De près, à la souris comme au doigt, le nombre qui colore s'écrit sous la carte ; de loin, sans valeur, ou pour une branche, rien."""
+        ecrites = """Object.fromEntries([...document.querySelectorAll('.personne[data-ref] > .valeur')].filter((e) => e.offsetHeight)
+            .map((e) => [e.parentElement.dataset.ref, e.textContent]))"""
+        self.session(coloration="duree")
+        for largeur, hauteur in ((1280, 860), (390, 844)):
+            n = self.ouvrir("?personne=1-I3", largeur, hauteur)
+            x, y = n.evaluer("(() => { const b = document.querySelector('.centrale').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()")
+            if largeur > 400:
+                n.molette(x, y, -300)
+            else:
+                n.pincer(x, y, 60, 180)
+            n.attendre(f"({ecrites})['1-I1'] === '75'")
+            lues = n.evaluer(ecrites)
+            self.assertFalse({"1-I3", "1-I14"} & set(lues), lues)  # Émile, vivant ; sans décès connu
+            self.assertTrue(all(v.isdigit() for v in lues.values()), lues)
+            if largeur > 400:
+                self.choisir_couleur(n, "consanguinite")
+                n.attendre(f"JSON.stringify({ecrites}) === '{{\"1-I1\":\"1,56\"}}'")
+                self.choisir_couleur(n, "branche")
+                n.attendre(f"JSON.stringify({ecrites}) === '{{}}'")
+                self.choisir_couleur(n, "duree")
+                n.attendre(f"({ecrites})['1-I1'] === '75'")
+                n.molette(x, y, 900)
+                n.attendre(f"document.querySelector('.personne') && JSON.stringify({ecrites}) === '{{}}'")
+
     def choisir_palette(self, n, palette, legende=".legende"):
         n.evaluer(f"document.querySelector('{legende} button').scrollIntoView({{ block: 'center' }})")
         n.cliquer(f"{legende} button")

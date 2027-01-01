@@ -160,6 +160,11 @@ summary { min-height: 32px; line-height: 32px; color: var(--texte-2); cursor: po
 .numero { position: absolute; left: 50%; bottom: -16px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: var(--texte); color: var(--surface); font-size: 13px; font-style: normal; font-weight: 700; line-height: 22px; }
 .implexe { position: absolute; right: -6px; top: -6px; padding: 0 6px; border-radius: 10px; background: var(--texte); color: var(--surface); font-size: 12px; font-style: normal; font-weight: 700; line-height: 20px; }
 .gauche > .implexe { right: auto; left: -6px; }
+/* nombre qui colore, de près : sur sa couleur, à cheval sur le bord du bas ; à côté du numéro d'une personne à relier */
+.valeur { display: none; position: absolute; left: 50%; bottom: -18px; min-width: 28px; padding: 0 7px; border-radius: 11px; background: var(--teinte); box-shadow: 0 0 0 2px var(--surface); font-size: 13px; font-style: normal; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 21px; white-space: nowrap; transform: translateX(-50%); }
+.de-pres .valeur:not(:empty) { display: block; }
+.numero ~ .valeur { bottom: -16px; left: calc(50% + 14px); transform: none; }
+.centrale > .valeur { background: var(--texte); color: var(--surface) !important; }  /* la carte du centre est dorée, quelle que soit sa valeur */
 .commandes { position: absolute; inset: 12px 12px 12px auto; justify-content: flex-end; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
 .commandes button { pointer-events: auto; }
 .commandes > .ronds { display: flex; flex: 0 1 auto; flex-flow: column wrap-reverse; place-content: flex-start flex-end; gap: 8px; min-height: 44px; }  /* trop peu de hauteur : une seconde colonne, à gauche */
