@@ -1090,7 +1090,7 @@ class Pages(unittest.TestCase):
         """Quatre graphes, dont deux à plusieurs vues ; toucher une période ouvre la liste de ce qu'elle compte."""
         n = self.ouvrir_statistiques("?personne=1-I6")  # Auguste : un enfant mort à un jour
         self.assertEqual(n.evaluer("[...document.querySelectorAll('.carte-n:has(.evolution) h2')].map((h) => h.textContent)"),
-                         ["Âge", "Mortalité avant 5 ans", "Nombre d’enfants", "Domaines d’activité"])
+                         ["Âge", "Nombre d’enfants", "Mortalité avant 5 ans", "Domaines d’activité"])
         self.assertEqual(n.evaluer("[...document.querySelectorAll('.carte-n:has(.evolution) .vues button')].map((b) => b.textContent)"), ["Au décès", "Au premier mariage", "Par couple", "Fratrie", "Fratrie > 5 ans"])
         for graphe, vue in ((0, 0), (0, 1), (1, 0), (2, 2), (2, 3), (2, 4), (3, 0)):
             with self.subTest(graphe=graphe, vue=vue):

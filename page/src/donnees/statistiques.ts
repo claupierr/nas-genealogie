@@ -30,13 +30,13 @@ export const CARTES: CarteStat[] = [
   { titre: 'Âge', picto: 'duree', vues: [
     { nom: 'Au décès', phrase: connus('Connu'), note: ['À partir de 5 ans : plus tôt, un décès compte dans « Mortalité avant 5 ans ».'], blocs: [evolue('durees', { unite: 'an', qui: 'personne' })] },
     { nom: 'Au premier mariage', phrase: connus('Connu'), blocs: [evolue('mariages', { unite: 'an', qui: 'personne' })] }] },
-  { titre: 'Mortalité avant 5 ans', picto: 'deces', note: { lignee: ['Un ancêtre n’est jamais mort enfant : on compte donc ses frères et sœurs, et les descendants.', SANS_AGE], base: [SANS_AGE] }, vues: [
-    { phrase: COMPTES, blocs: [evolue('mortalite', { qui: 'enfant', taux: 'morts avant 5 ans' })] }] },
   { titre: 'Nombre d’enfants', picto: 'personnes', vues: [
     { nom: 'Par couple', phrase: AU_MOINS_UN, note: ['Seuls comptent les enfants présents dans l’arbre.'], blocs: [evolue('enfants', { unite: 'enfant', qui: 'couple' })] },
     { nom: 'Fratrie', phrase: connus('Parents connus'), note: ['Pour chaque personne : elle, ses frères et ses sœurs, demis compris.', 'Une personne morte avant 5 ans compte dans la fratrie des autres, mais n’a pas la sienne.'],
       blocs: [evolue('freres', { unite: 'enfant', qui: 'personne' })] },
     { nom: 'Fratrie > 5 ans', phrase: connus('Parents connus'), note: ['Ceux de la fratrie qui ont dépassé 5 ans, la personne comprise.', SANS_AGE], blocs: [evolue('survivants', { unite: 'enfant', qui: 'personne' })] }] },
+  { titre: 'Mortalité avant 5 ans', picto: 'deces', note: { lignee: ['Un ancêtre n’est jamais mort enfant : on compte donc ses frères et sœurs, et les descendants.', SANS_AGE], base: [SANS_AGE] }, vues: [
+    { phrase: COMPTES, blocs: [evolue('mortalite', { qui: 'enfant', taux: 'morts avant 5 ans' })] }] },
   { titre: 'Domaines d’activité', picto: 'metier', note: ['Chacun compte une fois, pour sa première profession connue, à son année de naissance.'], vues: [
     { phrase: connus('Profession connue'), blocs: [{ mesure: 'activites', forme: 'aires', mots: { qui: 'personne' } }] }] },
   { titre: 'Professions', picto: 'metier', ecritures: 'metiers', note: ['Une personne qui a exercé plusieurs métiers compte dans chacun.'], vues: [
