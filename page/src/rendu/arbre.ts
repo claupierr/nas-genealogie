@@ -4,8 +4,9 @@ import type { PersonneLiee } from '../noyau/modeles.ts';
 import type { Pose } from '../noyau/repere.ts';
 import type { Coloration } from '../donnees/coloration.ts';
 import type { Carte, Chemin, Disposition } from '../donnees/disposition.ts';
+import { avecMetier } from '../donnees/disposition.ts';
 import { creer } from '../noyau/dom.ts';
-import { annees, nom, nomComplet, pluriel, prenom, vie } from '../noyau/format.ts';
+import { annees, direMetier, nom, nomComplet, pluriel, prenom, vie } from '../noyau/format.ts';
 import { animer, effacer } from './animation.ts';
 import { INCONNUE } from './couleurs.ts';
 import type { Trace } from './lignee.ts';
@@ -16,8 +17,9 @@ interface Place { carte: Carte; x: number; y: number; x0: number; y0: number; no
 interface LienPlace { cle: string; haut: Place; dx: number; bas: Place; de: PersonneLiee | null; sautees: number; nouveau: boolean; evident: boolean; estompe: boolean }
 
 export const LISIBLE = 0.3;  // échelle en deçà de laquelle les cartes sont des rectangles
-const ECHELLE_VALEURS = 0.8;  // à partir de laquelle le nombre qui colore s'écrit sous la carte
-const PASTILLE = 20;         // ce dont il dépasse de la carte (.valeur, css/app.css)
+const DE_PRES = 0.8;         // échelle à partir de laquelle s'écrivent le métier et, sous la carte, le nombre qui colore
+const PASTILLE = 20;         // ce dont ce nombre dépasse de la carte (.valeur, css/app.css)
+const METIER = 14;           // ce dont un métier l'allonge (.allongee, css/app.css)
 const MARGE = 150;           // pixels autour de l'écran où les cartes sont déjà prêtes
 const ESTOMPE = 0.25;       // comme .en-retrait (css/app.css)
 const REPERE = 9;            // rayon minimal du repère autour d'une personne mise en avant, vue de loin
@@ -30,6 +32,7 @@ export class DessinArbre extends ToileLignee {
   avancement = 1;
   garde: Garde = () => true;
   chemin: Chemin | null = null;
+  allongees = new Set<string>();
   coloration!: Coloration;
 
   constructor(canvas: HTMLCanvasElement, public couche: HTMLElement, public vue: Pose, public surChoix: (ref: string) => void) {
@@ -42,7 +45,7 @@ export class DessinArbre extends ToileLignee {
   montrer({ cartes, liens }: Disposition, { coloration, garde, chemin }: { coloration: Coloration; garde: Garde; chemin: Chemin | null }, suivre: (k: number) => void) {
     const anciennes = this.places, anciens = new Map(this.liens.map((l) => [l.cle, l]));
     this.lireCouleurs();
-    Object.assign(this, { garde, chemin, coloration });
+    Object.assign(this, { garde, chemin, coloration, allongees: avecMetier(cartes) });
     this.places = new Map(cartes.map((carte) => {
       const a = anciennes.get(carte.cle);
       anciennes.delete(carte.cle);
@@ -113,7 +116,7 @@ export class DessinArbre extends ToileLignee {
     if (!this.places.size || !this.canvas.width) return;
     if (this.lireCouleurs()) for (const p of this.places.values()) if (p.element) this.#peindre(p);  // le thème vient de changer
     const { vue } = this, e = vue.echelle, lisible = e >= LISIBLE;
-    this.couche.classList.toggle('de-pres', e >= ECHELLE_VALEURS);
+    this.couche.classList.toggle('de-pres', e >= DE_PRES);
     this.couche.style.transform = `translate(${vue.x}px, ${vue.y}px) scale(${e})`;
     const x1 = (-MARGE - vue.x) / e, x2 = (this.l + MARGE - vue.x) / e, y1 = (-MARGE - vue.y) / e, y2 = (this.h + MARGE - vue.y) / e;
     const visibles: Place[] = [];
@@ -170,9 +173,9 @@ export class DessinArbre extends ToileLignee {
     const { carte: c } = place, element = place.element!;
     const p = c.personne;
     element.className = ['personne', c.centrale && 'centrale', !p && 'inconnue', c.cote, this.#enRetrait(c) && 'en-retrait', this.#ecartee(c) && 'ecartee',
-      this.chemin?.cartes.has(c.cle) && 'sur-chemin'].filter(Boolean).join(' ');
+      this.chemin?.cartes.has(c.cle) && 'sur-chemin', this.allongees.has(c.cle) && 'allongee'].filter(Boolean).join(' ');
     element.style.width = `${c.l}px`;
-    element.style.height = `${c.h}px`;
+    element.style.setProperty('--h', `${c.h}px`);
     element.disabled = !p;
     if (!p) {
       element.replaceChildren(creer('b', { textContent: 'Inconnu' }), creer('span', { textContent: c.role ?? '' }));
@@ -184,6 +187,7 @@ export class DessinArbre extends ToileLignee {
     element.replaceChildren(
       creer('b', { textContent: prenom(p) }), creer('span', { textContent: nom(p) }),
       creer('small', { textContent: annees(p), className: p.signe_naissance === 'est' ? 'estimee' : '' }),
+      creer('small', { className: 'metier', textContent: p.metier ? direMetier(p.metier) : '' }),
       ...(c.numero ? [creer('em', { className: 'numero', textContent: String(c.numero), title: `Personne ${c.numero}` })] : []),
       ...(c.places > 1 ? [creer('em', { className: 'implexe', textContent: `×${c.places}`, title: `Présent à ${c.places} places de l’arbre` })] : []),
       creer('em', { className: 'valeur' }));
@@ -194,9 +198,9 @@ export class DessinArbre extends ToileLignee {
 
   #liens(x1: number, x2: number, y1: number, y2: number) {
     const { ctx, vue } = this, e = vue.echelle, traces = new Map<string, Trace>(), X = (x: number) => vue.x + x * e, Y = (y: number) => vue.y + y * e;
-    const sousPastille = e >= ECHELLE_VALEURS && this.coloration.dire ? PASTILLE : 0, ponts: { x: number; y: number; l: number; sautees: number; opacite: number }[] = [];
+    const pres = e >= DE_PRES, sousPastille = pres && this.coloration.dire ? PASTILLE : 0, ponts: { x: number; y: number; l: number; sautees: number; opacite: number }[] = [];
     const ajouter = (lien: LienPlace, opacite: number) => {
-      const { haut, bas } = lien, xh = haut.x + lien.dx, yh = haut.y + haut.carte.h / 2, haute = haut.carte.passage ? haut.y - haut.carte.h / 2 : yh, xb = bas.x, yb = bas.y - bas.carte.h / 2;
+      const { haut, bas } = lien, xh = haut.x + lien.dx, yh = haut.y + haut.carte.h / 2 + (pres && this.allongees.has(haut.carte.cle) ? METIER : 0), haute = haut.carte.passage ? haut.y - haut.carte.h / 2 : yh, xb = bas.x, yb = bas.y - bas.carte.h / 2;
       if (Math.max(xh, xb) < x1 || Math.min(xh, xb) > x2 || Math.max(yh, yb) < y1 || Math.min(haute, yb) > y2) return;
       if (this.#ecartee(haut.carte) || this.#ecartee(bas.carte)) return;
       if (lien.estompe) opacite *= ESTOMPE;

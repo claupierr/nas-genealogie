@@ -15,7 +15,7 @@ type Nombre = 'duree' | 'mariage' | 'enfants' | 'freres' | 'survivants' | 'consa
 
 export const VARIABLES = [['branche', 'Branche familiale'], ['generation', 'Écart de génération'], ['domaine', 'Domaine d’activité'], ['duree', 'Durée de vie'],
   ['mariage', 'Âge au premier mariage'], ['enfants', 'Enfants par couple'],
-  ['freres', 'Frères et sœurs'], ['survivants', 'Frères et sœurs après 5 ans'], ['consanguinite', 'Consanguinité'], ['transmise', 'Consanguinité transmise']];
+  ['freres', 'Fratrie'], ['survivants', 'Fratrie > 5 ans'], ['consanguinite', 'Consanguinité'], ['transmise', 'Consanguinité transmise']];
 export const RANGS = 100;     // couleurs distinctes d'un gradient : l'œil n'en sépare pas davantage, et le dessin les trace par groupes
 const EXTREMES = 0.02;        // part des valeurs les plus basses, et les plus hautes, réunies au bout du gradient : une seule valeur folle l'écraserait
 const GENERATIONS = 5;        // écart que couvre au moins l'échelle des générations : deux voisines ne prennent pas les couleurs extrêmes

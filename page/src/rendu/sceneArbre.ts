@@ -80,7 +80,7 @@ export class SceneArbre {
     const { garde, reglages: { conjoints, fratries } } = this.affichage!, petit = TELEPHONE.matches, proches = petit ? [2, 2] : [3, 2];
     const carte = petit ? { l: 86, h: 58, centrale: 116, ecart: 8 } : { l: 104, h: 62, centrale: 134, ecart: 12 };
     const pas = (this.cadre.clientHeight - carte.h - 60) / (proches[0] + proches[1]);
-    return { garde, conjoints, fratries, carte, pas: Math.min(carte.h + 74, Math.max(carte.h + 36, pas)), proches };
+    return { garde, conjoints, fratries, carte, pas: Math.min(carte.h + 74, Math.max(carte.h + 50, pas)), proches };
   }
 
   #echellePour({ x1, x2, y1, y2 }: Cadre) {

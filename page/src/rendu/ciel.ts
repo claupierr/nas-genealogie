@@ -9,7 +9,7 @@ import { DOUBLE, cleLien, duCentre, trajet } from '../donnees/coudes.ts';
 import { sansCollision } from '../donnees/etiquettes.ts';
 import { limiter } from '../noyau/calcul.ts';
 import { longueur, versEcran } from '../noyau/repere.ts';
-import { dates, enTitre, nom, pluriel, prenom } from '../noyau/format.ts';
+import { dates, direMetier, nom, pluriel, prenom } from '../noyau/format.ts';
 import { calme } from '../noyau/mouvement.ts';
 import { INCONNUE } from './couleurs.ts';
 import { NOM, POLICE } from './toile.ts';
@@ -312,7 +312,7 @@ export class DessinCiel extends ToileLignee {
       const place = this.places[p.k], r = this.rayons[p.k] + (p.k ? p.k === choisie ? 4 : 0 : CENTRE.halo);
       if (r >= RAYON_DETAIL) bulles.push({ x: place[0], y: place[1], r });
       if (r < RAYON_NOM && !(accent && accent.size < 60) && p.k !== choisie) continue;
-      const court = [prenom(p), nom(p)], suite = this.vue.echelle < ECHELLE_DATES ? [] : [dates(lue(p)), p.metier && couper(enTitre(p.metier))].filter(Boolean);
+      const court = [prenom(p), nom(p)], suite = this.vue.echelle < ECHELLE_DATES ? [] : [dates(lue(p)), p.metier && couper(direMetier(p.metier))].filter(Boolean);
       etiquettes.push({ versions: [...(suite.length ? [version([...court, ...suite], place, r)] : []), version(court, place, r)],
         rang: p.k === choisie ? -2 : this.suivis.has(p.k) ? -1 : p.generation + (p.conjoint ? 0.5 : 0) - p.n / 1e6 });
     }

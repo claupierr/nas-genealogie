@@ -878,6 +878,20 @@ class Pages(unittest.TestCase):
                 n.molette(x, y, 900)
                 n.attendre(f"document.querySelector('.personne') && JSON.stringify({ecrites}) === '{{}}'")
 
+    def test_arbre_metier(self):
+        """De près, le métier s'écrit sous les dates, et le couple garde une seule hauteur ; de loin, les cartes reprennent la leur."""
+        metiers = """Object.fromEntries([...document.querySelectorAll('.personne > .metier')].filter((e) => e.offsetHeight && e.textContent)
+            .map((e) => [e.parentElement.dataset.ref, e.textContent]))"""
+        hauteurs = "['1-I1', '1-I2', '1-I3'].map((ref) => document.querySelector(`.personne[data-ref='${ref}']`).offsetHeight)"
+        n = self.ouvrir("?personne=1-I3")
+        x, y = n.evaluer("(() => { const b = document.querySelector('.centrale').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()")
+        n.molette(x, y, -200)
+        n.attendre(f"({metiers})['1-I1'] === 'Instituteur'")
+        self.assertEqual(n.evaluer(hauteurs), [76, 76, 62])  # Henri et Jeanne ; Émile, sans métier
+        n.molette(x, y, 700)
+        n.attendre(f"document.querySelector('.personne') && JSON.stringify({metiers}) === '{{}}'")
+        self.assertEqual(n.evaluer(hauteurs), [62, 62, 62])
+
     def choisir_palette(self, n, palette, legende=".legende"):
         n.evaluer(f"document.querySelector('{legende} button').scrollIntoView({{ block: 'center' }})")
         n.cliquer(f"{legende} button")

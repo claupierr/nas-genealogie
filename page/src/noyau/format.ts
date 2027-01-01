@@ -10,6 +10,9 @@ export function nomPropre(nom: string) {
 // « LEFEBVRE » → « Lefebvre », « maçon » → « Maçon » : une valeur en tête de ligne.
 export const enTitre = (texte: string) => { const dit = nomPropre(texte); return dit.charAt(0).toUpperCase() + dit.slice(1); };
 
+// « ingénieur SNCF » → « Ingénieur SNCF » : un sigle garde ses capitales, sauf dans un texte tout en capitales.
+export const direMetier = (texte: string) => (/\p{Ll}/u.test(texte) ? texte.charAt(0).toUpperCase() + texte.slice(1) : enTitre(texte));
+
 type Nomme = Pick<Personne, 'nom' | 'prenoms'>;
 const connu = (texte: string) => /\p{L}/u.test(texte);
 export const nomConnu = (p: Nomme) => (connu(p.nom) ? nomPropre(p.nom) : null);

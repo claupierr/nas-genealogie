@@ -1,7 +1,7 @@
 // Noms et dates (noyau/format.ts), réunion et désaccords des événements (donnees/evenements.ts).
 import assert from 'node:assert/strict';
 import { direDemi, direFratrie } from '../../page/src/donnees/fiche.ts';
-import { annees, naissance, nomPropre, pourcentage, vie } from '../../page/src/noyau/format.ts';
+import { annees, direMetier, naissance, nomPropre, pourcentage, vie } from '../../page/src/noyau/format.ts';
 import { desaccords, metiers, ordonner, reunir } from '../../page/src/donnees/evenements.ts';
 
 const p = (plus) => ({ sexe: 'F', naissance: 1750, signe_naissance: '', lieu_naissance: '', deces: null, signe_deces: '', deces_connu: false, vivant: false, ...plus });
@@ -11,6 +11,10 @@ const lieu = (commune, subdivision = '') => ({ commune, subdivision, departement
 Deno.test('noms : capitales ramenées, particules gardées', () => {
   assert.equal(nomPropre('SAINT-ÉLOI'), 'Saint-Éloi');
   assert.equal(nomPropre("de L'ISLE"), "de L'Isle");
+});
+
+Deno.test('métier : une majuscule en tête, les sigles gardés', () => {
+  assert.deepEqual(['ingénieur principal SNCF', 'LABOUREUR', 'élagueur'].map(direMetier), ['Ingénieur principal SNCF', 'Laboureur', 'Élagueur']);
 });
 
 Deno.test('années : une date non sûre est toujours marquée', () => {

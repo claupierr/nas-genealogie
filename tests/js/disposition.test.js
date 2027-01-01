@@ -1,6 +1,6 @@
 // Arbre sablier : lecture de la réponse du serveur (donnees/sablier.ts) et géométrie (donnees/disposition.ts).
 import assert from 'node:assert/strict';
-import { disposer, ranger } from '../../page/src/donnees/disposition.ts';
+import { avecMetier, disposer, ranger } from '../../page/src/donnees/disposition.ts';
 import { lireSablier } from '../../page/src/donnees/sablier.ts';
 
 const carte = { l: 100, h: 60, centrale: 130, ecart: 10 };
@@ -228,4 +228,12 @@ Deno.test('réponse du serveur : les cousins, avec ceux qui y mènent', () => {
 Deno.test('fratrie : reliée au centre, sans en prendre l’aspect', () => {
   const d = disposer(famille(1, 0, 0), options());
   assert.deepEqual(d.cartes.filter((c) => c.centrale).map((c) => c.cle), ['c#0']);
+});
+
+Deno.test('métier : la carte s’allonge, et celles de son couple avec elle ; pas les voisines', () => {
+  const centre = famille(2, 2, 0), [pere, mere] = centre.parents;
+  mere.metier = 'fileuse';
+  pere.parents[0].metier = 'laboureur';
+  const { cartes } = disposer(centre, options()), allongees = avecMetier(cartes);
+  assert.deepEqual(cartes.filter((c) => allongees.has(c.cle)).map((c) => c.personne.ref).sort(), ['cm', 'cp', 'cpm', 'cpp']);
 });

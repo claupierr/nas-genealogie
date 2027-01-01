@@ -355,3 +355,14 @@ export function cadre(cartes: Carte[]): Cadre {
   }
   return r;
 }
+
+// Cartes à allonger pour écrire un métier : celles qui en ont un, et leurs voisines accolées, pour qu'un bloc garde une seule hauteur.
+export function avecMetier(cartes: Carte[]) {
+  const allongees = new Set<string>();
+  for (const rangee of Map.groupBy(cartes.filter((c) => !c.relais), (c) => c.y).values()) {
+    const blocs: Carte[][] = [];
+    for (const c of rangee.sort((a, b) => a.x - b.x)) if (c.cote === 'milieu' || c.cote === 'droite') blocs.at(-1)!.push(c); else blocs.push([c]);
+    for (const bloc of blocs) if (bloc.some((c) => c.personne?.metier)) for (const c of bloc) allongees.add(c.cle);
+  }
+  return allongees;
+}

@@ -19,9 +19,9 @@ pub struct Profil<'m> {
     pub mariage: Option<i64>,
     /// De l'union qui en a le plus.
     pub enfants: Option<i64>,
-    /// Frères et sœurs, demi-frères et demi-sœurs, sans elle ; None si ses parents sont inconnus, ou si elle est morte avant cinq ans.
+    /// Sa fratrie, demi-frères et demi-sœurs compris, et elle aussi ; None si ses parents sont inconnus, ou si elle est morte avant cinq ans.
     pub freres: Option<usize>,
-    /// Ceux d'entre eux qui ont dépassé cinq ans.
+    /// Ceux d'entre eux qui ont dépassé cinq ans, elle comprise.
     pub survivants: Option<usize>,
     /// Coefficient, si ses parents ont un ancêtre commun connu.
     pub consanguinite: Option<f64>,
@@ -29,7 +29,7 @@ pub struct Profil<'m> {
     pub transmise: Option<f64>,
 }
 
-/// Combien ont dépassé cinq ans (calculs/survie).
+/// Combien de ses frères et sœurs ont dépassé cinq ans (calculs/survie).
 pub fn survivants(mesures: &Mesures, fratrie: &[(Communs, Vec<Id>)]) -> usize {
     fratrie.iter().flat_map(|(_, siens)| siens).filter(|p| a_le_sort(mesures, **p, Sort::Survie)).count()
 }
@@ -48,8 +48,8 @@ pub fn decrire<'m>(mesures: &'m Mesures, graphe: &Graphe, coefficients: &Coeffic
         duree: nombre("durees", personne),
         mariage: nombre("mariages", personne),
         enfants: graphe.unions(personne).filter_map(|(c, _)| nombre(COUPLES, c)).max(),
-        freres: fratrie.as_ref().map(|f| f.iter().map(|(_, siens)| siens.len()).sum()),
-        survivants: fratrie.as_ref().map(|f| survivants(mesures, f)),
+        freres: fratrie.as_ref().map(|f| 1 + f.iter().map(|(_, siens)| siens.len()).sum::<usize>()),
+        survivants: fratrie.as_ref().map(|f| usize::from(a_le_sort(mesures, personne, Sort::Survie)) + survivants(mesures, f)),
         consanguinite: coefficients.de(personne),
         transmise: coefficients.transmise(personne),
     }

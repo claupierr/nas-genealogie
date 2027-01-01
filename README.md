@@ -76,7 +76,7 @@ Après un changement dans `.env` (à créer à côté de `docker-compose.yml`, m
 | **Gestion des données** | fichiers et branches, personnes communes, incohérences à corriger dans votre logiciel, réglages |
 
 Une **période**, réglée par une barre toujours visible, décide de ce que montrent les quatre écrans. Arbre et constellation se colorent au choix :
-branche familiale, génération, domaine d'activité, durée de vie, âge au mariage, nombre d'enfants, de frères et sœurs, et de ceux qui ont dépassé 5 ans, consanguinité ou consanguinité transmise par les ancêtres ; toucher la légende change de palette. Vos réglages vous suivent d'un appareil à l'autre.
+branche familiale, génération, domaine d'activité, durée de vie, âge au mariage, nombre d'enfants, taille de la fratrie, et nombre de ceux qui y ont dépassé 5 ans, consanguinité ou consanguinité transmise par les ancêtres ; toucher la légende change de palette. Vos réglages vous suivent d'un appareil à l'autre.
 
 ![Constellation des ascendants, colorés par branche familiale](docs/constellation.png)
 
