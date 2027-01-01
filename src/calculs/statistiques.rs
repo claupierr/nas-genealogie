@@ -111,21 +111,15 @@ struct Periode {
 }
 
 #[derive(Serialize)]
-struct Section {
-    sexe: Option<&'static str>,
+pub struct Chiffres {
+    connus: usize,
+    base: usize,
+    differents: usize,
     lignes: Vec<Ligne>,
     #[serde(skip_serializing_if = "Option::is_none")]
     anciennete: Option<Vec<Ligne>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     periodes: Option<Vec<Periode>>,
-}
-
-#[derive(Serialize)]
-pub struct Chiffres {
-    connus: usize,
-    base: usize,
-    differents: usize,
-    sections: Vec<Section>,
     #[serde(skip_serializing_if = "Option::is_none")]
     evolution: Option<Vec<Point>>,
 }
@@ -262,32 +256,14 @@ impl Statistiques {
     fn compter(&self, nom: &str, filtre: &Filtre) -> Chiffres {
         let (nom, mesure) = self.mesure(nom);
         let elements = self.elements(nom, filtre, false);
-        let du_sexe = |sexe: &str| elements.iter().filter(|(_, p)| self.population.personnes[p].sexe == sexe).copied().collect::<Vec<_>>();
-        let section = |sexe, siens: &[Element]| {
-            let lignes = self.classer(nom, siens);
-            Section {
-                sexe,
-                anciennete: (nom == Domaine::Noms.nom()).then(|| premieres(par_anciennete(lignes.clone()))),
-                lignes: premieres(lignes),
-                periodes: mesure.par_periode.then(|| self.periodes(nom, siens)),
-            }
-        };
-        let sections = if mesure.par_sexe {
-            [Some("F"), Some("M")]
-                .into_iter()
-                .flatten()
-                .map(|s| (s, du_sexe(s)))
-                .filter(|(_, siens)| !siens.is_empty())
-                .map(|(s, siens)| section(Some(s), &siens))
-                .collect()
-        } else {
-            vec![section(None, &elements)]
-        };
+        let lignes = self.classer(nom, &elements);
         Chiffres {
             connus: elements.len(),
             base: self.elements(nom, filtre, true).len(),
             differents: elements.iter().flat_map(|(e, _)| &mesure.valeurs[e]).collect::<Ensemble<_>>().len(),
-            sections,
+            anciennete: (nom == Domaine::Noms.nom()).then(|| premieres(par_anciennete(lignes.clone()))),
+            lignes: premieres(lignes),
+            periodes: mesure.par_periode.then(|| self.periodes(nom, &elements)),
             evolution: (mesure.annees.is_some() || mesure.en_parts).then(|| self.evolution(nom, &elements)),
         }
     }

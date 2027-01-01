@@ -45,5 +45,6 @@ Deno.test('chaque mesure des cartes a ses titres', () => {
     assert.ok(titreListe({ mesure: nom }).titre && titreListe({ mesure: nom, ensemble: 1 }).titre && titreValeurs(nom), nom);
     assert.equal(titreListe({ mesure: nom, cle: 'x', sexe: 'F' }, 'marie').titre, 'Marie');
   }
+  assert.deepEqual([{ cle: 'x' }, {}, { ensemble: 1 }].map((plus) => titreListe({ mesure: 'prenoms', sexe: 'F', ...plus }, 'x').sousTitre), ['Prénom, femmes', 'femmes', 'femmes']);
   assert.equal(mesureDe('noms', true), 'noms');
 });

@@ -1081,18 +1081,18 @@ class Pages(unittest.TestCase):
                 n.cliquer("button.pastille")
                 n.attendre("document.querySelector('.explication:popover-open')")
                 texte, boite = n.evaluer("(() => { const e = document.querySelector('.explication:popover-open'), r = e.getBoundingClientRect(); return [e.innerText, [r.left, r.top, innerWidth - r.right, innerHeight - r.bottom]]; })()")
-                self.assertTrue(texte.startswith("Âge au décès") and "de 10 ans en 10 ans" in texte, texte)
+                self.assertTrue(texte.startswith("Âge") and "de 10 ans en 10 ans" in texte, texte)
                 self.assertGreaterEqual(min(boite), 0)
                 n.cliquer("#qui")
                 n.attendre("!document.querySelector('.explication:popover-open')")
 
     def test_statistiques_evolution(self):
-        """Cinq graphes, dont un à trois vues ; toucher une période ouvre la liste de ce qu'elle compte."""
+        """Quatre graphes, dont deux à plusieurs vues ; toucher une période ouvre la liste de ce qu'elle compte."""
         n = self.ouvrir_statistiques("?personne=1-I6")  # Auguste : un enfant mort à un jour
         self.assertEqual(n.evaluer("[...document.querySelectorAll('.carte-n:has(.evolution) h2')].map((h) => h.textContent)"),
-                         ["Âge au décès", "Mortalité avant 5 ans", "Âge au premier mariage", "Nombre d’enfants", "Domaines d’activité"])
-        self.assertEqual(n.evaluer("[...document.querySelectorAll('.carte-n:has(.evolution) .vues button')].map((b) => b.textContent)"), ["Par couple", "Fratrie", "Fratrie > 5 ans"])
-        for graphe, vue in ((0, 0), (1, 0), (2, 0), (3, 0), (3, 1), (3, 2), (4, 0)):
+                         ["Âge", "Mortalité avant 5 ans", "Nombre d’enfants", "Domaines d’activité"])
+        self.assertEqual(n.evaluer("[...document.querySelectorAll('.carte-n:has(.evolution) .vues button')].map((b) => b.textContent)"), ["Au décès", "Au premier mariage", "Par couple", "Fratrie", "Fratrie > 5 ans"])
+        for graphe, vue in ((0, 0), (0, 1), (1, 0), (2, 2), (2, 3), (2, 4), (3, 0)):
             with self.subTest(graphe=graphe, vue=vue):
                 n.evaluer(f"document.querySelectorAll('.carte-n:has(.evolution) .vues button')[{vue}].click()")
                 ici = f"document.querySelectorAll('.evolution')[{graphe}].querySelector('button')"
@@ -1102,8 +1102,8 @@ class Pages(unittest.TestCase):
     def test_statistiques_lieux(self):
         """Deux menus : le lieu, puis le regroupement, gardé d'un lieu à l'autre ; la distance n'existe que pour le décès."""
         n = self.ouvrir_statistiques("?personne=1-I4&population=base")
-        menus, communs = "[...document.querySelectorAll('.menus select')]", ["Communes", "Départements", "Par période"]
-        etat = f"[{menus}.map((m) => m.value), [...{menus}[1].options].map((o) => o.value), Number(document.querySelector('.carte-n:has(.menus) .tete .nombre').textContent)]"
+        menus, communs = "[...document.querySelectorAll('.menus:has([aria-label=Lieu]) select')]", ["Communes", "Départements", "Par période"]
+        etat = f"[{menus}.map((m) => m.value), [...{menus}[1].options].map((o) => o.value), Number(document.querySelector('.carte-n:has([aria-label=Lieu]) .tete .nombre').textContent)]"
 
         def attendre(lieu, regroupement, mesure, compteur="differents"):
             with urllib.request.urlopen(f"{self.adresse}api/statistiques?mesure={mesure}&sens=base") as reponse:
@@ -1119,6 +1119,27 @@ class Pages(unittest.TestCase):
                                       (1, "Distance", ("décès", "Distance", "distances", "connus")), (0, "Lieu de naissance", ("naissance", "Communes", "communes_naissance"))):
             choisir(menu, valeur)
             attendre(*attendu)
+
+    def test_statistiques_prenoms(self):
+        """Le sexe choisi dans la carte vaut pour tous ses nombres et ses listes, sans toucher aux autres cartes ; celui des filtres l'emporte."""
+        n = self.ouvrir_statistiques("?personne=1-I4&population=base")
+        ici = "document.querySelector('.carte-n:has([aria-label=Sexe])')"
+        connus, resume = f"Number({ici}.querySelectorAll('.tete .nombre')[1].textContent)", "document.querySelector('#resume').textContent"
+
+        def compter(sexe):
+            with urllib.request.urlopen(f"{self.adresse}api/statistiques?mesure=prenoms&sens=base{sexe}") as reponse:
+                return json.load(reponse)["mesures"]["prenoms"]["connus"]
+
+        tous, femmes, avant = compter(""), compter("&sexe=F"), n.evaluer(resume)
+        self.assertEqual((n.evaluer(connus), tous > femmes > 0), (tous, True))
+        n.evaluer(f"performance.clearResourceTimings(); (() => {{ const m = {ici}.querySelector('[aria-label=Sexe]'); m.value = 'F'; m.dispatchEvent(new Event('change', {{ bubbles: true }})); }})()")
+        n.attendre(f"{CARTES_PRETES} && {connus} === {femmes}")
+        self.assertEqual(n.evaluer(f"[{resume}, performance.getEntriesByType('resource').filter((r) => r.name.includes('/api/statistiques')).length]"), [avant, 1])
+        for cible, compte in ((".tete .nombre:nth-of-type(2)", femmes), (".ligne-n", f"Number({ici}.querySelector('.ligne-n .total').textContent)")):
+            n.evaluer(f"{ici}.querySelector('{cible}').click()")
+            n.attendre(f"!document.querySelector('#liste').hidden && parseInt(document.querySelector('#sous-titre').textContent) === {compte} && document.querySelector('#sous-titre').textContent.includes('femmes')")
+            n.evaluer("document.querySelector('#fermer-liste').click()")
+            n.attendre("document.querySelector('#liste').hidden")
 
     def test_statistiques_lignee(self):
         """Une personne et sa lignée, ou toute la base ; ouvrir une fiche ne change pas les nombres, un bouton le fait ; la carte montre les mêmes personnes."""
@@ -1199,7 +1220,7 @@ class Pages(unittest.TestCase):
         effectif = "Number(document.querySelector('.carte-n .nombre:last-of-type').textContent)"
         tous = n.evaluer(effectif)
         n.evaluer("(() => { const s = document.querySelector('#filtres [name=sexe]'); s.value = 'F'; s.dispatchEvent(new Event('change')); })()")
-        n.attendre(f"location.search.includes('sexe=F') && {CARTES_PRETES} && {effectif} < {tous} && ![...document.querySelectorAll('.blocs h3')].some((h) => h.textContent === 'Hommes')")
+        n.attendre(f"location.search.includes('sexe=F') && {CARTES_PRETES} && {effectif} < {tous} && document.querySelector('.menus [aria-label=Sexe]').disabled && document.querySelector('.menus [aria-label=Sexe]').value === 'F'")
         externes = n.evaluer("performance.getEntriesByType('resource').map((r) => r.name).filter((u) => !u.startsWith(location.origin))")
         self.assertEqual(externes, [])
 

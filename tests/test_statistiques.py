@@ -60,9 +60,8 @@ class Nombres(unittest.TestCase):
             lignes, total = lignes + page["lignes"], page["total"]
         return lignes
 
-    def lignes(self, mesure, sexe=None, **filtres):
-        sections = self.lire("/api/statistiques", mesure=mesure, **filtres)["mesures"][mesure]["sections"]
-        return {li["cle"]: li["n"] for s in sections if s["sexe"] == sexe for li in s["lignes"] if li["n"]}
+    def lignes(self, mesure, **filtres):
+        return {li["cle"]: li["n"] for li in self.lire("/api/statistiques", mesure=mesure, **filtres)["mesures"][mesure]["lignes"] if li["n"]}
 
     def test_chaque_nombre_est_la_longueur_de_sa_liste(self):
         """Toutes les mesures, tous leurs nombres, sous plusieurs filtres."""
@@ -78,19 +77,18 @@ class Nombres(unittest.TestCase):
         """Nombres qui ne sont pas la longueur de la liste qu'ils ouvrent."""
         trouves, m = [], self.lire("/api/statistiques", mesure=mesure, **filtre)["mesures"][mesure]
 
-        def verifier(n, sexe=None, **critere):
+        def verifier(n, **critere):
             """Un élément n'est jamais listé deux fois."""
-            liste = [str(li) for li in self.liste(mesure=mesure, **filtre | ({"sexe": sexe} if sexe else {}), **{c: v for c, v in critere.items() if v is not None})]
+            liste = [str(li) for li in self.liste(mesure=mesure, **filtre, **{c: v for c, v in critere.items() if v is not None})]
             if not n == len(liste) == len(set(liste)):
-                trouves.append((mesure, filtre, sexe, critere, n, len(liste), len(set(liste))))
+                trouves.append((mesure, filtre, critere, n, len(liste), len(set(liste))))
 
         verifier(m["connus"])
         verifier(m["base"], ensemble=True)
         if m["connus"] > m["base"]:
             trouves.append((mesure, filtre, m["connus"], m["base"]))
-        for section in m["sections"]:
-            for li in [*section["lignes"], *section.get("periodes", []), *section.get("anciennete", [])]:
-                verifier(li["n"], section["sexe"], cle=li["cle"], tranche=li.get("tranche"))
+        for li in [*m["lignes"], *m.get("periodes", []), *m.get("anciennete", [])]:
+            verifier(li["n"], cle=li["cle"], tranche=li.get("tranche"))
         for point in m.get("evolution", []):
             verifier(point["n"], tranche=point["tranche"])
             for cle, n in point.get("parts", {}).items():
@@ -111,11 +109,9 @@ class Nombres(unittest.TestCase):
             self.assertEqual(m["base"], len(self.liste(mesure=mesure, ensemble=True, **filtres)), mesure)
             for point in m.get("evolution", []):
                 self.assertEqual(point["n"], len(self.liste(mesure=mesure, tranche=point["tranche"], **filtres)), (mesure, point))
-            for section in m["sections"]:
-                siens = filtres | ({"sexe": section["sexe"]} if section["sexe"] else {})
-                for li in [*section["lignes"][:1], *section.get("periodes", [])[:1]]:
-                    plus = {"tranche": li["tranche"]} if "tranche" in li else {}
-                    self.assertEqual(li["n"], len(self.liste(mesure=mesure, cle=li["cle"], **plus, **siens)), (mesure, li))
+            for li in [*m["lignes"][:1], *m.get("periodes", [])[:1]]:
+                plus = {"tranche": li["tranche"]} if "tranche" in li else {}
+                self.assertEqual(li["n"], len(self.liste(mesure=mesure, cle=li["cle"], **plus, **filtres)), (mesure, li))
 
     def test_activites(self):
         """Une personne, une activité : celle de son premier métier."""
@@ -134,9 +130,10 @@ class Nombres(unittest.TestCase):
 
     def test_contenu(self):
         siens, suite = self.de("petit"), self.de("jb", "descendants")  # Jean-Baptiste, Jean Baptiste et Marthe ; Jean-Baptiste, Marthe Anne, l'enfant anonyme et Victor
-        self.assertEqual(self.lignes("prenoms", "M", **siens), {"jean": 1, "jean-baptiste": 1})  # « Jean Baptiste » : deux prénoms tant qu'ils ne sont pas réunis
-        self.assertEqual(self.lignes("prenoms_tous", "M", **siens), {"jean": 1, "baptiste": 1, "jean-baptiste": 1})
-        self.assertNotIn("anonyme", self.lignes("prenoms_tous", "M", **suite))
+        self.assertEqual(self.lignes("prenoms", sexe="M", **siens), {"jean": 1, "jean-baptiste": 1})  # « Jean Baptiste » : deux prénoms tant qu'ils ne sont pas réunis
+        self.assertEqual(self.lignes("prenoms", **siens), {"jean": 1, "jean-baptiste": 1, "marthe": 1})  # femmes et hommes, dans un seul classement
+        self.assertEqual(self.lignes("prenoms_tous", sexe="M", **siens), {"jean": 1, "baptiste": 1, "jean-baptiste": 1})
+        self.assertNotIn("anonyme", self.lignes("prenoms_tous", sexe="M", **suite))
         self.assertEqual(self.lignes("metiers", **siens), {"cultivateur": 1, "cultivatrice": 1, "vigneron": 2, "laboureur": 1})
         self.assertEqual(self.lignes("metiers_repris", **siens), {"vigneron": 1})
         self.assertEqual(self.lignes("transmis_de", **suite), {"mere": 1})  # Marthe, comme sa mère
@@ -253,7 +250,7 @@ class Nombres(unittest.TestCase):
     def test_regroupement_de_prenom_compose(self):
         self.assertIn(("jean baptiste", "jean-baptiste"), {(li["variante"]["cle"], li["vers"]["cle"]) for li in self.lire("/api/regroupements", domaine="prenoms")})
         self.decider("prenoms", {"variante": "jean baptiste", "vers": "jean-baptiste"})
-        self.assertEqual(self.lignes("prenoms", "M", **self.de("petit"))["jean-baptiste"], 2)
+        self.assertEqual(self.lignes("prenoms", sexe="M", **self.de("petit"))["jean-baptiste"], 2)
         self.assertEqual(self.lignes("transmis_de", **self.de("petit"))["pere"], 1)            # Jean-Baptiste, comme son père
 
     def test_refus(self):

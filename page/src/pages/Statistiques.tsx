@@ -2,13 +2,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { changerAdresse } from '../noyau/adresse.ts';
 import { lire } from '../noyau/api.ts';
-import { useParametre, useTitre } from '../noyau/crochets.ts';
+import { useDernier, useParametre, useTitre } from '../noyau/crochets.ts';
 import { nombre, nomComplet, pluriel, prenom, vie } from '../noyau/format.ts';
 import { signaler, tenter } from '../noyau/message.ts';
 import type { Fiche, Personne } from '../noyau/modeles.ts';
 import { chargerFiche } from '../donnees/fiche.ts';
 import { POPULATIONS, lirePopulation } from '../donnees/filtres.ts';
-import type { Criteres, MesureRecue } from '../donnees/statistiques.ts';
+import type { CarteStat, Criteres, MesureRecue, Options } from '../donnees/statistiques.ts';
 import { CARTES, ecrireListe, lireListe } from '../donnees/statistiques.ts';
 import type { ReponseCarte } from '../rendu/cartes.tsx';
 import { Carte, mesuresDe } from '../rendu/cartes.tsx';
@@ -21,36 +21,43 @@ import { Panneau, useParente } from '../rendu/panneau.tsx';
 import { useEcran } from './Ecran.tsx';
 
 const FILTRES: ('sexe' | 'branche')[] = ['sexe', 'branche'];
+const SANS_OPTION: Options = { tous: false, sexe: null };
 
 interface Effectif { total: number; retenus: number }
 interface Compte { focus: Personne; personnes: number; ascendants?: Effectif; descendants?: Effectif }
 interface Recue extends Compte { mesures: Record<string, MesureRecue> }
 interface Comptee extends Compte { sens: string }
 
-// Une carte après l'autre, de haut en bas : les premières n'attendent pas les dernières.
-function useCartes(filtres: Filtrage, tousPrenoms: boolean, version: number) {
-  const [reponses, setReponses] = useState<(ReponseCarte | null)[]>(() => CARTES.map(() => null)), [comptee, setComptee] = useState<Comptee | null>(null);
-  const cle = JSON.stringify([filtres, tousPrenoms, version]), [avancee, setAvancee] = useState({ cle: '', recues: 0 }), recues = avancee.cle === cle ? avancee.recues : 0;
+// Ce qu'une carte demande au serveur. Le filtre de l'écran l'emporte sur le sexe qu'elle a choisi.
+function demande(carte: CarteStat, filtres: Filtrage, choisies: Options) {
+  const options = carte.option ? { ...choisies, sexe: filtres.sexe ? null : choisies.sexe } : SANS_OPTION, { tous, sexe } = options;
+  return { options, parametres: String(new URLSearchParams([...Object.entries({ ...filtres, ...(sexe && { sexe }) }), ...mesuresDe(carte, tous).map((m) => ['mesure', m])])) };
+}
+
+// Une carte après l'autre, de haut en bas : les premières n'attendent pas les dernières. Seules sont demandées celles qui ont changé.
+function useCartes(filtres: Filtrage, options: Options, version: number) {
+  const [reponses, setReponses] = useState<(ReponseCarte | null)[]>(() => CARTES.map(() => null)), [comptee, setComptee] = useState<Comptee | null>(null), dernieres = useDernier(reponses);
+  const demandes = CARTES.map((carte) => demande(carte, filtres, options)), cles = demandes.map((d) => `${version} ${d.parametres}`), attentes = cles.map((cle, k) => reponses[k]?.cle !== cle);
   useEffect(() => {
-    const demande = new AbortController(), { signal } = demande;
+    const demandee = new AbortController(), { signal } = demandee;
     const remplir = async () => {
       try {
-        for (const [k, carte] of CARTES.entries()) {
-          const parametres = new URLSearchParams([...Object.entries(filtres), ...mesuresDe(carte, tousPrenoms).map((m) => ['mesure', m])]);
+        for (const [k, { options, parametres }] of demandes.entries()) {
+          const cle = cles[k];
+          if (dernieres.current[k]?.cle === cle) continue;
           const { mesures, ...compte } = await lire<Recue>(`/api/statistiques?${parametres}`, signal);
           if (signal.aborted) return;
-          setComptee({ ...compte, sens: filtres.sens });
-          setReponses((avant) => avant.with(k, { mesures, sens: filtres.sens, tousPrenoms }));
-          setAvancee({ cle, recues: k + 1 });
+          if (!options.sexe) setComptee({ ...compte, sens: filtres.sens });  // sinon, ce compte est celui d'une seule carte
+          setReponses((avant) => avant.with(k, { cle, mesures, sens: filtres.sens, options }));
         }
       } catch (erreur) {
         if ((erreur as Error).name !== 'AbortError') signaler((erreur as Error).message, true);  // sinon, un filtre plus récent a remplacé cette demande
       }
     };
     void remplir();
-    return () => demande.abort();
-  }, [cle]);
-  return { reponses, comptee, recues, pret: recues === CARTES.length ? cle : undefined };
+    return () => demandee.abort();
+  }, [cles.join()]);
+  return { reponses, comptee, attentes, pret: attentes.includes(true) ? undefined : 'oui' };
 }
 
 // Ascendants, ou descendants, de la personne : tous ceux connus, puis ceux que gardent les filtres.
@@ -66,16 +73,17 @@ function Chiffre({ moitie, effectif: { total, retenus }, ouvrir }: { moitie: 'as
 
 export default function Statistiques() {
   const { etat, modifierEtat, chercherPersonne } = useEcran({ surPersonne: (ref) => centrer(ref) }), [version, setVersion] = useState(0);
-  const personne = useParametre('personne'), autour = useParametre('autour') ?? personne ?? etat.centrale, sens = lirePopulation(useParametre('population')), entiere = sens === POPULATIONS[1], tousPrenoms = useParametre('prenoms') === 'tous';
+  const personne = useParametre('personne'), autour = useParametre('autour') ?? personne ?? etat.centrale, sens = lirePopulation(useParametre('population')), entiere = sens === POPULATIONS[1];
+  const tous = useParametre('prenoms') === 'tous', sexePrenoms = useParametre('sexe_prenoms'), options = useMemo<Options>(() => ({ tous, sexe: sexePrenoms }), [tous, sexePrenoms]);
   const de = useParametre('de'), a = useParametre('a'), sexe = useParametre('sexe'), branche = useParametre('branche');  // pas d'aperçu : chaque période demande ses nombres au serveur
   const filtres = useMemo(() => ({ focus: autour, sens, ...Object.fromEntries(Object.entries({ de, a, sexe, branche }).filter(([, v]) => v !== null && v !== 'tout')) }) as Filtrage, [autour, sens, de, a, sexe, branche]);
-  const { reponses, comptee, recues, pret } = useCartes(filtres, tousPrenoms, version);
+  const { reponses, comptee, attentes, pret } = useCartes(filtres, options, version);
   const adresseCarte = `/carte?${new URLSearchParams({ personne: autour, autour, parcours: 'non', de: de ?? 'tout', a: a ?? 'tout', mode: 'points', perimetre: entiere ? 'tous' : sens, ...(branche && { branche }) })}`;  // la carte n'a pas le filtre du sexe
 
   // --- Liste et fiche ---
   const demandee = useParametre('liste'), avecFiche = useParametre('fiche') !== null, [liste, setListe] = useState<ListeRecue | null>(null), [fiche, setFiche] = useState<Fiche | null>(null);
   const ouvrir = useCallback((criteres: Criteres) => changerAdresse({ liste: ecrireListe(criteres), fiche: null }), []);
-  const surOption = useCallback((tous: boolean) => changerAdresse({ prenoms: tous ? 'tous' : null }), []);
+  const surOptions = useCallback(({ tous, sexe }: Partial<Options>) => changerAdresse({ ...(tous !== undefined && { prenoms: tous ? 'tous' : null }), ...(sexe !== undefined && { sexe_prenoms: sexe }) }), []);
   const surPersonne = (ref: string) => changerAdresse({ personne: ref, autour: ref === autour ? null : autour, fiche: 1 });
   const centrer = (ref: string) => changerAdresse({ personne: ref, autour: null, population: null, fiche: null, liste: null });
   useEffect(() => {
@@ -114,7 +122,8 @@ export default function Statistiques() {
                 <BoutonFiltrer cles={FILTRES} />
               </section>
               <div id="cartes" data-pret={pret}>
-                {CARTES.map((c, k) => <Carte key={c.titre} carte={c} reponse={reponses[k]} attente={k >= recues} adresseCarte={c.surCarte ? adresseCarte : ''} ouvrir={ouvrir} surOption={surOption} />)}
+                {CARTES.map((c, k) => <Carte key={c.titre} carte={c} reponse={reponses[k]} attente={attentes[k]} adresseCarte={c.surCarte ? adresseCarte : ''} ouvrir={ouvrir}
+                  options={c.option ? options : SANS_OPTION} sexeImpose={c.option ? sexe : null} surOptions={surOptions} />)}
               </div>
               {frise}
             </div>

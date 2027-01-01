@@ -5,9 +5,8 @@ import type { Mots, Point, PointParts } from './evolution.ts';
 import { ANS_PAR_TRANCHE, ASSEZ, PAS_GLISSANT } from './evolution.ts';
 
 export interface LigneStat { cle: string; libelle: string; precision: string; n: number; tranche?: number; depuis?: [number, string] | null; complement?: string }
-interface Section { sexe: string | null; lignes: LigneStat[]; periodes?: LigneStat[]; anciennete?: LigneStat[] }
 export interface MesureRecue {
-  connus: number; base: number; differents: number; sections: Section[]; evolution: (Point & PointParts)[];
+  connus: number; base: number; differents: number; lignes: LigneStat[]; periodes?: LigneStat[]; anciennete?: LigneStat[]; evolution: (Point & PointParts)[];
 }
 type Compteur = 'differents' | 'connus' | 'base';
 export interface Bloc { mesure: string; titre?: string; forme?: 'evolution' | 'aires' | 'periodes' | 'anciennete'; mots?: Mots }
@@ -32,12 +31,11 @@ const SANS_AGE = 'Âge au décès inconnu : compté comme mort avant 5 ans, sauf
 // vue : { groupe, nom, phrase, note, blocs: [{ mesure, titre, forme }] } ; forme : 'evolution' (un graphe ; mots : voir donnees/evolution.ts), 'aires' (la part de chaque valeur, période par période), 'periodes' (la première valeur de chaque période), 'anciennete' (première apparition), sinon les plus fréquentes.
 // note, d'une carte ou d'une vue : ce qu'elle compte, en phrases courtes, ou par population comptée. groupe : les vues se choisissent alors dans deux menus, le groupe puis le nom.
 export const CARTES: CarteStat[] = [
-  { titre: 'Âge au décès', picto: 'duree', note: ['À partir de 5 ans : plus tôt, un décès compte dans « Mortalité avant 5 ans ».'], vues: [
-    { phrase: connus('Connu'), blocs: [evolue('durees', { unite: 'an', qui: 'personne' })] }] },
+  { titre: 'Âge', picto: 'duree', vues: [
+    { nom: 'Au décès', phrase: connus('Connu'), note: ['À partir de 5 ans : plus tôt, un décès compte dans « Mortalité avant 5 ans ».'], blocs: [evolue('durees', { unite: 'an', qui: 'personne' })] },
+    { nom: 'Au premier mariage', phrase: connus('Connu'), blocs: [evolue('mariages', { unite: 'an', qui: 'personne' })] }] },
   { titre: 'Mortalité avant 5 ans', picto: 'deces', note: { lignee: ['Un ancêtre n’est jamais mort enfant : on compte donc ses frères et sœurs, et les descendants.', SANS_AGE], base: [SANS_AGE] }, vues: [
     { phrase: COMPTES, blocs: [evolue('mortalite', { qui: 'enfant', taux: 'morts avant 5 ans' })] }] },
-  { titre: 'Âge au premier mariage', picto: 'mariage', vues: [
-    { phrase: connus('Connu'), blocs: [evolue('mariages', { unite: 'an', qui: 'personne' })] }] },
   { titre: 'Nombre d’enfants', picto: 'personnes', vues: [
     { nom: 'Par couple', phrase: AU_MOINS_UN, note: ['Seuls comptent les enfants présents dans l’arbre.'], blocs: [evolue('enfants', { unite: 'enfant', qui: 'couple' })] },
     { nom: 'Fratrie', phrase: connus('Parents connus'), note: ['Pour chaque personne : elle, ses frères et ses sœurs, demis compris.', 'Une personne morte avant 5 ans compte dans la fratrie des autres, mais n’a pas la sienne.'],
@@ -79,12 +77,13 @@ export function expliquer(carte: CarteStat, vue: VueStat, population: string): E
   return { reperes, lignes: [`Calculé sur ${ANS_PAR_TRANCHE} ans, de ${PAS_GLISSANT} ans en ${PAS_GLISSANT} ans.`, ...notes] };
 }
 
-// L'option « Tous les prénoms » a ses propres mesures.
+// Réglages de la carte qui a `option`, celle des prénoms : tous, et pas seulement le premier ; d'un seul sexe. « Tous les prénoms » a ses propres mesures.
+export interface Options { tous: boolean; sexe: string | null }
 const AVEC_TOUS = new Set(['prenoms', 'transmis', 'transmis_de']);
 export const mesureDe = (nom: string, tousPrenoms: boolean) => (tousPrenoms && AVEC_TOUS.has(nom) ? `${nom}_tous` : nom);
 
 // Vue de ce groupe, au même regroupement si elle existe.
-export const vueDuGroupe = (vues: VueStat[], groupe: string, nom?: string) => vues.find((v) => v.groupe === groupe && v.nom === nom) ?? vues.find((v) => v.groupe === groupe)!;
+export const vueDuGroupe = (vues: VueStat[], groupe: string | undefined, nom?: string) => vues.find((v) => v.groupe === groupe && v.nom === nom) ?? vues.find((v) => v.groupe === groupe)!;
 
 // Deux communes de même nom ne se distinguent que par leur département.
 export function distinguer(lignes: LigneStat[]) {
@@ -117,10 +116,10 @@ const nature = (mesure: string) => mesure.replace(/_tous$/, '');
 
 // { titre, sousTitre } d'une liste de personnes ; libelle : celui de la valeur, donné par le serveur.
 export function titreListe({ mesure, cle, ensemble, sexe, sens }: Record<string, string>, libelle: string) {
-  const m = nature(mesure), qui = ({ F: ', femmes', M: ', hommes' } as Record<string, string>)[sexe] ?? '';
+  const m = nature(mesure), qui = ({ F: 'femmes', M: 'hommes' } as Record<string, string>)[sexe] ?? '';
   if (sens) return { titre: sens === 'ascendants' ? 'Ascendants' : 'Descendants', sousTitre: '' };
-  if (ensemble) return { titre: ENSEMBLES[m] ?? (/deces|distances/.test(m) ? 'Personnes décédées' : /transmis/.test(m) ? 'Parent ou grand-parent connu' : 'Toutes les personnes'), sousTitre: '' };
-  return cle === undefined ? { titre: NATURES[m][1], sousTitre: '' } : { titre: enTitre(libelle), sousTitre: `${NATURES[m][0]}${qui}` };
+  if (ensemble) return { titre: ENSEMBLES[m] ?? (/deces|distances/.test(m) ? 'Personnes décédées' : /transmis/.test(m) ? 'Parent ou grand-parent connu' : 'Toutes les personnes'), sousTitre: qui };
+  return cle === undefined ? { titre: NATURES[m][1], sousTitre: qui } : { titre: enTitre(libelle), sousTitre: [NATURES[m][0], qui].filter(Boolean).join(', ') };
 }
 
 // Ce que suivent les périodes d'une mesure.

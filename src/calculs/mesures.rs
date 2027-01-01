@@ -63,7 +63,6 @@ pub struct Mesure {
     pub au_deces: bool,
     /// Valeur la plus fréquente de chaque période.
     pub par_periode: bool,
-    pub par_sexe: bool,
     /// Élément → nombre exact, pour dire où se situe la moitié.
     pub nombres: Option<Table<Id, i64>>,
     /// Évolution : la part de chaque valeur dans chaque période.
@@ -246,7 +245,7 @@ fn mesurer_textes(mesures: &mut Mesures, s: &Sources, regroupements: &[Regroupem
         [(["prenoms", "transmis", "transmis_de"], premiers), (["prenoms_tous", "transmis_tous", "transmis_de_tous"], tous_prenoms)]
     {
         let t = transmises(&aines, &prenoms, &sources);
-        mesures.insert(nom, Mesure { valeurs: prenoms, libelles: formes_prenoms.clone(), par_periode: true, par_sexe: true, ..Default::default() });
+        mesures.insert(nom, Mesure { valeurs: prenoms, libelles: formes_prenoms.clone(), par_periode: true, ..Default::default() });
         mesures.insert(
             transmis,
             Mesure { valeurs: t.partagees, libelles: formes_prenoms.clone(), base: Some(t.comparables.clone()), ..Default::default() },

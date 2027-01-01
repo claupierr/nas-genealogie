@@ -6,6 +6,8 @@
 - **Statistiques** : des cartes plus légères ; toucher le logo bleu d'une carte ouvre son explication.
 - **Statistiques** : un filtre de plus, la branche du fichier, comme dans l'arbre et la constellation.
 - **Statistiques** : une carte « Nombre d'enfants », au choix par couple, par fratrie, ou par fratrie sans les morts avant 5 ans ; les deux fratries se comptent par personne, comme les couleurs de l'arbre et de la constellation.
+- **Statistiques** : une seule carte pour l'âge, au décès ou au premier mariage.
+- **Statistiques** : les prénoms se choisissent dans deux menus : femmes, hommes ou tous, puis les plus portés, par période ou transmis. « Tous » donne un seul classement.
 - **Statistiques** : une seule carte pour les lieux de naissance et de décès, avec deux menus : le lieu, puis le regroupement.
 - **Statistiques** : la carte « Mois de naissance » et l'onglet « Répartition » des graphes d'évolution sont retirés.
 

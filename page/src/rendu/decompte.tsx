@@ -28,7 +28,7 @@ export type ListeRecue = { criteres: CriteresLus; filtres: Filtrage } & ({ perso
 
 const demander = <R,>(quoi: 'liste' | 'valeurs', filtres: Filtrage, criteres: Record<string, string | number>) => (
   lire<R>(`/api/statistiques/${quoi}?${new URLSearchParams({ ...filtres, ...criteres } as Record<string, string>)}`));
-const demanderValeurs = ({ valeurs: mesure, tri = 'nombre' }: CriteresLus, filtres: Filtrage, q: string, debut: number) => demander<ValeursComptees>('valeurs', filtres, { mesure, tri, q, debut });
+const demanderValeurs = ({ valeurs: mesure, tri = 'nombre', sexe }: CriteresLus, filtres: Filtrage, q: string, debut: number) => demander<ValeursComptees>('valeurs', filtres, { mesure, tri, q, debut, ...(sexe && { sexe }) });
 
 export async function chargerListe({ sans_filtre, ...criteres }: CriteresLus, tous: Filtrage): Promise<ListeRecue> {
   const filtres = sans_filtre ? { focus: tous.focus } : tous;
@@ -106,7 +106,7 @@ function Valeurs({ criteres, filtres, valeurs, ouvrir, surFermer }: ListeRecue &
       <input type="search" placeholder="Chercher" aria-label="Chercher dans la liste" autoComplete="off" maxLength={60}
         onInput={(e) => { derniere.current = e.currentTarget.value; surFrappe(derniere.current); }} />
       <Pages key={cleDe(recue)} premiere={recue} suite={(debut) => demanderValeurs(criteres, filtres, q, debut)} enLigne={(l) => (
-        <LigneBarre key={l.cle} ligne={l} maximum={maximum} detail={[l.precision, l.depuis && `dès ${court(...l.depuis)}`].filter(Boolean).join(', ')} surAppui={() => ouvrir({ mesure, cle: l.cle })} />
+        <LigneBarre key={l.cle} ligne={l} maximum={maximum} detail={[l.precision, l.depuis && `dès ${court(...l.depuis)}`].filter(Boolean).join(', ')} surAppui={() => ouvrir({ mesure, cle: l.cle, sexe: criteres.sexe })} />
       )} />
     </Volet>
   );
