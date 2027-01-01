@@ -1076,7 +1076,7 @@ class Pages(unittest.TestCase):
         for largeur, hauteur in ((1280, 860), (390, 844)):
             with self.subTest(largeur=largeur):
                 n = self.ouvrir_statistiques("?personne=1-I6", largeur, hauteur)
-                self.assertEqual(n.evaluer("[...document.querySelectorAll('.carte-n:not(:has(button.pastille)) h2')].map((h) => h.textContent)"), ["Prénoms", "Noms de famille", "Lieux de naissance et de décès"])
+                self.assertEqual(n.evaluer("[...document.querySelectorAll('.carte-n:not(:has(button.pastille)) h2')].map((h) => h.textContent)"), ["Lieux de naissance et de décès", "Prénoms", "Noms de famille"])
                 self.assertNotIn("de 10 ans en 10 ans", n.evaluer("document.querySelector('#cartes').innerText"))
                 n.cliquer("button.pastille")
                 n.attendre("document.querySelector('.explication:popover-open')")

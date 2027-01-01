@@ -43,14 +43,6 @@ export const CARTES: CarteStat[] = [
     { nom: 'Fratrie > 5 ans', phrase: connus('Parents connus'), note: ['Ceux de la fratrie qui ont dépassé 5 ans, la personne comprise.', SANS_AGE], blocs: [evolue('survivants', { unite: 'enfant', qui: 'personne' })] }] },
   { titre: 'Domaines d’activité', picto: 'metier', note: ['Chacun compte une fois, pour sa première profession connue, à son année de naissance.'], vues: [
     { phrase: connus('Profession connue'), blocs: [{ mesure: 'activites', forme: 'aires', mots: { qui: 'personne' } }] }] },
-  { titre: 'Prénoms', picto: 'prenom', ecritures: 'prenoms', option: true, vues: [
-    { nom: 'Les plus portés', phrase: varies('connus'), blocs: [{ mesure: 'prenoms' }] },
-    { nom: 'Par période', phrase: varies('connus'), blocs: [{ mesure: 'prenoms', forme: 'periodes' }] },
-    { nom: 'Transmis', phrase: recu('le prénom'), blocs: [{ mesure: 'transmis_de', titre: 'Reçu' }, { mesure: 'transmis', titre: 'Les plus transmis' }] }] },
-  { titre: 'Noms de famille', picto: 'nom', ecritures: 'noms', vues: [
-    { nom: 'Les plus fréquents', phrase: varies('connus'), blocs: [{ mesure: 'noms' }] },
-    { nom: 'Les plus anciens', phrase: varies('connus'), blocs: [{ mesure: 'noms', forme: 'anciennete' }] },
-    { nom: 'Par période', phrase: varies('connus'), blocs: [{ mesure: 'noms', forme: 'periodes' }] }] },
   { titre: 'Professions', picto: 'metier', ecritures: 'metiers', note: ['Une personne qui a exercé plusieurs métiers compte dans chacun.'], vues: [
     { nom: 'Les plus fréquentes', phrase: varies('connus'), blocs: [{ mesure: 'metiers' }] },
     { nom: 'Par domaine', phrase: connus('Profession connue'), blocs: [{ mesure: 'domaines' }] },
@@ -64,6 +56,14 @@ export const CARTES: CarteStat[] = [
     { groupe: 'Lieu de décès', nom: 'Départements', phrase: varies('connus'), blocs: [{ mesure: 'departements_deces' }] },
     { groupe: 'Lieu de décès', nom: 'Par période', phrase: varies('connus'), blocs: [{ mesure: 'communes_deces', forme: 'periodes' }] },
     { groupe: 'Lieu de décès', nom: 'Distance', phrase: connus('Distance entre naissance et décès connue'), blocs: [{ mesure: 'distances' }] }] },
+  { titre: 'Prénoms', picto: 'prenom', ecritures: 'prenoms', option: true, vues: [
+    { nom: 'Les plus portés', phrase: varies('connus'), blocs: [{ mesure: 'prenoms' }] },
+    { nom: 'Par période', phrase: varies('connus'), blocs: [{ mesure: 'prenoms', forme: 'periodes' }] },
+    { nom: 'Transmis', phrase: recu('le prénom'), blocs: [{ mesure: 'transmis_de', titre: 'Reçu' }, { mesure: 'transmis', titre: 'Les plus transmis' }] }] },
+  { titre: 'Noms de famille', picto: 'nom', ecritures: 'noms', vues: [
+    { nom: 'Les plus fréquents', phrase: varies('connus'), blocs: [{ mesure: 'noms' }] },
+    { nom: 'Les plus anciens', phrase: varies('connus'), blocs: [{ mesure: 'noms', forme: 'anciennete' }] },
+    { nom: 'Par période', phrase: varies('connus'), blocs: [{ mesure: 'noms', forme: 'periodes' }] }] },
 ];
 
 // Ce qui explique une vue : les signes de son graphe (dessinés dans css/app.css), puis des phrases.
