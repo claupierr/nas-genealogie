@@ -5,8 +5,9 @@
 - **Statistiques** : les graphes d'évolution portent sur 50 ans glissants, avec un point tous les 10 ans, au lieu de périodes de 25 ans. Là où il y a peu de personnes, la courbe est en tirets. Les onglets « Par période » et les listes vont de 50 ans en 50 ans.
 - **Statistiques** : des cartes plus légères ; toucher le logo bleu d'une carte ouvre son explication.
 - **Statistiques** : un filtre de plus, la branche du fichier, comme dans l'arbre et la constellation.
-- **Statistiques** : deux cartes de plus, « Fratrie » et « Fratrie > 5 ans », par personne, comme les couleurs de l'arbre et de la constellation.
-- **Statistiques** : les cartes « Lieux de naissance » (l'écran Carte montre ces lieux) et « Mois de naissance » sont retirées.
+- **Statistiques** : une carte « Nombre d'enfants », au choix par couple, par fratrie, ou par fratrie sans les morts avant 5 ans ; les deux fratries se comptent par personne, comme les couleurs de l'arbre et de la constellation.
+- **Statistiques** : une seule carte pour les lieux de naissance et de décès, avec deux menus : le lieu, puis le regroupement.
+- **Statistiques** : la carte « Mois de naissance » et l'onglet « Répartition » des graphes d'évolution sont retirés.
 
 ## Nouveautés de la v2.5.0
 

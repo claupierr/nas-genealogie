@@ -1,7 +1,7 @@
 // Statistiques sans page (donnees/statistiques.ts) : phrases, colonnes, titres, liste gardée dans l'adresse.
 import assert from 'node:assert/strict';
 import { enTitre } from '../../page/src/noyau/format.ts';
-import { CARTES, colonnes, distinguer, ecrireListe, expliquer, lireListe, mesureDe, periode, phraseMoitie, titreListe, titreValeurs } from '../../page/src/donnees/statistiques.ts';
+import { CARTES, colonnes, distinguer, ecrireListe, expliquer, lireListe, mesureDe, periode, titreListe, titreValeurs, vueDuGroupe } from '../../page/src/donnees/statistiques.ts';
 
 Deno.test('en tête de ligne', () => {
   assert.deepEqual(['maçon', 'LEFEBVRE', 'Les Portes-en-Ré', 'épicier'].map(enTitre), ['Maçon', 'Lefebvre', 'Les Portes-en-Ré', 'Épicier']);
@@ -20,18 +20,18 @@ Deno.test('communes de même nom : le département les distingue', () => {
 });
 
 Deno.test('explication : les signes du graphe, puis ce que la carte compte', () => {
-  const de = (titre, population = 'base') => expliquer(CARTES.find((c) => c.titre === titre), population), signes = (titre) => de(titre).reperes.map(([s]) => s);
-  assert.deepEqual(['Enfants par couple', 'Mortalité avant 5 ans', 'Domaines d’activité', 'Professions'].map(signes), [['trait', 'etendue', 'tirets'], ['trait', 'tirets'], ['voile'], []]);
-  assert.equal(de('Enfants par couple').reperes[2][1], 'Moins de 5 couples');
-  assert.deepEqual(['base', 'lignee'].map((p) => de('Mortalité avant 5 ans', p).lignes.length), [2, 3]);
+  const de = (titre, nom, population = 'base') => { const c = CARTES.find((x) => x.titre === titre); return expliquer(c, c.vues.find((v) => v.nom === nom) ?? c.vues[0], population); };
+  const signes = (titre) => de(titre).reperes.map(([s]) => s);
+  assert.deepEqual(['Nombre d’enfants', 'Mortalité avant 5 ans', 'Domaines d’activité', 'Professions'].map(signes), [['trait', 'etendue', 'tirets'], ['trait', 'tirets'], ['voile'], []]);
+  assert.deepEqual(['Par couple', 'Fratrie'].map((nom) => [de('Nombre d’enfants', nom).reperes[2][1], de('Nombre d’enfants', nom).lignes.length]), [['Moins de 5 couples', 2], ['Moins de 5 personnes', 3]]);
+  assert.deepEqual(['base', 'lignee'].map((p) => de('Mortalité avant 5 ans', '', p).lignes.length), [2, 3]);
+  assert.equal(de('Professions').lignes.length, 1);
   assert.deepEqual(de('Prénoms'), { reperes: [], lignes: [] });
 });
 
-Deno.test('moitié : par sexe si les deux sont connus', () => {
-  const mots = { tous: 'avaient', suite: 'ans' };
-  assert.equal(phraseMoitie({ F: 24, M: 26, tous: 25 }, mots), 'La moitié des femmes avaient au moins 24 ans, la moitié des hommes au moins 26 ans.');
-  assert.equal(phraseMoitie({ F: 24, tous: 24 }, mots), 'La moitié avaient au moins 24 ans.');
-  assert.equal(phraseMoitie({}, mots), '');
+Deno.test('deux menus : changer de lieu garde le regroupement, s’il existe', () => {
+  const { vues } = CARTES.find((c) => c.vues[0].groupe), dire = (...choix) => vueDuGroupe(vues, ...choix).blocs[0].mesure;
+  assert.deepEqual([dire('Lieu de décès', 'Départements'), dire('Lieu de naissance', 'Départements'), dire('Lieu de naissance', 'Distance')], ['departements_deces', 'departements_naissance', 'communes_naissance']);
 });
 
 Deno.test('liste : relue telle qu’écrite, même avec des caractères réservés', () => {

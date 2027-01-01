@@ -1058,13 +1058,12 @@ class Pages(unittest.TestCase):
     def test_statistiques(self):
         """Chaque nombre écrit dans une carte ouvre une liste de cette longueur : une ligne de chaque répartition, et les nombres de la phrase."""
         n = self.ouvrir_statistiques()
-        n.evaluer("for (const b of document.querySelectorAll('.vues button')) if (b.textContent === 'Répartition') b.click()")
         for carte in range(n.evaluer("document.querySelectorAll('.carte-n').length")):
             for cible in ("ul .ligne-n", ".tete .nombre:last-of-type"):
                 with self.subTest(carte=carte, cible=cible):
                     ici = f"document.querySelectorAll('.carte-n')[{carte}].querySelector('{cible}')"
-                    if not n.evaluer(f"Boolean({ici})"):  # un graphe sans répartition, ou aucun décès localisé dans cette lignée
-                        if n.evaluer(f"Boolean(document.querySelectorAll('.carte-n')[{carte}].querySelector('.aire'))"):
+                    if not n.evaluer(f"Boolean({ici})"):  # un graphe, ou aucune valeur dans cette lignée
+                        if n.evaluer(f"Boolean(document.querySelectorAll('.carte-n')[{carte}].querySelector('.evolution'))"):
                             continue
                         self.assertIn("Aucune donnée", n.evaluer(f"document.querySelectorAll('.carte-n')[{carte}].textContent"))
                         continue
@@ -1077,7 +1076,7 @@ class Pages(unittest.TestCase):
         for largeur, hauteur in ((1280, 860), (390, 844)):
             with self.subTest(largeur=largeur):
                 n = self.ouvrir_statistiques("?personne=1-I6", largeur, hauteur)
-                self.assertEqual(n.evaluer("[...document.querySelectorAll('.carte-n:not(:has(button.pastille)) h2')].map((h) => h.textContent)"), ["Prénoms", "Noms de famille", "Lieux de décès"])
+                self.assertEqual(n.evaluer("[...document.querySelectorAll('.carte-n:not(:has(button.pastille)) h2')].map((h) => h.textContent)"), ["Prénoms", "Noms de famille", "Lieux de naissance et de décès"])
                 self.assertNotIn("de 10 ans en 10 ans", n.evaluer("document.querySelector('#cartes').innerText"))
                 n.cliquer("button.pastille")
                 n.attendre("document.querySelector('.explication:popover-open')")
@@ -1088,15 +1087,38 @@ class Pages(unittest.TestCase):
                 n.attendre("!document.querySelector('.explication:popover-open')")
 
     def test_statistiques_evolution(self):
-        """Sept graphes ; toucher une période ouvre la liste de ce qu'elle compte."""
+        """Cinq graphes, dont un à trois vues ; toucher une période ouvre la liste de ce qu'elle compte."""
         n = self.ouvrir_statistiques("?personne=1-I6")  # Auguste : un enfant mort à un jour
         self.assertEqual(n.evaluer("[...document.querySelectorAll('.carte-n:has(.evolution) h2')].map((h) => h.textContent)"),
-                         ["Âge au décès", "Mortalité avant 5 ans", "Âge au premier mariage", "Enfants par couple", "Fratrie", "Fratrie > 5 ans", "Domaines d’activité"])
-        for graphe in range(7):
-            with self.subTest(graphe=graphe):
+                         ["Âge au décès", "Mortalité avant 5 ans", "Âge au premier mariage", "Nombre d’enfants", "Domaines d’activité"])
+        self.assertEqual(n.evaluer("[...document.querySelectorAll('.carte-n:has(.evolution) .vues button')].map((b) => b.textContent)"), ["Par couple", "Fratrie", "Fratrie > 5 ans"])
+        for graphe, vue in ((0, 0), (1, 0), (2, 0), (3, 0), (3, 1), (3, 2), (4, 0)):
+            with self.subTest(graphe=graphe, vue=vue):
+                n.evaluer(f"document.querySelectorAll('.carte-n:has(.evolution) .vues button')[{vue}].click()")
                 ici = f"document.querySelectorAll('.evolution')[{graphe}].querySelector('button')"
                 n.evaluer(f"document.querySelector('#fermer-liste').click(); window.compte = Number({ici}.ariaLabel.match(/(\\d+) \\p{{L}}+$/u)[1]); {ici}.click()")
                 n.attendre("!document.querySelector('#liste').hidden && document.querySelector('.restrictions') && document.querySelectorAll('.comptees > li').length === window.compte")
+
+    def test_statistiques_lieux(self):
+        """Deux menus : le lieu, puis le regroupement, gardé d'un lieu à l'autre ; la distance n'existe que pour le décès."""
+        n = self.ouvrir_statistiques("?personne=1-I4&population=base")
+        menus, communs = "[...document.querySelectorAll('.menus select')]", ["Communes", "Départements", "Par période"]
+        etat = f"[{menus}.map((m) => m.value), [...{menus}[1].options].map((o) => o.value), Number(document.querySelector('.carte-n:has(.menus) .tete .nombre').textContent)]"
+
+        def attendre(lieu, regroupement, mesure, compteur="differents"):
+            with urllib.request.urlopen(f"{self.adresse}api/statistiques?mesure={mesure}&sens=base") as reponse:
+                premier = json.load(reponse)["mesures"][mesure][compteur]
+            attendu = [[f"Lieu de {lieu}", regroupement], communs + ["Distance"] * (lieu == "décès"), premier]
+            n.attendre(f"JSON.stringify({etat}) === {json.dumps(json.dumps(attendu, ensure_ascii=False, separators=(',', ':')), ensure_ascii=False)}")
+
+        def choisir(menu, valeur):
+            n.evaluer(f"(() => {{ const m = {menus}[{menu}]; m.value = '{valeur}'; m.dispatchEvent(new Event('change', {{ bubbles: true }})); }})()")
+
+        attendre("naissance", "Communes", "communes_naissance")
+        for menu, valeur, attendu in ((1, "Départements", ("naissance", "Départements", "departements_naissance")), (0, "Lieu de décès", ("décès", "Départements", "departements_deces")),
+                                      (1, "Distance", ("décès", "Distance", "distances", "connus")), (0, "Lieu de naissance", ("naissance", "Communes", "communes_naissance"))):
+            choisir(menu, valeur)
+            attendre(*attendu)
 
     def test_statistiques_lignee(self):
         """Une personne et sa lignée, ou toute la base ; ouvrir une fiche ne change pas les nombres, un bouton le fait ; la carte montre les mêmes personnes."""

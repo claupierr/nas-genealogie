@@ -19,7 +19,7 @@ FAMILLE = [("jb", "Jean Baptiste", "LEFEBVRE", "M", "1 JAN 1800", fictif.LYON, "
 UNIONS = [("jb", "marthe", ["jbf", "marthe2", "anonyme"], "4 MAY 1825"), ("jbf", "", ["petit"], "")]
 PERSONNES = fictif.MOREL + fictif.DISPERSES + FAMILLE
 MESURES = ("prenoms", "prenoms_tous", "transmis", "transmis_tous", "transmis_de", "transmis_de_tous", "noms", "metiers", "metiers_repris", "domaines", "activites", "communes_naissance",
-           "communes_deces", "departements_deces", "distances", "durees", "mortalite", "mariages", "enfants", "freres", "survivants")
+           "departements_naissance", "communes_deces", "departements_deces", "distances", "durees", "mortalite", "mariages", "enfants", "freres", "survivants")
 
 
 class Nombres(unittest.TestCase):
@@ -99,7 +99,7 @@ class Nombres(unittest.TestCase):
 
     def test_valeurs_differentes(self):
         """« 12 noms différents » ouvre une liste de 12 noms."""
-        for mesure in ("prenoms", "noms", "metiers", "communes_naissance", "departements_deces"):
+        for mesure in ("prenoms", "noms", "metiers", "communes_naissance", "departements_naissance", "departements_deces"):
             for filtre in (self.de("sophie"), self.de("petit", a=1870)):
                 differents = self.lire("/api/statistiques", mesure=mesure, **filtre)["mesures"][mesure]["differents"]
                 self.assertEqual(differents, self.lire("/api/statistiques/valeurs", mesure=mesure, **filtre)["total"], (mesure, filtre))

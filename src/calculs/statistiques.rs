@@ -127,8 +127,6 @@ pub struct Chiffres {
     differents: usize,
     sections: Vec<Section>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    moities: Option<Table<&'static str, i64>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     evolution: Option<Vec<Point>>,
 }
 
@@ -285,24 +283,11 @@ impl Statistiques {
         } else {
             vec![section(None, &elements)]
         };
-        // une mesure sans aucun nombre n'a pas de moitié
-        let moities = mesure.nombres.as_ref().filter(|n| !n.is_empty()).map(|nombres| {
-            let moitie = |siens: &[Element]| {
-                let mut valeurs: Vec<i64> = siens.iter().map(|(e, _)| nombres[e]).collect();
-                valeurs.sort_unstable();
-                (!valeurs.is_empty()).then(|| evolutions::centile(&valeurs, 50))
-            };
-            [("F", moitie(&du_sexe("F"))), ("M", moitie(&du_sexe("M"))), ("tous", moitie(&elements))]
-                .into_iter()
-                .filter_map(|(s, m)| Some((s, m?)))
-                .collect()
-        });
         Chiffres {
             connus: elements.len(),
             base: self.elements(nom, filtre, true).len(),
             differents: elements.iter().flat_map(|(e, _)| &mesure.valeurs[e]).collect::<Ensemble<_>>().len(),
             sections,
-            moities,
             evolution: (mesure.annees.is_some() || mesure.en_parts).then(|| self.evolution(nom, &elements)),
         }
     }

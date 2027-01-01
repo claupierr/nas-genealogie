@@ -316,9 +316,10 @@ fn mesurer_lieux(mesures: &mut Mesures, s: &Sources) {
     let departements = Arc::new(departements);
     let (naissances, deces) = (unique(s.faits, Type::Naissance), unique(s.faits, Type::Deces));
     let morts = Arc::new(morts(s.personnes));
-    for (par_commune, par_departement, faits, base, au_deces) in
-        [("communes_naissance", None, &naissances, None, false), ("communes_deces", Some("departements_deces"), &deces, Some(morts.clone()), true)]
-    {
+    for ([par_commune, par_departement], faits, base, au_deces) in [
+        (["communes_naissance", "departements_naissance"], &naissances, None, false),
+        (["communes_deces", "departements_deces"], &deces, Some(morts.clone()), true),
+    ] {
         let situes = || faits.iter().filter_map(|(p, f)| Some((*p, f.site?)));
         let valeurs = situes().map(|(p, site)| (p, vec![cles[site].clone()])).collect();
         mesures.insert(
@@ -333,10 +334,8 @@ fn mesurer_lieux(mesures: &mut Mesures, s: &Sources) {
                 ..Default::default()
             },
         );
-        if let Some(par_departement) = par_departement {
-            let valeurs = situes().filter_map(|(p, site)| Some((p, vec![departement_de[site].clone()?]))).collect();
-            mesures.insert(par_departement, Mesure { valeurs, libelles: departements.clone(), base, au_deces, ..Default::default() });
-        }
+        let valeurs = situes().filter_map(|(p, site)| Some((p, vec![departement_de[site].clone()?]))).collect();
+        mesures.insert(par_departement, Mesure { valeurs, libelles: departements.clone(), base, au_deces, ..Default::default() });
     }
     let distances = libelles_fixes([
         (SUR_PLACE, "Dans leur commune de naissance"),

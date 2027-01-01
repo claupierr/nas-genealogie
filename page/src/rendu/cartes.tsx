@@ -5,9 +5,10 @@ import { court, nombre } from '../noyau/format.ts';
 import { couleurDomaine } from '../donnees/coloration.ts';
 import { POPULATIONS } from '../donnees/filtres.ts';
 import type { Bloc, CarteStat, Criteres, LigneStat, MesureRecue, VueStat } from '../donnees/statistiques.ts';
-import { distinguer, expliquer, mesureDe, periode, phraseMoitie } from '../donnees/statistiques.ts';
+import { distinguer, expliquer, mesureDe, periode, vueDuGroupe } from '../donnees/statistiques.ts';
 import { animerHauteur } from './animation.ts';
 import { LigneBarre } from './barres.tsx';
+import { Choix } from './champs.tsx';
 import { Bouton, Discret } from './elements.tsx';
 import { Aires, Courbe } from './evolution.tsx';
 import { Pastille } from './explication.tsx';
@@ -16,7 +17,7 @@ import { Legende, useTeintes } from './legende.tsx';
 const COURTE = 8;  // lignes avant « Voir plus » ; 5 quand la carte a deux parties
 const VIDE = 'Aucune donnée avec ces filtres.';
 const SEXES: Record<string, string> = { F: 'Femmes', M: 'Hommes' };
-const FIXES = /^(durees|mortalite|mariages|enfants|freres|survivants|distances|transmis_de|domaines)/;  // toujours montrées en entier
+const FIXES = /^(distances|transmis_de|domaines)/;  // toujours montrées en entier
 
 // Mesures d'une carte, telles que le serveur les a rendues, et les réglages demandés alors.
 export interface ReponseCarte { mesures: Record<string, MesureRecue>; sens: string; tousPrenoms: boolean }
@@ -35,14 +36,10 @@ export const Carte = memo(function Carte({ carte, reponse, attente, adresseCarte
   return (
     <section className={attente ? 'carte carte-n attente-n' : 'carte carte-n'} aria-label={carte.titre} ref={element}>
       <div className="tete">
-        <Pastille picto={carte.picto} titre={carte.titre} explication={expliquer(carte, reponse?.sens ?? POPULATIONS[0])} />
+        <Pastille picto={carte.picto} titre={carte.titre} explication={expliquer(carte, vue, reponse?.sens ?? POPULATIONS[0])} />
         <div><h2>{carte.titre}</h2><p className="discret">{reponse && <Phrase vue={vue} mesure={mesureDe(premier.mesure, reponse.tousPrenoms)} donnees={donnees(premier)} ouvrir={ouvrir} />}</p></div>
       </div>
-      {carte.vues.length > 1 && (
-        <div className="vues" role="group" aria-label={`${carte.titre} : vues`}>
-          {carte.vues.map((v) => <Bouton key={v.nom} aria-pressed={v === vue} onClick={() => { setVue(v); setEtendue(false); }}>{v.nom}</Bouton>)}
-        </div>
-      )}
+      {carte.vues.length > 1 && <Vues carte={carte} vue={vue} surVue={(v) => { setVue(v); setEtendue(false); }} />}
       {carte.option && (
         <label className="option"><input type="checkbox" checked={reponse?.tousPrenoms ?? false} onChange={(e) => surOption(e.target.checked)} />Compter tous les prénoms, pas seulement le premier</label>
       )}
@@ -61,6 +58,20 @@ export const Carte = memo(function Carte({ carte, reponse, attente, adresseCarte
   );
 });
 
+// Une vue au choix : un bouton chacune, ou deux menus quand elles sont groupées.
+function Vues({ carte: { titre, vues }, vue, surVue }: { carte: CarteStat; vue: VueStat; surVue: (vue: VueStat) => void }) {
+  const { groupe } = vue, paires = (noms: string[]) => [...new Set(noms)].map((nom) => [nom, nom] as const);
+  if (!groupe) {
+    return <div className="vues" role="group" aria-label={`${titre} : vues`}>{vues.map((v) => <Bouton key={v.nom} aria-pressed={v === vue} onClick={() => surVue(v)}>{v.nom}</Bouton>)}</div>;
+  }
+  return (
+    <div className="menus">
+      <Choix aria-label="Lieu" valeur={groupe} surValeur={(g) => surVue(vueDuGroupe(vues, g, vue.nom))} choix={paires(vues.map((v) => v.groupe!))} />
+      <Choix aria-label="Regroupement" valeur={vue.nom!} surValeur={(nom) => surVue(vueDuGroupe(vues, groupe, nom))} choix={paires(vues.filter((v) => v.groupe === groupe).map((v) => v.nom!))} />
+    </div>
+  );
+}
+
 function Phrase({ vue, mesure, donnees, ouvrir }: { vue: VueStat; mesure: string; donnees: MesureRecue; ouvrir: Ouvrir }) {
   const criteres: Record<'differents' | 'connus' | 'base', Criteres> = {
     differents: { valeurs: mesure, tri: vue.blocs[0].forme === 'anciennete' ? 'anciennete' : undefined }, connus: { mesure }, base: { mesure, ensemble: 1 } };
@@ -75,7 +86,6 @@ function Repartition({ vue, donnees, tousPrenoms, etendue, etendre, ouvrir }: {
     lignes: distinguer(s[(bloc.forme ?? 'lignes') as 'lignes' | 'periodes' | 'anciennete']!) })));
   const longueur = etendue ? Infinity : parties.length > 1 ? 5 : COURTE, montrees = parties.map((p) => (FIXES.test(p.mesure) ? p.lignes : p.lignes.slice(0, longueur)));
   const maximum = Math.max(...montrees.flatMap((lignes) => lignes.map((l) => l.n))) || 1, restent = parties.some((p, k) => montrees[k].length < p.lignes.length);
-  const moitie = vue.moitie && phraseMoitie(donnees(vue.blocs[0]).moities ?? {}, vue.moitie);
   const detail = (forme: Bloc['forme'], l: LigneStat) => (forme === 'periodes' ? periode(l.tranche!) : forme === 'anciennete' ? l.depuis && `dès ${court(...l.depuis)}` : l.complement);
   return (
     <>
@@ -89,7 +99,6 @@ function Repartition({ vue, donnees, tousPrenoms, etendue, etendre, ouvrir }: {
       ))}
       {parties.every((p) => !p.lignes.length) && <Discret>{VIDE}</Discret>}
       {(restent || etendue) && <Bouton className="lien voir-plus" onClick={etendre}>{etendue ? 'Voir moins' : 'Voir plus'}</Bouton>}
-      {moitie && <p>{moitie}</p>}
     </>
   );
 }
