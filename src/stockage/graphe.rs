@@ -1,6 +1,7 @@
 //! Liens de famille de toute la base, en mémoire : l'arbre, la carte et les liens de parenté les parcourent de proche en proche.
 
 use rusqlite::Connection;
+use serde::{Serialize, Serializer};
 
 use crate::erreur::Resultat;
 use crate::tables::{Ensemble, Id, Table};
@@ -21,6 +22,20 @@ impl Couple {
 
     pub fn conjoint_de(&self, p: Id) -> Option<Id> {
         if self.pere == Some(p) { self.mere } else { self.pere }
+    }
+}
+
+/// Parents que des frères et sœurs ont en commun ; pour la page, leur numéro.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Communs {
+    LesDeux = 0,
+    Pere = 1,
+    Mere = 2,
+}
+
+impl Serialize for Communs {
+    fn serialize<S: Serializer>(&self, sortie: S) -> Result<S::Ok, S::Error> {
+        sortie.serialize_u8(*self as u8)
     }
 }
 
@@ -148,6 +163,18 @@ impl Graphe {
         lignee
     }
 
+    /// Ses frères et sœurs, demi-frères et demi-sœurs, sans elle, selon les parents qu'ils partagent ; chacun une fois. Vide si ses parents sont inconnus.
+    pub fn fratrie(&self, p: Id) -> Vec<(Communs, Vec<Id>)> {
+        let Some(couple) = self.origine.get(&p).map(|c| &self.couples[c]) else { return Vec::new() };
+        let de = |parent: Option<Id>| parent.into_iter().flat_map(|x| self.enfants(x)).collect::<Ensemble<Id>>();
+        let (du_pere, de_la_mere) = (de(couple.pere), de(couple.mere));
+        // deux parents inconnus n'ont d'enfants que par leur union ; deux connus peuvent en avoir plusieurs, une par fichier
+        let entiers: Ensemble<Id> = couple.enfants.iter().chain(du_pere.intersection(&de_la_mere)).copied().collect();
+        let sans_elle = |siens: &Ensemble<Id>| siens.iter().filter(|e| **e != p).copied().collect::<Vec<_>>();
+        let demis = |siens: &Ensemble<Id>| siens.difference(&entiers).copied().collect::<Vec<_>>();
+        vec![(Communs::LesDeux, sans_elle(&entiers)), (Communs::Pere, demis(&du_pere)), (Communs::Mere, demis(&de_la_mere))]
+    }
+
     pub fn fratrie_entiere(&self, a: Id, b: Id) -> bool {
         self.origine.get(&a).is_some_and(|c| Some(c) == self.origine.get(&b))
     }
@@ -179,6 +206,17 @@ pub mod essais {
         let mut unions = [(None, vec![5, 6]), (Some(2), vec![5]), (Some(3), vec![5, 7])];
         enfants_une_fois(&mut unions);
         assert_eq!(unions, [(None, vec![6]), (Some(2), vec![5]), (Some(3), vec![7])]);
+    }
+
+    #[test]
+    fn fratrie_et_demis() {
+        use Communs::{LesDeux, Mere, Pere};
+        // 1 a deux frères de mêmes parents, dont un par une seconde union des mêmes ; 5 par le père, 8 par la mère ; 20 et 21 : parents inconnus
+        let g = graphe(&[(2, 3, &[1, 4]), (2, 6, &[5]), (7, 3, &[8]), (2, 3, &[9]), (0, 0, &[20, 21]), (30, 0, &[31])]);
+        assert_eq!(g.fratrie(1), [(LesDeux, vec![4, 9]), (Pere, vec![5]), (Mere, vec![8])]);
+        assert_eq!(g.fratrie(20), [(LesDeux, vec![21]), (Pere, vec![]), (Mere, vec![])]);
+        assert!(g.fratrie(31).iter().all(|(_, siens)| siens.is_empty())); // enfant unique
+        assert!(g.fratrie(2).is_empty()); // parents inconnus
     }
 
     #[test]

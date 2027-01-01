@@ -6,6 +6,11 @@ use crate::stockage::consultation::Carte;
 use crate::stockage::graphe::Graphe;
 use crate::tables::{Id, Table, mediane_entiere};
 
+/// Signe d'une année assez sûre pour une évolution : ni estimée, ni simple borne.
+pub fn situee(signe: &str) -> bool {
+    matches!(signe, "" | "v" | "b" | "i")
+}
+
 pub struct Vie {
     pub debut: i64,
     /// Décès, connu ou estimé ; année en cours pour un vivant.

@@ -247,7 +247,7 @@ class Pages(unittest.TestCase):
     def test_parents_apparentes(self):
         """Le panneau dit si les parents sont apparentés, et par qui ; « Voir les branches » les montre toutes, dans l'arbre et dans la constellation."""
         n = self.ouvrir("?personne=1-I1")
-        n.attendre(f"({self.APPARENTES}).includes('Parents apparentés : 1/64')")
+        n.attendre(f"({self.APPARENTES}).includes('Parents apparentés : 1,56 %')")
         texte = n.evaluer(self.APPARENTES)
         for attendu in ("Auguste Morel est cousin issu de germains de Marie Fabre.", "Antoine Morel et Claudine", "3 générations au-dessus du père, 3 générations au-dessus de la mère"):
             self.assertIn(attendu, texte)
@@ -256,11 +256,14 @@ class Pages(unittest.TestCase):
         n.attendre("document.querySelector('#phrase')?.textContent === 'Arrière-arrière-petit-fils d’Antoine Morel, par 2 branches.'")
         n.evaluer("history.back()")
         n.attendre(f"!location.search.includes('lien') && {LIGNE} === '' && {IMMOBILE}")
+        n = self.ouvrir("?personne=1-I1&fiche=1")
+        n.attendre("document.querySelector('.fiche')?.innerText.replace(/\\s+/g, ' ').includes('Frères et sœurs : 1, n’a pas dépassé 5 ans Lucien Morel')")
+        self.assertIn("demi-frère par le père", n.evaluer("document.querySelector('.fiche').innerText"))
         n = self.ouvrir("?personne=1-I3&fiche=1")  # ses parents, non ; son père, oui
         n.attendre(f"({self.APPARENTES}).includes('Aucun ancêtre commun connu entre ses parents.')")
         n.evaluer("document.querySelector('.apparentes summary').click()")
-        self.assertIn("Consanguinité transmise : 1/128 Celle de ses ancêtres, diluée de moitié à chaque génération.", n.evaluer(self.APPARENTES))
-        self.assertIn("1 ancêtre aux parents apparentés Henri Louis Morel : 1/64", n.evaluer(self.APPARENTES))
+        self.assertIn("Consanguinité transmise : 0,78 % Celle de ses ancêtres, diluée de moitié à chaque génération.", n.evaluer(self.APPARENTES))
+        self.assertIn("1 ancêtre aux parents apparentés Henri Louis Morel : 1,56 %", n.evaluer(self.APPARENTES))
         n.evaluer("document.querySelector('.apparentes details button').click()")
         n.attendre("document.querySelector('#identite h2').textContent.startsWith('Henri')")
         n = self.ouvrir("?personne=1-I6&fiche=1")  # mère inconnue
@@ -459,7 +462,7 @@ class Pages(unittest.TestCase):
             Vue.prototype.poser = function (...place) { window.vueCiel = this; return poser.apply(this, place); };
             cadre.dispatchEvent(new WheelEvent('wheel', { deltaY: 0, cancelable: true }));  // sans effet : la vue se fait connaître
             const ciel = lireCiel(await charger('1-I3'), 'ascendants');
-            dimensionner(ciel, { bulle: [8, 80], trait: [1, 12] });
+            dimensionner(ciel, { bulle: [6, 62], trait: [3, 23] });
             new Attraction(ciel).avancer(Infinity);
             const p = ciel.personnes[ciel.rang.get('REF')];
             const [x, y] = versEcran(vueCiel, p.x, p.y);
@@ -522,11 +525,15 @@ class Pages(unittest.TestCase):
             n = self.ouvrir_ciel("?personne=1-I3", largeur, hauteur)
             n.evaluer(guet)
             x, y = self.bulle(n, "1-I1")
-            n.molette(x, y, 200)
+            n.molette(x, y, 500)
             self.image(n)
+            n.evaluer("void (window.ecrits = [])")  # sans les images du zoom en cours
+            n.molette(x, y, 20)
+            self.image(n)
+            self.assertTrue(n.evaluer("ecrits.length"))
             self.assertFalse(n.evaluer("ecrits.includes('75')"))
             if largeur > 400:
-                n.molette(x, y, -900)
+                n.molette(x, y, -1200)
             else:
                 for _ in range(2):  # deux petits écarts : les doigts restent à l'écran, où que soit la bulle
                     n.pincer(*self.bulle(n, "1-I1"), 40, 160)
@@ -814,7 +821,7 @@ class Pages(unittest.TestCase):
         n = self.ouvrir()
         teintes = "Object.fromEntries([...document.querySelectorAll('.personne[data-ref]')].map((e) => [e.dataset.ref, e.style.getPropertyValue('--teinte')]))"
         legende = "[...document.querySelectorAll('.legende li')].map((e) => e.textContent)"
-        self.assertEqual(n.evaluer(legende), ["Père, grand-père paternel", "Mère, grand-mère maternelle", "Grand-mère paternelle", "Grand-père maternel", "Sophie", "Proches"])
+        self.assertEqual(n.evaluer(legende), ["Morel", "Vasseur", "Fabre", "Lemoine", "Sophie", "Proches"])
         branches = n.evaluer(teintes)
         self.assertNotIn(branches["1-I4"], {t for ref, t in branches.items() if ref != "1-I4"} - {branches.get("1-I5")})  # une fille : une couleur, celle aussi de son mari
         self.assertEqual(branches["1-I6"], branches["1-I1"])  # le père et son père
@@ -826,10 +833,10 @@ class Pages(unittest.TestCase):
         self.assertTrue(n.evaluer("document.querySelector(\".personne[data-ref='1-I14']\").matches('.sans-valeur')"))
         self.retenu("coloration", "duree")
         self.choisir_couleur(n, "consanguinite")  # Henri seul a des parents apparentés
-        n.attendre("document.querySelector('.degrade')?.innerText.includes('1/64') && document.querySelector('.legende').innerText.includes('Aucune connue')")
+        n.attendre("document.querySelector('.degrade')?.innerText.includes('1,56') && document.querySelector('.legende').innerText.includes('Aucune connue')")
         self.assertEqual(n.evaluer("[...document.querySelectorAll('.personne[data-ref]:not(.sans-valeur, .centrale)')].map((e) => e.dataset.ref)"), ["1-I1"])
         self.choisir_couleur(n, "transmise")  # et ses descendants, Émile au centre et Sophie, chacun moitié moins
-        n.attendre("document.querySelector('.degrade')?.innerText.includes('1/256')")
+        n.attendre("document.querySelector('.degrade')?.innerText.includes('0,39')")
         self.assertEqual(n.evaluer("[...document.querySelectorAll('.personne[data-ref]:not(.sans-valeur, .centrale)')].map((e) => e.dataset.ref).sort()"), ["1-I1", "1-I4"])
         self.retenu("coloration", "transmise")
         self.choisir_couleur(n, "duree")
@@ -895,15 +902,15 @@ class Pages(unittest.TestCase):
         n = self.ouvrir_ciel("?personne=1-I3")
         depart = self.image(n)
         n.cliquer("[popovertarget=affichage]")
-        n.evaluer("(() => { const c = document.querySelectorAll('#tailles input')[1]; c.value = 200; c.oninput(); })()")
-        self.assertEqual(n.evaluer("document.querySelector('#tailles output').textContent"), "8 à 200")
-        self.retenu("bulle_max", 200)
+        n.evaluer("(() => { const c = document.querySelectorAll('#tailles input')[1]; c.value = 100; c.oninput(); })()")
+        self.assertEqual(n.evaluer("document.querySelector('#tailles output').textContent"), "6 à 100")
+        self.retenu("bulle_max", 100)
         n.evaluer("(() => { const c = document.querySelectorAll('#tailles input')[1]; c.value = 8; c.oninput(); document.querySelectorAll('#tailles input')[0].value = 40; document.querySelectorAll('#tailles input')[0].oninput(); })()")
-        self.assertEqual(n.evaluer("document.querySelector('#tailles output').textContent"), "40 à 40")  # l'une emmène l'autre
+        self.assertEqual(n.evaluer("document.querySelector('#tailles output').textContent"), "10 à 12")  # chacune s'arrête au bout de sa réglette
         self.assertNotEqual(self.image(n), depart)
         n.cliquer("#tailles-initiales")
         self.retenu("bulle_max", None)
-        self.assertEqual(n.evaluer("document.querySelector('#tailles output').textContent"), "8 à 80")
+        self.assertEqual(n.evaluer("document.querySelector('#tailles output').textContent"), "6 à 62")
 
     def test_rotation(self):
         """Deux doigts font tourner autour de leur milieu, clic droit à la souris ; la boussole redresse, au trait près ; l'angle est retenu."""

@@ -21,11 +21,12 @@ export const periode = (tranche: number, cetteAnnee = new Date().getFullYear()) 
 const [DIFFERENTS, CONNUS, BASE] = (['differents', 'connus', 'base'] as const).map((nombre) => ({ nombre }));
 const connus = (quoi: string) => [`${quoi} pour `, CONNUS, ' personnes sur ', BASE];
 const varies = (quoi: string) => [DIFFERENTS, ` différents, ${quoi} pour `, CONNUS, ' personnes sur ', BASE];
-const SORT_CONNU = ['Sort connu pour ', CONNUS, ' enfants sur ', BASE], AU_MOINS_UN = ['Au moins un enfant connu pour ', CONNUS, ' couples sur ', BASE];
+const COMPTES = [CONNUS, ' enfants comptés'], AU_MOINS_UN = ['Au moins un enfant connu pour ', CONNUS, ' couples sur ', BASE];
 const recu = (quoi: string) => [CONNUS, ' personnes sur ', BASE, ` ont ${quoi} d’un parent ou d’un grand-parent`];
 
 const evolue = (mesure: string, mots: Mots): Bloc => ({ mesure, forme: 'evolution', mots });
-const MAL_RECENSES = 'Les décès d’enfants sont souvent mal recensés : le taux réel est sans doute plus élevé.';
+// Règle du serveur : calculs/survie.rs.
+const SANS_AGE = 'Un enfant dont l’âge au décès est inconnu compte comme mort avant 5 ans, sauf preuve du contraire : une union, un enfant, un métier, des dates éloignées.';
 
 // vue : { nom, phrase, blocs: [{ mesure, titre, forme }] } ; forme : 'evolution' (un graphe ; mots : voir donnees/evolution.ts), 'aires' (la part de chaque valeur, période par période), 'periodes' (la première valeur de chaque période), 'anciennete' (première apparition), sinon les plus fréquentes.
 // note : un texte, ou un par population comptée.
@@ -33,9 +34,9 @@ export const CARTES: CarteStat[] = [
   { titre: 'Âge au décès', picto: 'duree', note: 'À partir de 5 ans : plus tôt, un décès compte dans la mortalité avant 5 ans.', vues: [
     { nom: 'Évolution', phrase: connus('Connu'), blocs: [evolue('durees', { unite: 'an', qui: 'personne' })] },
     { nom: 'Répartition', phrase: connus('Connu'), moitie: { tous: 'ont vécu', suite: 'ans' }, blocs: [{ mesure: 'durees' }] }] },
-  { titre: 'Mortalité avant 5 ans', picto: 'deces', note: { lignee: `Un ancêtre n’est jamais mort enfant : on compte ici les frères et sœurs des ancêtres, et les descendants. ${MAL_RECENSES}`, base: MAL_RECENSES }, vues: [
-    { nom: 'Évolution', phrase: SORT_CONNU, blocs: [evolue('mortalite', { qui: 'enfant', taux: 'morts avant 5 ans' })] },
-    { nom: 'Répartition', phrase: SORT_CONNU, blocs: [{ mesure: 'mortalite' }] }] },
+  { titre: 'Mortalité avant 5 ans', picto: 'deces', note: { lignee: `Un ancêtre n’est jamais mort enfant : on compte ici les frères et sœurs des ancêtres, et les descendants. ${SANS_AGE}`, base: SANS_AGE }, vues: [
+    { nom: 'Évolution', phrase: COMPTES, blocs: [evolue('mortalite', { qui: 'enfant', taux: 'morts avant 5 ans' })] },
+    { nom: 'Répartition', phrase: COMPTES, blocs: [{ mesure: 'mortalite' }] }] },
   { titre: 'Âge au premier mariage', picto: 'mariage', vues: [
     { nom: 'Évolution', phrase: connus('Connu'), blocs: [evolue('mariages', { unite: 'an', qui: 'personne' })] },
     { nom: 'Répartition', phrase: connus('Connu'), moitie: { tous: 'avaient', suite: 'ans' }, blocs: [{ mesure: 'mariages' }] }] },
@@ -103,7 +104,7 @@ const NATURES: Record<string, [string, string]> = { prenoms: ['Prénom', 'Préno
   metiers_repris: ['Métier repris', 'Métier repris d’un parent ou d’un grand-parent'], communes_naissance: ['Lieu de naissance', 'Lieu de naissance connu'],
   departements_naissance: ['Lieu de naissance', 'Lieu de naissance connu'], communes_deces: ['Lieu de décès', 'Lieu de décès connu'],
   departements_deces: ['Lieu de décès', 'Lieu de décès connu'], distances: ['Lieu de décès', 'Distance entre naissance et décès connue'], durees: ['Âge au décès', 'Âge au décès connu'],
-  mortalite: ['Mortalité avant 5 ans', 'Enfants au sort connu'],
+  mortalite: ['Mortalité avant 5 ans', 'Enfants comptés'],
   mariages: ['Âge au premier mariage', 'Âge au premier mariage connu'], enfants: ['Enfants par couple', 'Couples avec au moins un enfant connu'], mois: ['Mois de naissance', 'Mois de naissance connu'] };
 const ENSEMBLES: Record<string, string> = { durees: 'Personnes décédées, sauf avant 5 ans', mortalite: 'Tous les enfants', enfants: 'Tous les couples', mariages: 'Personnes en couple', metiers_repris: 'Profession connue, ainsi que celle d’un parent ou d’un grand-parent' };
 const nature = (mesure: string) => mesure.replace(/_tous$/, '');

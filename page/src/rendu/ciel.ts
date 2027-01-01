@@ -40,7 +40,7 @@ const CENTRE = { rayon: 11, halo: 8 };  // en pixels, au moins ; et place que pr
 const PAS_TRAIT = 0.5;      // pixels : les traits d'épaisseurs voisines se tracent ensemble
 
 // Une couleur ou un filtre ne lisent que les champs propres à la personne, pas ses liens, que la constellation remplace par des rangs.
-const lue = (p: PersonneCiel) => p as unknown as PersonneLiee;
+const lue = (p: PersonneCiel) => p.source;
 const entre = (a: Point, b: Point, part: number): Point => [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part];
 const couper = (texte: string) => (texte.length > LETTRES ? `${texte.slice(0, LETTRES - 1).trimEnd()}…` : texte);
 

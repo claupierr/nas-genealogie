@@ -4,6 +4,7 @@ import { Fragment } from 'react';
 import { initiales, nomComplet, nomCourt, prenom, vie } from '../noyau/format.ts';
 import type { Fiche, Personne } from '../noyau/modeles.ts';
 import type { EvenementReuni } from '../donnees/evenements.ts';
+import { direDemi, direFratrie } from '../donnees/fiche.ts';
 import { desaccords, libelle, lieuDit, metiers, ordonner, reunir, role } from '../donnees/evenements.ts';
 import { nomBranche } from './branches.ts';
 import { Bouton, Discret, Ligne } from './elements.tsx';
@@ -101,7 +102,9 @@ export function FicheComplete({ fiche, surChoix, surValeur }: { fiche: Fiche; su
           </ul>
         </Section>
       ))}
-      {fiche.fratrie.length > 0 && <Section titre="Frères et sœurs"><ul>{fiche.fratrie.map((p) => proche(p))}</ul></Section>}
+      {fiche.fratrie.length > 0 && (
+        <Section titre={`Frères et sœurs : ${direFratrie(fiche.fratrie.length, fiche.survivants)}`}><ul>{fiche.fratrie.map((p) => proche(p, direDemi(p)))}</ul></Section>
+      )}
       {notes.length > 0 && <Section titre="Notes"><Notes notes={notes} /></Section>}
       {sources.length > 0 && <Section titre="Sources">{sources.map((s) => <p key={s}>{s}</p>)}</Section>}
       <Section titre="Fichier d’origine">

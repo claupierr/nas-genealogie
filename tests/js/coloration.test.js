@@ -7,13 +7,13 @@ import { CATEGORIES, DEGRADES, categorie, contraste, degrade } from '../../page/
 import { dimensionner } from '../../page/src/donnees/tailles.ts';
 import { auPlusCourt, versEcran, versSurface, vueSur } from '../../page/src/noyau/repere.ts';
 
-const personne = (ref, plus = {}) => ({ ref, prenoms: ref, ...plus });
+const personne = (ref, plus = {}) => ({ ref, nom: '', prenoms: ref, ...plus });
 const lignee = (ref, n) => personne(ref, n ? { parents: [lignee(`${ref}p`, n - 1), lignee(`${ref}m`, n - 1)] } : {});
 const proche = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ${b}`);
 
-Deno.test('branche familiale : un grand-parent et toute son ascendance ; lignée paternelle comme le père, maternelle comme la mère, centre à part', () => {
+Deno.test('branche familiale : un grand-parent et toute son ascendance ; le père comme son père, la mère comme le sien, centre à part', () => {
   const { de, legende } = colorer('branche', { centre: lignee('', 4) }, 'ascendants');
-  assert.deepEqual(['', 'p', 'm', 'pp', 'pm', 'mp', 'mm', 'ppmm', 'mpmm', 'mmpp'].map((ref) => de({ ref })), ['gris', 'pere', 'mere', 'pere', 'branche-1', 'branche-2', 'mere', 'pere', 'branche-2', 'mere']);
+  assert.deepEqual(['', 'p', 'm', 'pp', 'pm', 'mp', 'mm', 'ppmm', 'mpmm', 'mmpp'].map((ref) => de({ ref })), ['gris', 'pere', 'mere', 'pere', 'branche-1', 'mere', 'branche-2', 'pere', 'mere', 'branche-2']);
   assert.deepEqual(legende.classes.map(([c]) => c), ['pere', 'mere', 'branche-1', 'branche-2', 'gris']);
   const sansMere = { centre: personne('', { parents: [lignee('p', 2), null] }) };
   assert.deepEqual(colorer('branche', sansMere).legende.classes.map(([c]) => c), ['pere', 'branche-1', 'gris']);
@@ -23,7 +23,7 @@ Deno.test('branche familiale : ancêtre par deux chemins, le plus court ; boucle
   const g = personne('g'), pp = personne('pp', { parents: [personne('x', { parents: [g, null] }), null] }), mm = personne('mm', { parents: [g, null] });
   g.parents = [pp, null];
   const { de } = colorer('branche', { centre: personne('', { parents: [personne('p', { parents: [pp, null] }), personne('m', { parents: [null, mm] })] }) });
-  assert.equal(de({ ref: 'g' }), 'mere');
+  assert.equal(de({ ref: 'g' }), 'branche-2');
 });
 
 Deno.test('descendants : une couleur par enfant ; conjoints avec leur famille ; lien : un côté chacun', () => {
@@ -38,12 +38,27 @@ Deno.test('descendants : une couleur par enfant ; conjoints avec leur famille ; 
   centre.parents = [lignee('p', 1), null];  // dans l'arbre, les ancêtres et les descendants ont chacun leurs couleurs
   const { de, legende } = colorer('branche', { centre });
   assert.deepEqual([...refs, 'p', 'pm'].map((ref) => de({ ref })), [...familles, 'pere', 'branche-1']);
-  assert.deepEqual(legende.classes.map(([, nom]) => nom), ['Père, grand-père paternel', 'Grand-mère paternelle', 'a', 'b', 'Proches']);
+  assert.deepEqual(legende.classes.map(([, nom]) => nom), ['Père', 'Mère du père', 'a', 'b', 'Proches']);
   assert.equal(colorer('branche', { centre }, 'ascendants').de({ ref: 'a' }), 'gris');
   const nombreux = colorer('branche', { centre: personne('c', { couples: [{ conjoint: null, enfants: Array.from({ length: 14 }, (_, k) => personne(`e${k}`)) }] }) });
   assert.deepEqual([nombreux.de({ ref: 'e11' }), nombreux.de({ ref: 'e12' }), nombreux.legende.classes.at(-1)[1]], ['enfant-12-12', 'gris', 'Autres enfants et proches']);
   const commun = personne('commun'), un = personne('un', { parents: [commun, null] }), deux = personne('deux', { parents: [null, personne('x', { parents: [commun, null] })] });
-  assert.deepEqual([un, deux, { ref: 'x' }, commun].map(colorer('branche', { bouts: [un, deux] }).de), ['pere', 'mere', 'mere', 'gris']);
+  const lien = colorer('branche', { bouts: [un, deux] });
+  assert.deepEqual([un, deux, { ref: 'x' }, commun].map(lien.de), ['pere', 'mere', 'mere', 'gris']);
+  assert.deepEqual(lien.legende.classes.map(([, nom]) => nom), ['un', 'deux', 'Communs']);
+  const homonymes = [personne('1', { prenoms: 'Jean', nom: 'MOREL' }), personne('2', { prenoms: 'Jean', nom: 'PETIT' })];
+  assert.deepEqual(colorer('branche', { bouts: homonymes }).legende.classes.map(([, nom]) => nom), ['Jean Morel', 'Jean Petit', 'Communs']);
+});
+
+Deno.test('légende des branches : le nom de famille ; ce qu’il est au centre si le nom est inconnu, ou partagé par deux branches', () => {
+  const noms = (pere, mere, pp, pm, mp, mm) => {
+    const [a, b, c, d, e, f] = [pere, mere, pp, pm, mp, mm].map((nom, k) => personne(`${k}`, { nom }));
+    a.parents = [c, d]; b.parents = [e, f];
+    return colorer('branche', { centre: personne('', { parents: [a, b] }) }).legende.classes.map(([, nom]) => nom);
+  };
+  assert.deepEqual(noms('MOREL', 'PETIT', 'MOREL', 'ROUX', 'PETIT', 'FABRE'), ['Morel', 'Petit', 'Roux', 'Fabre', 'Proches']);
+  assert.deepEqual(noms('', 'PETIT', 'MOREL', '', 'PETIT', '...'), ['Morel', 'Petit', 'Mère du père', 'Mère de la mère', 'Proches']);
+  assert.deepEqual(noms('MOREL', 'PETIT', 'MOREL', 'PETIT', 'PETIT', 'FABRE'), ['Morel', 'Petit, mère', 'Petit, mère du père', 'Fabre', 'Proches']);
 });
 
 Deno.test('générations : l’échelle se resserre sur celles qui sont montrées, cinq au moins', () => {
@@ -63,9 +78,9 @@ Deno.test('générations : l’échelle se resserre sur celles qui sont montrée
 Deno.test('valeur dite : un nombre sans son unité, rien s’il est inconnu ; jamais un texte', () => {
   const dire = (variable, p, centre = lignee('', 3)) => colorer(variable, { centre }, 'ascendants').dire(p);
   assert.deepEqual([72, 1, 0, null].map((duree) => dire('duree', { duree })), ['72', '1', '0', null]);
-  assert.deepEqual([dire('enfants', { enfants: 3 }), dire('generation', { ref: 'pm' }), dire('generation', { ref: '' })], ['3', '2', null]);
+  assert.deepEqual([dire('enfants', { enfants: 3 }), dire('freres', { freres: 0 }), dire('survivants', { survivants: null }), dire('generation', { ref: 'pm' }), dire('generation', { ref: '' })], ['3', '0', null, '2', null]);
   const apparente = personne('', { parents: [personne('p', { consanguinite: 1 / 64 }), personne('m', { consanguinite: 1 / 16 })] });
-  assert.deepEqual([1 / 64, 1 / 2048, null].map((consanguinite) => dire('consanguinite', { consanguinite }, apparente)?.replace(/\s/g, ' ') ?? null), ['1/64', '1/2 048', null]);
+  assert.deepEqual([1 / 64, 1 / 2048, null].map((consanguinite) => dire('consanguinite', { consanguinite }, apparente)?.replace(/\s/g, ' ') ?? null), ['1,56', '0,05', null]);
   for (const variable of ['branche', 'domaine', 'consanguinite']) assert.equal(colorer(variable, { centre: lignee('', 3) }, 'ascendants').dire, undefined);  // la dernière : personne de concerné
 });
 
@@ -87,17 +102,19 @@ Deno.test('cousins : la couleur du côté par lequel ils sont liés, la généra
   const [pp, pm, mp, mm] = ['pp', 'pm', 'mp', 'mm'].map((r) => personne(r)), [pere, mere] = [personne('p', { parents: [pp, pm] }), personne('m', { parents: [mp, mm] })], noeud = (ref, ...enfants) => ({ personne: personne(ref), enfants });
   const fratries = [[pere, 1, noeud('oncle', noeud('k1'))], [pm, 2, noeud('go', noeud('po', noeud('k2')))], [mm, 2, noeud('gt', noeud('pt', noeud('k3')))]].map(([ascendant, generation, n]) => ({ ascendant, generation, communs: 0, membres: [n] }));
   const centre = personne('c', { parents: [pere, mere], cousins: { nombres: [], fratries } }), { de } = colorer('branche', { centre }), par = colorer('generation', { centre }).de;
-  assert.deepEqual(['oncle', 'k1', 'go', 'po', 'k2', 'k3'].map((ref) => de({ ref })), ['pere', 'pere', 'branche-1', 'branche-1', 'branche-1', 'mere']);
+  assert.deepEqual(['oncle', 'k1', 'go', 'po', 'k2', 'k3'].map((ref) => de({ ref })), ['pere', 'pere', 'branche-1', 'branche-1', 'branche-1', 'branche-2']);
   assert.deepEqual([par({ ref: 'k1' }), par({ ref: 'oncle' }), par({ ref: 'go' })], [par(centre), par(pere), par(pp)]);
 });
 
-Deno.test('consanguinité : une échelle qui double, écrite en fractions ; rien à graduer si personne n’est concerné', () => {
+Deno.test('consanguinité : une échelle qui double, écrite en pour cent, à deux décimales ; rien à graduer si personne n’est concerné', () => {
   const parents = [1 / 4, 1 / 64, 1 / 1024, 1 / 524288, null].map((consanguinite, k) => personne(`${k}`, { consanguinite }));
   const centre = parents.reduceRight((suite, p) => Object.assign(p, { parents: [suite, null] }), null), { de, legende } = colorer('consanguinite', { centre });
   const rangs = parents.slice(0, 4).map((p) => Number(de(p).slice(5)));
   assert.ok(rangs[0] === RANGS && rangs[3] === 0 && rangs[1] > 60 && rangs[2] > 40, rangs.join());  // à échelle égale, tous seraient à 0 sauf un ou deux
   assert.equal(de(parents[4]), null);
-  assert.ok(legende.graduations.length <= 4 && legende.graduations.every(([, texte]) => /^1\/[\d\s]+$/.test(texte)), JSON.stringify(legende.graduations));
+  const textes = legende.graduations.map(([, texte]) => texte);
+  assert.equal(new Set(textes).size, textes.length);
+  assert.ok(legende.graduations.length <= 4 && legende.graduations.every(([, texte]) => /^(< 0,01|\d+,\d\d)( %)?$/.test(texte)) && legende.graduations.at(-1)[1].endsWith(' %'), JSON.stringify(legende.graduations));
   const transmises = colorer('transmise', { centre: personne('enfant', { transmise: 1 / 128, parents: [personne('pere', { transmise: 1 / 64 }), personne('mere', { transmise: null })] }) }).de;
   assert.deepEqual([1 / 64, 1 / 128, null].map((transmise) => transmises({ transmise })), [`rang-${RANGS}`, 'rang-0', null]);
   const aucune = colorer('consanguinite', { centre: personne('seul') });

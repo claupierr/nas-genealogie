@@ -56,7 +56,7 @@ export function Legende({ legende, nom }: { legende: Contenu; nom: string }) {
   return (
     <>
       <ul className="legende">
-        {classes?.map(([c, texte], k) => <li key={texte}><Bouton {...ouvrir} tabIndex={k ? -1 : 0}><Puce nom={c} />{texte}</Bouton></li>)}
+        {classes?.map(([c, texte], k) => <li key={c}><Bouton {...ouvrir} tabIndex={k ? -1 : 0}><Puce nom={c} />{texte}</Bouton></li>)}
         {gradient && (
           <li><Bouton {...ouvrir} className="degrade" aria-label={`${nom}${bouts}. Changer les couleurs`}><Bande gradient={gradient} />
             {graduations.map(([part, texte]) => <i key={part} style={{ left: `${100 * part}%` }}>{texte}</i>)}</Bouton></li>

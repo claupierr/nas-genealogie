@@ -4,10 +4,11 @@ use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 
 use super::commun::{Application, Demande, Lignee, Reponse, fait, rendre};
-use crate::calculs::cousins::{self, DEGRE_MAX, Noeud, Parents};
-use crate::calculs::{derivation, sablier};
+use crate::calculs::cousins::{self, DEGRE_MAX, Noeud};
+use crate::calculs::{derivation, profil, sablier};
 use crate::erreur::{Erreur, Resultat, introuvable, refus};
 use crate::rapprochement::identite::Identites;
+use crate::stockage::graphe::Communs;
 use crate::stockage::{arbre, choix, consultation, fiche};
 use crate::tables::{Ensemble, Id, Table};
 
@@ -39,7 +40,7 @@ struct Cousins {
     /// Combien à chaque degré, demandés ou non.
     nombres: [usize; DEGRE_MAX],
     /// [ascendant, sa génération, parents que ses frères et sœurs partagent avec lui (0 : les deux, 1 : le père, 2 : la mère), ceux qui mènent à un cousin]
-    fratries: Vec<(usize, usize, u8, Vec<Branche>)>,
+    fratries: Vec<(usize, usize, Communs, Vec<Branche>)>,
 }
 
 /// Une personne, puis ses enfants qui mènent à un cousin.
@@ -63,14 +64,10 @@ pub fn lire_arbre(app: &Application, d: &Demande) -> Resultat<Reponse> {
     let (graphe, centre) = (app.memoire.graphe(&base)?, consultation::trouver(&base, &d.chemin)?);
     let mut sablier = sablier::rassembler(&graphe, centre);
     let trouves = cousins::rassembler(&graphe, centre, degre);
-    let fratries = trouves.fratries.iter().filter_map(|f| {
-        let communs = match f.communs {
-            Parents::LesDeux => 0,
-            Parents::Pere => 1,
-            Parents::Mere => 2,
-        };
-        Some((sablier.personnes.get_index_of(&f.ascendant)?, f.generation, communs, ranger(&f.membres, &mut sablier.personnes)))
-    });
+    let fratries = trouves
+        .fratries
+        .iter()
+        .filter_map(|f| Some((sablier.personnes.get_index_of(&f.ascendant)?, f.generation, f.communs, ranger(&f.membres, &mut sablier.personnes))));
     let cousins = Cousins { nombres: trouves.nombres, fratries: fratries.collect() };
     let (statistiques, coefficients) = (app.memoire.lignees(&base, &choisis)?, app.memoire.coefficients(&base)?);
     let rang = |p: Id| sablier.personnes.get_index_of(&p);
@@ -109,10 +106,21 @@ fn retenues(base: &Connection, choisis: &Connection, personne: Id) -> Resultat<T
     Ok(resultat)
 }
 
+#[derive(Serialize)]
+struct Fiche {
+    #[serde(flatten)]
+    fiche: fiche::Fiche,
+    /// Frères et sœurs qui ont dépassé cinq ans ; les demis comptent.
+    survivants: usize,
+}
+
 pub fn lire_fiche(app: &Application, d: &Demande) -> Resultat<Reponse> {
     let (base, choisis) = app.bases()?;
     let personne = consultation::trouver(&base, &d.chemin)?;
-    rendre(&fiche::lire(&base, personne, &retenues(&base, &choisis, personne)?, choix::reglages(&choisis)?.seuil_vivant)?)
+    let fratrie = app.memoire.graphe(&base)?.fratrie(personne);
+    let survivants = profil::survivants(&app.memoire.lignees(&base, &choisis)?.mesures, &fratrie);
+    let fiche = fiche::lire(&base, personne, &fratrie, &retenues(&base, &choisis, personne)?, choix::reglages(&choisis)?.seuil_vivant)?;
+    rendre(&Fiche { fiche, survivants })
 }
 
 /// Référence durable de cet individu dans les choix.

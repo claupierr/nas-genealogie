@@ -9,9 +9,11 @@ export interface Personne {
 
 export interface Couple { conjoint: PersonneLiee | null; enfants: PersonneLiee[] }
 
-// Personne d'une lignée, reliée aux siens. `enfants` : combien elle en a eu, présents ou non dans la lignée.
+// Personne d'une lignée, reliée aux siens. `enfants` : combien elle en a eu, présents ou non dans la lignée ;
+// `freres` : combien de frères et sœurs, demis compris, null si ses parents sont inconnus ; `survivants` : ceux qui ont dépassé cinq ans.
 export interface PersonneLiee extends Personne {
-  fin: number; metier: string; domaine: string | null; duree: number | null; mariage: number | null; enfants: number | null; consanguinite: number | null; transmise: number | null;
+  fin: number; metier: string; domaine: string | null; duree: number | null; mariage: number | null; enfants: number | null; freres: number | null; survivants: number | null;
+  consanguinite: number | null; transmise: number | null;
   parents?: (PersonneLiee | null | undefined)[]; couples?: Couple[]; fratrie?: PersonneLiee[]; relais?: boolean;
   cousins?: { nombres: number[]; fratries: Fratrie[] };  // de la personne centrale seulement ; nombres : par degré, demandés ou non
 }
@@ -36,10 +38,11 @@ export interface FicheFichier {
 }
 
 export type Enfant = Personne & { filiation?: string };
+export type Frere = Personne & { communs: number };  // comme ceux d'une Fratrie
 
 export interface Fiche extends Personne {
   fiches: FicheFichier[]; evenements: Evenement[]; parents: { pere: Personne | null; mere: Personne | null; filiation: string }[];
-  unions: { id: number; conjoint: Personne | null; enfants: Enfant[] }[]; fratrie: Personne[];
+  unions: { id: number; conjoint: Personne | null; enfants: Enfant[] }[]; fratrie: Frere[]; survivants: number;
 }
 
 // Lien de sang entre deux personnes : ce que la première est pour la seconde, générations de chacune à l'ancêtre ou au couple commun, références du chemin.

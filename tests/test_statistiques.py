@@ -146,7 +146,7 @@ class Nombres(unittest.TestCase):
         self.assertEqual(self.lignes("enfants", **siens), {"1": 1, "3": 1})
 
     def test_ages_et_mortalite(self):
-        """Calculé à la main. L'enfant anonyme, mort le jour de sa naissance, ne compte que dans la mortalité ; Marthe Anne, au sort inconnu, nulle part."""
+        """Calculé à la main. L'enfant anonyme, mort le jour de sa naissance, ne compte que dans la mortalité ; Marthe Anne et Victor, sans âge au décès ni preuve de survie, aussi."""
         def points(mesure, **filtres):
             m = self.lire("/api/statistiques", mesure=mesure, **filtres)["mesures"][mesure]
             return (m["connus"], m["base"]), [(p["tranche"], p["n"], p["valeur"]) for p in m["evolution"]]
@@ -154,11 +154,11 @@ class Nombres(unittest.TestCase):
         siens, suite = self.de("petit"), self.de("jb", "descendants")
         self.assertEqual(self.lignes("durees", **siens), {"60": 2, "70": 1})   # 60, 64 et 77 ans (à quatre jours de ses 78)
         self.assertEqual(points("durees", **siens), ((3, 3), [(1850, 1, 60), (1875, 2, 77)]))  # par année du décès
-        self.assertEqual(points("durees", **suite), ((1, 3), [(1875, 1, 64)]))
+        self.assertEqual(points("durees", **suite), ((1, 1), [(1875, 1, 64)]))
         self.assertEqual(points("mariages", **siens), ((2, 3), [(1825, 2, 25)]))
         self.assertEqual(points("enfants", **siens), ((2, 2), [(1825, 1, 3), (1850, 1, 1)]))  # à défaut d'union datée, le premier enfant
-        self.assertEqual(points("mortalite", **siens), ((1, 2), [(1825, 1, 100)]))  # frères et sœurs des ancêtres, jamais les ancêtres
-        self.assertEqual(points("mortalite", **suite), ((2, 4), [(1825, 2, 50)]))
+        self.assertEqual(points("mortalite", **siens), ((2, 2), [(1825, 2, 100)]))  # frères et sœurs des ancêtres, jamais les ancêtres
+        self.assertEqual(points("mortalite", **suite), ((4, 4), [(1825, 3, 66.7), (1850, 1, 100)]))
         self.assertEqual(points("durees", **siens, de=1870)[1], [(1875, 2, 77)])  # la période porte sur l'année du décès
 
     def test_lignee(self):

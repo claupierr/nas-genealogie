@@ -2,8 +2,9 @@
 import type { PersonneLiee } from '../noyau/modeles.ts';
 import { SENS } from './filtres.ts';
 
+// source : la personne reçue du serveur ; ici, `parents` et `enfants` sont des rangs dans le dessin, et non plus ce qu'elle en dit.
 export interface PersonneCiel extends Omit<PersonneLiee, 'parents' | 'enfants' | 'couples'> {
-  k: number; generation: number; cran: number; vers: number | null; conjoint: boolean; parents: number[]; enfants: number[]; conjoints: number[];
+  source: PersonneLiee; k: number; generation: number; cran: number; vers: number | null; conjoint: boolean; parents: number[]; enfants: number[]; conjoints: number[];
   x: number; y: number; direction: number; n: number; r: number; trait: number; fx?: number; fy?: number;
 }
 export interface CoupleCiel { parents: number[]; enfants: number[]; sautees: number[] }
@@ -23,7 +24,7 @@ export function lireCiel(centre: PersonneLiee, sens: string, directions: Map<str
     if (!rang.has(p.ref)) {
       const k = personnes.length, cran = vers === null ? 0 : personnes[vers].cran + 1;
       rang.set(p.ref, k);
-      personnes.push({ ...p, k, generation, cran, vers, conjoint, parents: [], enfants: [], conjoints: [] } as unknown as PersonneCiel);
+      personnes.push({ ...p, source: p, k, generation, cran, vers, conjoint, parents: [], enfants: [], conjoints: [] } as unknown as PersonneCiel);
       if (!conjoint) suite.push({ source: p, k, generation, sautees: 0 });
     }
     return rang.get(p.ref)!;

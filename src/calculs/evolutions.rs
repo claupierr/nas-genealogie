@@ -4,33 +4,14 @@
 use serde::Serialize;
 
 use super::libelles::Cle;
+use super::survie::Sort;
 use crate::tables::Table;
 
-/// Ans : un décès plus tôt relève de la mortalité infantile, et ne compte pas dans l'âge au décès.
-pub const ADULTE: i64 = 5;
 /// Valeurs, dans une période, pour en dire l'étendue.
 const ASSEZ: usize = 5;
-/// Années entre deux dates peu précises : au-delà, l'enfant a dépassé `ADULTE` quoi qu'il en soit.
-const ECART_SUR: i64 = 10;
 /// Centiles.
 const BAS: usize = 15;
 const HAUT: usize = 85;
-
-/// Ce qu'est devenu un enfant.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Sort {
-    Mort,
-    Survie,
-}
-
-impl Sort {
-    pub fn cle(self) -> &'static str {
-        match self {
-            Self::Mort => "mort",
-            Self::Survie => "survie",
-        }
-    }
-}
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(untagged)]
@@ -92,15 +73,6 @@ pub fn repartir(valeurs: Table<i64, Vec<Cle>>) -> Vec<Point> {
         .collect()
 }
 
-/// None si l'on ne sait rien de l'enfant. `preuve` : une union, un enfant, ou en vie assez longtemps après sa naissance.
-pub fn sort(age: Option<i64>, naissance: Option<i64>, deces: Option<i64>, preuve: bool) -> Option<Sort> {
-    if let Some(age) = age {
-        return Some(if age < ADULTE { Sort::Mort } else { Sort::Survie });
-    }
-    let ecart = naissance.zip(deces).is_some_and(|(n, d)| d - n >= ECART_SUR);
-    (preuve || ecart).then_some(Sort::Survie)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,14 +94,6 @@ mod tests {
     }
 
     #[test]
-    fn sort_d_un_enfant() {
-        assert_eq!(sort(Some(4), None, None, true), Some(Sort::Mort));
-        assert_eq!(sort(None, Some(1800), Some(1809), false), None);
-        assert_eq!(sort(None, Some(1800), Some(1810), false), Some(Sort::Survie));
-        assert_eq!(sort(None, None, None, true), Some(Sort::Survie));
-    }
-
-    #[test]
     fn centiles_taux_et_parts() {
         let points = decrire(Table::from_iter([(1825, vec![60, 20, 50, 30, 40]), (1800, vec![7, 9, 8, 30]), (1850, (1..11).collect())]));
         let etendue = |tranche, n, valeur, bas, haut| Point::Etendue { tranche, n, valeur, bas, haut };
@@ -142,15 +106,5 @@ mod tests {
         let parts =
             |tranche, n, parts: &[(&str, usize)]| Point::Parts { tranche, n, parts: parts.iter().map(|(c, n)| (Cle::from(*c), *n)).collect() };
         assert_eq!(points, [parts(1800, 3, &[("a", 2), ("b", 1)]), parts(1825, 1, &[("b", 1)])]);
-    }
-
-    /// Un sort inconnu ne compte ni d'un côté ni de l'autre.
-    #[test]
-    fn sort_inconnu() {
-        assert_eq!(sort(Some(5), Some(1800), Some(1805), false), Some(Sort::Survie));
-        assert_eq!(sort(Some(0), Some(1800), Some(1800), true), Some(Sort::Mort));
-        for (naissance, deces) in [(Some(1800), Some(1806)), (None, Some(1860)), (None, None)] {
-            assert_eq!(sort(None, naissance, deces, false), None);
-        }
     }
 }

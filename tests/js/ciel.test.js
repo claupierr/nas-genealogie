@@ -1,6 +1,7 @@
 // Constellation (donnees/ciel.ts), filtres (donnees/filtres.ts) et phrase du lien (donnees/parente.ts).
 import assert from 'node:assert/strict';
 import { Attraction } from '../../page/src/donnees/attraction.ts';
+import { colorer } from '../../page/src/donnees/coloration.ts';
 import { cercleSous } from '../../page/src/noyau/repere.ts';
 import { enPas, fil, lienSuivi, lireCiel, orientations } from '../../page/src/donnees/ciel.ts';
 import { sansCollision } from '../../page/src/donnees/etiquettes.ts';
@@ -25,6 +26,14 @@ Deno.test('ascendants : une bulle par personne, même ancêtre par deux chemins 
   assert.deepEqual(lienSuivi(ciel, fil(ciel, k('h'))), [[k('h'), [4], k('m'), 0], [k('m'), [2], k('moi'), 0]]);  // en remontant, chaque parent a son trait
   assert.deepEqual(lienSuivi(ciel, enPas([1, 2, 4, 1])), [[1, [1, 2], 2, 0], [2, [4], 4, 0]]);  // conjoints : direct ; sans lien : ignorés
   assert.deepEqual(lireCiel(moi, 'descendants').personnes.length, 1);
+});
+
+Deno.test('couleur d’une bulle : ce que le serveur dit de la personne, pas sa place dans le dessin', () => {
+  const grand = personne('grand', { enfants: 4 }), pere = personne('pere', { enfants: 2, parents: [grand, null] }), centre = personne('centre', { enfants: null, parents: [pere, null] });
+  for (const sens of ['ascendants', 'descendants']) {
+    const { personnes } = lireCiel(centre, sens), { dire } = colorer('enfants', { centre }, sens);
+    assert.deepEqual(personnes.map((p) => dire(p.source)), sens === 'ascendants' ? [null, '2', '4'] : [null]);
+  }
 });
 
 Deno.test('descendants : conjoints compris, enfants de chaque union, cousins mariés une seule fois', () => {

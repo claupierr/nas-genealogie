@@ -26,8 +26,9 @@ import { SceneCiel } from '../rendu/sceneCiel.ts';
 import { useEcran } from './Ecran.tsx';
 
 const DROIT = 1;  // à un degré près, le dessin est droit
-const TAILLES: Reglage[] = [{ nom: 'Bulles', cles: ['bulle_min', 'bulle_max'], bornes: [[2, 60], [8, 240]], pas: 1, defaut: [8, 80] },
-  { nom: 'Traits', cles: ['trait_min', 'trait_max'], bornes: [[0.5, 10], [1, 25]], pas: 0.5, defaut: [1, 12] }];  // comme stockage/session.rs
+// Chaque taille d'origine au milieu de sa réglette.
+const TAILLES: Reglage[] = [{ nom: 'Bulles', cles: ['bulle_min', 'bulle_max'], bornes: [[2, 10], [12, 112]], pas: 1, defaut: [6, 62] },
+  { nom: 'Traits', cles: ['trait_min', 'trait_max'], bornes: [[0.5, 5.5], [6, 40]], pas: 0.5, defaut: [3, 23] }];  // comme stockage/session.rs
 const lireTailles = (etendues: string): Tailles => { const [bulle, trait] = JSON.parse(etendues); return { bulle, trait }; };
 
 interface Lignee { centre: PersonneLiee; sens: string }                    // celle que l'on dessine ; un nouvel objet : un nouveau dessin

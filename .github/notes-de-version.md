@@ -1,5 +1,14 @@
 **Windows 10 ou 11** : télécharger `Genealogie-Windows.zip`, l'extraire (clic droit, « Extraire tout… »), puis double-cliquer sur « Lancer Genealogie ». Mode d'emploi dans `LISEZ-MOI.txt`.
 
+## Nouveautés de la v2.5.0
+
+- **Constellation, « Enfants par couple »** : corrigé. Le nombre écrit dans une bulle, et sa couleur, étaient faux ; l'arbre, lui, était juste.
+- **Frères et sœurs** : deux couleurs de plus dans l'arbre et la constellation, leur nombre et celui de ceux qui ont dépassé 5 ans. La fiche dit les deux et montre aussi les demi-frères et demi-sœurs.
+- ⚠️ **Mortalité avant 5 ans** : un âge au décès inconnu compte maintenant comme un décès avant 5 ans, sauf preuve du contraire (une union, un enfant, un métier, des dates éloignées). Les taux sont donc nettement plus élevés qu'avant.
+- **Consanguinité** en pour cent, à deux décimales : 6,25 % pour un enfant de cousins germains, au lieu de 1/16.
+- **Légende des branches** : le nom de famille de chacune. La mère a maintenant la couleur de son père, dont elle porte le nom.
+- **Tailles de la constellation** : bulles et traits d'origine mieux proportionnés, au milieu de leurs réglettes.
+
 ## Nouveautés de la v2.4.0
 
 - **Constellation en plan de métro** : les traits ne vont plus qu'à l'horizontale, à la verticale ou à 45°, avec de petits virages arrondis, et évitent au mieux les autres bulles.

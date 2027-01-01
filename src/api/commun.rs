@@ -213,6 +213,8 @@ impl Serialize for Ligne<'_> {
             s.serialize_element(&p.duree)?;
             s.serialize_element(&p.mariage)?;
             s.serialize_element(&p.enfants)?;
+            s.serialize_element(&p.freres)?;
+            s.serialize_element(&p.survivants)?;
             s.serialize_element(&p.consanguinite)?;
             s.serialize_element(&p.transmise)?;
         }

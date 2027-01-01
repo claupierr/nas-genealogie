@@ -1,6 +1,7 @@
 // Noms et dates (noyau/format.ts), réunion et désaccords des événements (donnees/evenements.ts).
 import assert from 'node:assert/strict';
-import { annees, naissance, nomPropre, vie } from '../../page/src/noyau/format.ts';
+import { direDemi, direFratrie } from '../../page/src/donnees/fiche.ts';
+import { annees, naissance, nomPropre, pourcentage, vie } from '../../page/src/noyau/format.ts';
 import { desaccords, metiers, ordonner, reunir } from '../../page/src/donnees/evenements.ts';
 
 const p = (plus) => ({ sexe: 'F', naissance: 1750, signe_naissance: '', lieu_naissance: '', deces: null, signe_deces: '', deces_connu: false, vivant: false, ...plus });
@@ -41,4 +42,14 @@ Deno.test('désaccords : contradictions seulement, pas les précisions', () => {
 Deno.test('ordre de la vie, même sans date', () => {
   const ordre = ordonner([e({ type: 'DEAT', ordre: '' }), e({ type: 'MARR', ordre: '1775' }), e({ type: 'BIRT', ordre: '' })]).map((x) => x.type);
   assert.deepEqual(ordre, ['BIRT', 'MARR', 'DEAT']);
+});
+
+Deno.test('petites parts : deux décimales, jamais un faux zéro', () => {
+  assert.deepEqual([1 / 4, 1 / 8, 1 / 16, 1 / 256, 1 / 4096, 1 / 8192, 1 / 16384, 1 / 524288].map(pourcentage), ['25,00 %', '12,50 %', '6,25 %', '0,39 %', '0,02 %', '0,01 %', '< 0,01 %', '< 0,01 %']);
+});
+
+Deno.test('fratrie : combien, et combien ont dépassé 5 ans ; demi-frères par l’un ou l’autre', () => {
+  assert.deepEqual([[7, 4], [7, 1], [7, 7], [7, 0], [1, 1], [1, 0]].map(([n, s]) => direFratrie(n, s)),
+    ['7, dont 4 ont dépassé 5 ans', '7, dont 1 a dépassé 5 ans', '7, tous ont dépassé 5 ans', '7, aucun n’a dépassé 5 ans', '1, a dépassé 5 ans', '1, n’a pas dépassé 5 ans']);
+  assert.deepEqual([['F', 0], ['F', 1], ['M', 2]].map(([sexe, communs]) => direDemi({ sexe, communs })), ['', 'demi-sœur par le père', 'demi-frère par la mère']);
 });

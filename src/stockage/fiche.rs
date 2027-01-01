@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::consultation::{Carte, cartes};
-use super::graphe::{Foyer, enfants_une_fois};
+use super::graphe::{Communs, Foyer, enfants_une_fois};
 use crate::erreur::Resultat;
 use crate::gedcom::dates::en_francais;
 use crate::tables::{Ensemble, Id, Table};
@@ -133,6 +133,13 @@ struct Union {
 }
 
 #[derive(Serialize)]
+struct Frere {
+    #[serde(flatten)]
+    carte: Carte,
+    communs: Communs,
+}
+
+#[derive(Serialize)]
 pub struct Fiche {
     #[serde(flatten)]
     carte: Carte,
@@ -140,7 +147,7 @@ pub struct Fiche {
     evenements: Vec<EvenementDit>,
     parents: Vec<Parents>,
     unions: Vec<Union>,
-    fratrie: Vec<Carte>,
+    fratrie: Vec<Frere>,
 }
 
 struct Evenement {
@@ -155,7 +162,6 @@ struct Evenement {
 }
 
 struct CoupleParental {
-    id: Id,
     pere: Option<Id>,
     mere: Option<Id>,
     filiation: String,
@@ -289,13 +295,19 @@ impl Textes<'_> {
     }
 }
 
-/// `retenues` : individu → champs dont sa valeur est retenue.
-pub fn lire(connexion: &Connection, personne: Id, retenues: &Table<Id, Ensemble<String>>, seuil_vivant: i64) -> Resultat<Fiche> {
+/// `fratrie` : celle du graphe ; `retenues` : individu → champs dont sa valeur est retenue.
+pub fn lire(
+    connexion: &Connection,
+    personne: Id,
+    fratrie: &[(Communs, Vec<Id>)],
+    retenues: &Table<Id, Ensemble<String>>,
+    seuil_vivant: i64,
+) -> Resultat<Fiche> {
     let parents = lister(
         connexion,
-        "SELECT c.id, pere, mere, filiation FROM filiations JOIN couples c ON c.id = couple WHERE enfant = ?1 ORDER BY c.id",
+        "SELECT pere, mere, filiation FROM filiations JOIN couples c ON c.id = couple WHERE enfant = ?1 ORDER BY c.id",
         [personne],
-        |l| Ok(CoupleParental { id: l.get(0)?, pere: l.get(1)?, mere: l.get(2)?, filiation: l.get(3)? }),
+        |l| Ok(CoupleParental { pere: l.get(0)?, mere: l.get(1)?, filiation: l.get(2)? }),
     )?;
     let couples: Vec<(Id, Option<Id>, Option<Id>)> =
         lister(connexion, "SELECT id, pere, mere FROM couples WHERE pere = ?1 OR mere = ?1 ORDER BY annee IS NULL, annee, id", [personne], |l| {
@@ -315,16 +327,10 @@ pub fn lire(connexion: &Connection, personne: Id, retenues: &Table<Id, Ensemble<
         }
     }
     enfants_une_fois(&mut foyers);
-    let mut fratrie: Ensemble<Id> = Ensemble::default();
-    for c in &parents {
-        fratrie.extend(lister(connexion, "SELECT enfant FROM filiations WHERE couple = ?1 AND enfant <> ?2 ORDER BY rang", [c.id, personne], |l| {
-            l.get::<_, Id>(0)
-        })?);
-    }
     let evenements = evenements(connexion, personne)?;
     let temoins = temoins(connexion, &evenements)?;
     let mut cites = Ensemble::from_iter([personne]);
-    cites.extend(temoins.values().chain(&fratrie).chain(filiations.keys()));
+    cites.extend(temoins.values().chain(fratrie.iter().flat_map(|(_, siens)| siens)).chain(filiations.keys()));
     cites.extend(parents.iter().flat_map(|c| [c.pere, c.mere]).chain(couples.iter().flat_map(|(_, pere, mere)| [*pere, *mere])).flatten());
     let proches = cartes(connexion, &cites.into_iter().collect::<Vec<_>>(), seuil_vivant)?;
     let carte = |p: Option<Id>| p.map(|p| proches[&p].clone());
@@ -394,7 +400,7 @@ pub fn lire(connexion: &Connection, personne: Id, retenues: &Table<Id, Ensemble<
         unions: unions.collect(),
         evenements: evenements.into_iter().map(dire).collect::<Resultat<_>>()?,
         parents: sans_repetition(parents).into_iter().map(|c| Parents { pere: carte(c.pere), mere: carte(c.mere), filiation: c.filiation }).collect(),
-        fratrie: fratrie.iter().map(|p| proches[p].clone()).collect(),
+        fratrie: fratrie.iter().flat_map(|(communs, siens)| siens.iter().map(|p| Frere { carte: proches[p].clone(), communs: *communs })).collect(),
     })
 }
 
@@ -402,23 +408,23 @@ pub fn lire(connexion: &Connection, personne: Id, retenues: &Table<Id, Ensemble<
 mod tests {
     use super::*;
 
-    fn retenus(couples: &[(Id, Id, &str)]) -> Vec<Id> {
+    fn retenus(couples: &[(Id, Id, &str)]) -> Vec<(Id, Id, String)> {
         let connu = |p: Id| Some(p).filter(|p| *p != 0);
-        let couples = (0..).zip(couples).map(|(id, (pere, mere, filiation))| CoupleParental {
-            id,
-            pere: connu(*pere),
-            mere: connu(*mere),
-            filiation: filiation.to_string(),
-        });
-        sans_repetition(couples.collect()).into_iter().map(|c| c.id).collect()
+        let couples =
+            couples.iter().map(|(pere, mere, filiation)| CoupleParental { pere: connu(*pere), mere: connu(*mere), filiation: filiation.to_string() });
+        sans_repetition(couples.collect()).into_iter().map(|c| (c.pere.unwrap_or(0), c.mere.unwrap_or(0), c.filiation)).collect()
     }
 
     #[test]
     fn un_couple_repete_n_est_pas_montre() {
-        assert_eq!(retenus(&[(1, 0, ""), (1, 2, "")]), [1]);
-        assert_eq!(retenus(&[(1, 2, ""), (1, 2, "")]), [0]);
-        assert_eq!(retenus(&[(1, 2, ""), (1, 2, "adopté")]), [1]);
-        assert_eq!(retenus(&[(1, 2, "adopté"), (3, 4, "")]), [0, 1]);
-        assert_eq!(retenus(&[(1, 0, "adopté"), (1, 2, "")]), [0, 1]);
+        for (couples, attendus) in [
+            (&[(1, 0, ""), (1, 2, "")], &[(1, 2, "")][..]),
+            (&[(1, 2, ""), (1, 2, "")], &[(1, 2, "")]),
+            (&[(1, 2, ""), (1, 2, "adopté")], &[(1, 2, "adopté")]),
+            (&[(1, 2, "adopté"), (3, 4, "")], &[(1, 2, "adopté"), (3, 4, "")]),
+            (&[(1, 0, "adopté"), (1, 2, "")], &[(1, 0, "adopté"), (1, 2, "")]),
+        ] {
+            assert_eq!(retenus(couples), attendus.iter().map(|(p, m, f)| (*p, *m, f.to_string())).collect::<Vec<_>>());
+        }
     }
 }

@@ -3,10 +3,11 @@
 use std::sync::Arc;
 
 use super::deplacements::{Fait, Faits, Type};
-use super::evolutions::{self, Sort};
 use super::libelles::{self, Cle, Domaines, Valeur};
 use super::localisation::{Site, distance};
+use super::survie::{self, Sort};
 use super::variantes::{self, Domaine, Effectifs, Regroupements};
+use super::vies::situee;
 use crate::stockage::choix::Point;
 use crate::stockage::consultation::Carte;
 use crate::stockage::graphe::Graphe;
@@ -40,11 +41,6 @@ const DE_QUI: [(&str, &str); 4] =
     [("pere", "Du père"), ("mere", "De la mère"), ("grand_pere", "D’un grand-père"), ("grand_mere", "D’une grand-mère")];
 const SUR_PLACE: &str = "commune";
 const LOIN: &str = "loin";
-
-/// Signe d'une année assez sûre pour une évolution : ni estimée, ni simple borne.
-pub fn situee(signe: &str) -> bool {
-    matches!(signe, "" | "v" | "b" | "i")
-}
 
 /// Valeur → texte affiché.
 pub type Libelles = Arc<Table<Cle, String>>;
@@ -375,26 +371,25 @@ fn mesurer_vies(mesures: &mut Mesures, s: &Sources) {
     };
     let annees = |faits: &Table<Id, &Fait>| faits.iter().filter_map(|(p, f)| Some((*p, f.annee?))).collect::<Table<Id, i64>>();
 
+    // mortalité infantile
+    let durees = ages(&deces, AGES_VRAISEMBLABLES);
+    let a_une_union = |p: &Id| graphe.unions.contains_key(p);
+    let a_un_metier = |p: &Id| mesures["metiers"].valeurs.contains_key(p);
+    let leurs_sorts: Table<Id, Sort> = personnes
+        .iter()
+        .filter_map(|(p, d)| Some((*p, survie::sort(d, durees.get(p).copied(), a_une_union(p) || a_un_metier(p), s.annee)?)))
+        .collect();
+    let sorts = libelles_fixes([(Sort::Mort.cle(), "Morts avant 5 ans"), (Sort::Survie.cle(), "Ont dépassé 5 ans")]);
+    let valeurs = leurs_sorts.iter().map(|(p, s)| (*p, vec![cle_de(&sorts, s.cle())])).collect();
+    let nes: Table<Id, i64> = personnes.iter().filter(|(_, d)| situee(&d.signe_naissance)).filter_map(|(p, d)| Some((*p, d.naissance?))).collect();
+    mesures.insert(MORTALITE, Mesure { valeurs, libelles: sorts, fixe: true, annees: Some(nes.clone()), ..Default::default() });
+
     // âge au décès ; toutes les durées servent à calculs/profil
     let morts = Arc::new(morts(personnes));
     let tranches = libelles_fixes(tranches_d_age());
     let toutes = libelles_fixes(std::iter::once(("0".into(), "Avant 5 ans".into())).chain(tranches_d_age()));
-    let durees = ages(&deces, AGES_VRAISEMBLABLES);
-    let adultes: Table<Id, i64> = durees.iter().filter(|(_, a)| **a >= evolutions::ADULTE).map(|(p, a)| (*p, *a)).collect();
-    let concernes = morts.iter().filter(|p| !durees.contains_key(*p) || adultes.contains_key(*p)).copied().collect();
-
-    // mortalité infantile
-    let nes: Table<Id, i64> = personnes.iter().filter(|(_, d)| situee(&d.signe_naissance)).filter_map(|(p, d)| Some((*p, d.naissance?))).collect();
-    let fin_sure = |d: &Carte| d.deces.filter(|_| situee(&d.signe_deces) || d.signe_deces == "ap"); // « avant 1860 » ne prouve rien
-    let a_une_union = |p: &Id| graphe.unions.contains_key(p);
-    let sort = |(p, d): (&Id, &Carte)| {
-        let ne = nes.get(p).copied();
-        let preuve = a_une_union(p) || d.vivant && ne.is_some_and(|n| s.annee - n > evolutions::ADULTE);
-        Some((*p, evolutions::sort(durees.get(p).copied(), ne, fin_sure(d), preuve)?))
-    };
-    let sorts = libelles_fixes([(Sort::Mort.cle(), "Morts avant 5 ans"), (Sort::Survie.cle(), "Ont dépassé 5 ans")]);
-    let leurs_sorts = personnes.iter().filter_map(sort).map(|(p, s)| (p, vec![cle_de(&sorts, s.cle())])).collect();
-
+    let adultes: Table<Id, i64> = durees.iter().filter(|(_, a)| **a >= survie::ADULTE).map(|(p, a)| (*p, *a)).collect();
+    let concernes = morts.iter().filter(|p| leurs_sorts.get(*p) == Some(&Sort::Survie)).copied().collect();
     mesures.insert(
         "durees",
         Mesure {
@@ -452,7 +447,6 @@ fn mesurer_vies(mesures: &mut Mesures, s: &Sources) {
             ..Default::default()
         },
     );
-    mesures.insert(MORTALITE, Mesure { valeurs: leurs_sorts, libelles: sorts, fixe: true, annees: Some(nes), ..Default::default() });
 }
 
 #[cfg(test)]

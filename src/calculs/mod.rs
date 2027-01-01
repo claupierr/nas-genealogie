@@ -17,5 +17,6 @@ pub mod profil;
 pub mod reunion;
 pub mod sablier;
 pub mod statistiques;
+pub mod survie;
 pub mod variantes;
 pub mod vies;

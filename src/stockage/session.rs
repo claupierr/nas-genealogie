@@ -30,16 +30,16 @@ const TEXTES: [(&str, &str); 16] = [
     ("mode", "points"),
     ("faits", "naissance|deces"),
     ("prenoms", "tous"),
-    ("coloration", "branche|generation|domaine|duree|mariage|enfants|consanguinite|transmise"),
+    ("coloration", "branche|generation|domaine|duree|mariage|enfants|freres|survivants|consanguinite|transmise"),
     ("degrade", "ylorrd|jet|pubu|ylgn|oranges"),
 ];
 /// Réglages des dessins, avec leurs bornes : bulles et traits de la constellation (taille à l'échelle 1, épaisseur en pixels), sa rotation en
 /// degrés ; cercles de la carte et distance où deux lieux n'en font qu'un, en pixels.
 const NOMBRES: [(&str, f64, f64); 8] = [
-    ("bulle_min", 2.0, 60.0),
-    ("bulle_max", 8.0, 240.0),
-    ("trait_min", 0.5, 10.0),
-    ("trait_max", 1.0, 25.0),
+    ("bulle_min", 2.0, 10.0),
+    ("bulle_max", 12.0, 112.0),
+    ("trait_min", 0.5, 5.5),
+    ("trait_max", 6.0, 40.0),
     ("rotation", -180.0, 180.0),
     ("cercle_min", 3.0, 20.0),
     ("cercle_max", 10.0, 120.0),

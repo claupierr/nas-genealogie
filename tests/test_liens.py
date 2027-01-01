@@ -27,9 +27,17 @@ class Liens(unittest.TestCase):
     def test_profil(self):
         """De quoi colorer chaque personne : métier et domaine, âges, enfants ; None pour l'inconnu."""
         r = self.lire("/api/arbre/1-I1")
-        lues = {p["ref"]: [p[c] for c in ("metier", "domaine", "duree", "mariage", "enfants", "consanguinite", "transmise")] for p in (dict(zip(r["champs"], ligne)) for ligne in r["personnes"])}
-        self.assertEqual(lues["1-I1"], ["Instituteur", "Administration, école, santé", 75, 28, 1, 1 / 64, 1 / 64])
-        self.assertEqual(lues["1-I10"], [None, None, None, None, 1, None, None])
+        lues = {p["ref"]: [p[c] for c in ("metier", "domaine", "duree", "mariage", "enfants", "freres", "survivants", "consanguinite", "transmise")] for p in (dict(zip(r["champs"], ligne)) for ligne in r["personnes"])}
+        self.assertEqual(lues["1-I1"], ["Instituteur", "Administration, école, santé", 75, 28, 1, 1, 0, 1 / 64, 1 / 64])  # Lucien, son demi-frère, a vécu un jour
+        self.assertEqual(lues["1-I10"], [None, None, None, None, 1, 1, 1, None, None])  # Anne, sans date sûre, a eu un enfant
+        self.assertEqual(lues["1-I3"][5:7], [0, 0])  # enfant unique
+        self.assertEqual(lues["1-I12"][5:7], [None, None])  # parents inconnus
+
+    def test_fratrie_de_la_fiche(self):
+        """Demi-frères compris, avec le parent partagé (1 : le père) ; autant que le nombre qui colore."""
+        for ref, attendue, survivants in (("1-I1", [("Lucien", 1)], 0), ("1-I9", [("Henri Louis", 1)], 1), ("1-I10", [("Anne", 0)], 1), ("1-I3", [], 0)):
+            fiche = self.lire(f"/api/personnes/{ref}")
+            self.assertEqual(([(p["prenoms"], p["communs"]) for p in fiche["fratrie"]], fiche["survivants"]), (attendue, survivants), ref)
 
     def test_parente(self):
         lien = self.lire("/api/parente?de=1-I1&a=1-I4")

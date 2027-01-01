@@ -1,19 +1,11 @@
 //! Cousins d'une personne, de la même génération qu'elle : autant de générations montées que descendues. Au premier degré, les cousins germains ;
 //! au n-ième, les descendants, n générations plus bas, des frères et sœurs de ses ascendants de la n-ième génération.
 
-use crate::stockage::graphe::Graphe;
+use crate::stockage::graphe::{Communs, Graphe};
 use crate::tables::{Ensemble, Id};
 
 /// Au-delà, des milliers de personnes sans rien pouvoir lire.
 pub const DEGRE_MAX: usize = 5;
-
-/// Ce que des frères et sœurs ont en commun avec un ascendant.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Parents {
-    LesDeux,
-    Pere,
-    Mere,
-}
 
 /// Oncle ou tante qui mène à un cousin, ou ce cousin lui-même, sans enfants.
 #[derive(Debug, PartialEq, Eq)]
@@ -27,7 +19,7 @@ pub struct Fratrie {
     pub ascendant: Id,
     /// De l'ascendant et de ses frères et sœurs.
     pub generation: usize,
-    pub communs: Parents,
+    pub communs: Communs,
     pub membres: Vec<Noeud>,
 }
 
@@ -64,37 +56,17 @@ impl Parcours<'_> {
     }
 }
 
-/// Frères et sœurs, demi-frères et demi-sœurs, avec les parents qu'ils partagent.
-fn fratrie(graphe: &Graphe, p: Id) -> Vec<(Parents, Vec<Id>)> {
-    let Some((pere, mere)) = graphe.pere_et_mere(p) else { return Vec::new() };
-    let de = |parent: Option<Id>| parent.into_iter().flat_map(|x| graphe.enfants(x)).filter(|e| *e != p).collect::<Ensemble<Id>>();
-    let (du_pere, de_la_mere) = (de(pere), de(mere));
-    let entiers = |e: &Id| du_pere.contains(e) && de_la_mere.contains(e) || graphe.fratrie_entiere(p, *e);
-    let (mut tous, mut par_lui, mut par_elle) = (Vec::new(), Vec::new(), Vec::new());
-    for e in &du_pere {
-        if entiers(e) { tous.push(*e) } else { par_lui.push(*e) }
-    }
-    for e in &de_la_mere {
-        if !entiers(e) {
-            par_elle.push(*e)
-        } else if !du_pere.contains(e) {
-            tous.push(*e)
-        }
-    }
-    vec![(Parents::LesDeux, tous), (Parents::Pere, par_lui), (Parents::Mere, par_elle)]
-}
-
 /// `degre` : jusqu'où les rendre, 0 pour seulement les compter.
 pub fn rassembler(graphe: &Graphe, centre: Id, degre: usize) -> Cousins {
     let mut connus = graphe.lignee(centre, false);
-    connus.extend(fratrie(graphe, centre).into_iter().flat_map(|(_, freres)| freres));
+    connus.extend(graphe.fratrie(centre).into_iter().flat_map(|(_, freres)| freres));
     let mut parcours = Parcours { graphe, connus, suivis: Ensemble::default(), trouves: 0 };
     let mut cousins = Cousins { nombres: [0; DEGRE_MAX], fratries: Vec::new() };
     let mut ascendants = Ensemble::from_iter([centre]);
     for generation in 1..=DEGRE_MAX {
         ascendants = ascendants.iter().flat_map(|p| graphe.parents(*p)).collect();
         for ascendant in &ascendants {
-            for (communs, freres) in fratrie(graphe, *ascendant) {
+            for (communs, freres) in graphe.fratrie(*ascendant) {
                 let ailleurs = freres.into_iter().filter(|p| !ascendants.contains(p));
                 let membres: Vec<Noeud> = ailleurs.filter_map(|p| parcours.descendre(p, generation)).collect();
                 if generation <= degre && !membres.is_empty() {
@@ -156,7 +128,7 @@ mod tests {
             vec![Fratrie {
                 ascendant: 2,
                 generation: 1,
-                communs: Parents::LesDeux,
+                communs: Communs::LesDeux,
                 membres: vec![Noeud { personne: 9, enfants: vec![feuille(11), feuille(12)] }]
             }]
         );
@@ -167,7 +139,7 @@ mod tests {
     fn demi_cousins() {
         let g = graphe(&[(2, 3, &[1]), (4, 5, &[2]), (4, 6, &[7]), (8, 5, &[9]), (7, 0, &[10]), (9, 0, &[11]), (0, 12, &[3, 13]), (13, 0, &[14])]);
         let dits: Vec<_> = rassembler(&g, 1, 1).fratries.iter().map(|f| (f.ascendant, f.communs, feuilles(&f.membres))).collect();
-        assert_eq!(dits, vec![(2, Parents::Pere, vec![10]), (2, Parents::Mere, vec![11]), (3, Parents::LesDeux, vec![14])]);
+        assert_eq!(dits, vec![(2, Communs::Pere, vec![10]), (2, Communs::Mere, vec![11]), (3, Communs::LesDeux, vec![14])]);
     }
 
     /// Deux frères et deux sœurs mariés entre eux : leurs enfants sont cousins des deux côtés, une seule fois. Puis au plus proche de deux degrés.

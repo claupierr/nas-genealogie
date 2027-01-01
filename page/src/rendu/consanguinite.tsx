@@ -1,7 +1,7 @@
 // Parents apparentés d'une personne : son coefficient, les ancêtres communs à son père et à sa mère, puis ce que lui transmettent ses ancêtres dans le même cas.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { fraction, nomComplet, nomCourt, pluriel, vie } from '../noyau/format.ts';
+import { nomComplet, nomCourt, pluriel, pourcentage, vie } from '../noyau/format.ts';
 import { tenter } from '../noyau/message.ts';
 import type { Consanguinite, Fiche } from '../noyau/modeles.ts';
 import type { AncetresCommuns } from '../donnees/parente.ts';
@@ -44,7 +44,7 @@ export function Apparentes({ fiche, complete, surChoix, surBranches }: Propres) 
     <section className="apparentes" aria-label="Parents apparentés">
       {coefficient && pere && mere ? (
         <>
-          <h3>Parents apparentés : <b title="Coefficient de consanguinité, d’après les ancêtres connus. 1/16 : enfant de cousins germains.">{fraction(coefficient)}</b></h3>
+          <h3>Parents apparentés : <b title="Coefficient de consanguinité, d’après les ancêtres connus. 6,25 % : enfant de cousins germains.">{pourcentage(coefficient)}</b></h3>
           <p>{`${nomCourt(pere)} est `}{minuscule(phraseDuLien(pere, { etapes: [{ lien: branches[0]?.lien ?? 'parent', personne: mere }], sang: null, branches, total }))}</p>
           <ul>{communs.slice(0, EN_VUE).map(enLigne)}</ul>
           {communs.length > EN_VUE && <details><summary>{`${communs.length - EN_VUE} autres ancêtres communs, plus lointains`}</summary><ul>{communs.slice(EN_VUE).map(enLigne)}</ul></details>}
@@ -53,12 +53,12 @@ export function Apparentes({ fiche, complete, surChoix, surBranches }: Propres) 
         <><h3>Parents apparentés</h3><Discret>{pere && mere ? 'Aucun ancêtre commun connu entre ses parents.' : 'Il faudrait connaître ses deux parents.'}</Discret></>
       )}
       {transmise && ancetres.length > 0 && (  // sans eux, ce serait son propre coefficient
-        <><h3>Consanguinité transmise : <b title="Consanguinité ancestrale (Ballou) : chance qu’un de ses gènes soit passé par une personne qui en avait reçu deux fois le même.">{fraction(transmise)}</b></h3>
+        <><h3>Consanguinité transmise : <b title="Consanguinité ancestrale (Ballou) : chance qu’un de ses gènes soit passé par une personne qui en avait reçu deux fois le même.">{pourcentage(transmise)}</b></h3>
           {complete && <Discret>{`${coefficient ? 'La sienne et celle' : 'Celle'} de ses ancêtres, diluée de moitié à chaque génération.`}</Discret>}</>
       )}
       {ancetres.length > 0 && (
         <details><summary>{`${pluriel(ancetres.length, 'ancêtre')} aux parents apparentés`}</summary>
-          <ul>{ancetres.map(([p, c]) => <Ligne key={p.ref} titre={`${nomComplet(p)} : ${fraction(c)}`} detail={vie(p)} surAppui={() => surChoix(p.ref)} />)}</ul></details>
+          <ul>{ancetres.map(([p, c]) => <Ligne key={p.ref} titre={`${nomComplet(p)} : ${pourcentage(c)}`} detail={vie(p)} surAppui={() => surChoix(p.ref)} />)}</ul></details>
       )}
     </section>
   );

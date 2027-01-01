@@ -8,9 +8,9 @@ use serde::Serialize;
 
 use super::evolutions::{self, Point};
 use super::libelles::Cle;
-use super::mesures::{COUPLES, MORTALITE, Mesure, Mesures, situee};
+use super::mesures::{COUPLES, MORTALITE, Mesure, Mesures};
 use super::variantes::Domaine;
-use super::vies::Population;
+use super::vies::{Population, situee};
 use crate::stockage::consultation::Carte;
 use crate::stockage::graphe::Graphe;
 use crate::tables::{Ensemble, Id, Table};
