@@ -1,7 +1,8 @@
 // Barres et colonnes des statistiques. Chaque nombre est un bouton qui ouvre la liste de ce qu'il compte.
 import { enTitre, nombre } from '../noyau/format.ts';
+import { colonnes } from '../donnees/decompte.ts';
+import { periode } from '../donnees/evolution.ts';
 import type { LigneStat } from '../donnees/statistiques.ts';
-import { colonnes, periode } from '../donnees/statistiques.ts';
 import { annoncer } from './bulle.ts';
 import { Bouton } from './elements.tsx';
 

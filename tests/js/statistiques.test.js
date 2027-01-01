@@ -1,7 +1,9 @@
-// Statistiques sans page (donnees/statistiques.ts) : phrases, colonnes, titres, liste gardée dans l'adresse.
+// Statistiques sans page (donnees/statistiques.ts et decompte.ts) : phrases, colonnes, titres, liste gardée dans l'adresse.
 import assert from 'node:assert/strict';
 import { enTitre } from '../../page/src/noyau/format.ts';
-import { CARTES, colonnes, distinguer, ecrireListe, expliquer, lireListe, mesureDe, periode, titreListe, titreValeurs, vueDuGroupe } from '../../page/src/donnees/statistiques.ts';
+import { colonnes, ecrireListe, lireListe, titreListe, titreValeurs } from '../../page/src/donnees/decompte.ts';
+import { periode } from '../../page/src/donnees/evolution.ts';
+import { CARTES, distinguer, expliquer, mesureDe, vueDuGroupe } from '../../page/src/donnees/statistiques.ts';
 
 Deno.test('en tête de ligne', () => {
   assert.deepEqual(['maçon', 'LEFEBVRE', 'Les Portes-en-Ré', 'épicier'].map(enTitre), ['Maçon', 'Lefebvre', 'Les Portes-en-Ré', 'Épicier']);

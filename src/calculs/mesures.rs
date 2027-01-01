@@ -17,6 +17,7 @@ use crate::texte::joindre;
 pub const AUTRES_METIERS: &str = "Autres métiers";
 /// Domaine du premier métier connu : un par personne, si bien que les parts font un tout.
 pub const ACTIVITE: &str = "activites";
+pub const COMMUNE_DE_NAISSANCE: &str = "communes_naissance";
 /// Seule mesure dont les éléments sont des couples.
 pub const COUPLES: &str = "enfants";
 /// En remontant, celle des frères et sœurs : un ancêtre, par construction, n'est jamais mort enfant.
@@ -51,6 +52,7 @@ pub type Valeurs = Table<Id, Vec<Cle>>;
 
 #[derive(Default)]
 pub struct Mesure {
+    /// Vide quand la mesure est un nombre.
     pub valeurs: Valeurs,
     pub libelles: Libelles,
     /// Éléments pour lesquels la question se pose ; None : tous.
@@ -63,12 +65,27 @@ pub struct Mesure {
     pub au_deces: bool,
     /// Valeur la plus fréquente de chaque période.
     pub par_periode: bool,
-    /// Élément → nombre exact, pour dire où se situe la moitié.
+    /// Élément → nombre, pour une mesure qui en est un (un âge, des enfants) : seule son évolution se montre.
     pub nombres: Option<Table<Id, i64>>,
     /// Évolution : la part de chaque valeur dans chaque période.
     pub en_parts: bool,
     /// Élément → année de ce qu'on mesure : la période choisie porte sur elle, et l'évolution la suit.
     pub annees: Option<Table<Id, i64>>,
+}
+
+impl Mesure {
+    /// Éléments renseignés.
+    pub fn connus(&self) -> Box<dyn Iterator<Item = Id> + '_> {
+        match &self.nombres {
+            Some(nombres) => Box::new(nombres.keys().copied()),
+            None => Box::new(self.valeurs.keys().copied()),
+        }
+    }
+
+    /// Valeurs d'un élément ; aucune pour un nombre.
+    pub fn valeurs_de(&self, element: Id) -> &[Cle] {
+        self.valeurs.get(&element).map_or(&[], Vec::as_slice)
+    }
 }
 
 pub type Mesures = Table<&'static str, Mesure>;
@@ -143,30 +160,6 @@ fn libelles_fixes<C: AsRef<str>, L: Into<String>>(paires: impl IntoIterator<Item
 /// Clé déjà présente dans ces libellés, partagée plutôt que recopiée.
 fn cle_de(libelles: &Libelles, cle: &str) -> Cle {
     libelles.get_key_value(cle).map_or_else(|| cle.into(), |(c, _)| c.clone())
-}
-
-/// Tranches nommées d'après leur borne basse, dans l'ordre croissant : celle où tombe ce nombre.
-fn tranche(nombre: i64, tranches: &Libelles) -> Vec<Cle> {
-    tranches.keys().rev().find(|borne| borne.parse::<i64>().is_ok_and(|b| b <= nombre)).cloned().into_iter().collect()
-}
-
-fn ranger(nombres: &Table<Id, i64>, tranches: &Libelles) -> Valeurs {
-    nombres.iter().map(|(e, n)| (*e, tranche(*n, tranches))).collect()
-}
-
-fn tranches_d_age() -> Vec<(String, String)> {
-    let decennies = (10..100).step_by(10).map(|a| (a.to_string(), format!("{a} à {} ans", a + 9)));
-    std::iter::once(("5".into(), "5 à 9 ans".into())).chain(decennies).chain([("100".into(), "100 ans et plus".into())]).collect()
-}
-
-fn tranches_de_noces() -> Vec<(String, String)> {
-    let tranches = (15..50).step_by(5).map(|a| (a.to_string(), format!("{a} à {} ans", a + 4)));
-    std::iter::once(("0".into(), "Avant 15 ans".into())).chain(tranches).chain([("50".into(), "50 ans et plus".into())]).collect()
-}
-
-fn tranches_d_enfants() -> Vec<(String, String)> {
-    let tranches = (2..12).map(|n| (n.to_string(), format!("{n} enfants")));
-    std::iter::once(("1".into(), "1 enfant".into())).chain(tranches).chain([("12".into(), "12 enfants et plus".into())]).collect()
 }
 
 /// Personne → ses parents et grands-parents connus, chacun avec son rang dans `DE_QUI`.
@@ -316,7 +309,7 @@ fn mesurer_lieux(mesures: &mut Mesures, s: &Sources) {
     let (naissances, deces) = (unique(s.faits, Type::Naissance), unique(s.faits, Type::Deces));
     let morts = Arc::new(morts(s.personnes));
     for ([par_commune, par_departement], faits, base, au_deces) in [
-        (["communes_naissance", "departements_naissance"], &naissances, None, false),
+        ([COMMUNE_DE_NAISSANCE, "departements_naissance"], &naissances, None, false),
         (["communes_deces", "departements_deces"], &deces, Some(morts.clone()), true),
     ] {
         let situes = || faits.iter().filter_map(|(p, f)| Some((*p, f.site?)));
@@ -387,32 +380,16 @@ fn mesurer_vies(mesures: &mut Mesures, s: &Sources) {
 
     // âge au décès
     let morts = morts(personnes);
-    let tranches = libelles_fixes(tranches_d_age());
     let adultes: Table<Id, i64> = durees.iter().filter(|(_, a)| **a >= survie::ADULTE).map(|(p, a)| (*p, *a)).collect();
     let concernes = morts.iter().filter(|p| leurs_sorts.get(*p) == Some(&Sort::Survie)).copied().collect();
-    mesures.insert(
-        "durees",
-        Mesure {
-            valeurs: ranger(&adultes, &tranches),
-            libelles: tranches,
-            base: Some(Arc::new(concernes)),
-            fixe: true,
-            nombres: Some(adultes),
-            annees: Some(annees(&deces)),
-            ..Default::default()
-        },
-    );
+    mesures.insert("durees", Mesure { base: Some(Arc::new(concernes)), nombres: Some(adultes), annees: Some(annees(&deces)), ..Default::default() });
 
     // mariage
     let au_mariage = ages(&noces, MARIAGES_VRAISEMBLABLES);
-    let tranches = libelles_fixes(tranches_de_noces());
     mesures.insert(
         "mariages",
         Mesure {
-            valeurs: ranger(&au_mariage, &tranches),
-            libelles: tranches,
             base: Some(Arc::new(personnes.keys().filter(|p| a_une_union(p)).copied().collect())),
-            fixe: true,
             nombres: Some(au_mariage),
             annees: Some(annees(&noces)),
             ..Default::default()
@@ -420,7 +397,6 @@ fn mesurer_vies(mesures: &mut Mesures, s: &Sources) {
     );
 
     // enfants par couple
-    let tranches = libelles_fixes(tranches_d_enfants());
     let enfants: Table<Id, i64> = graphe
         .couples
         .iter()
@@ -431,10 +407,7 @@ fn mesurer_vies(mesures: &mut Mesures, s: &Sources) {
     mesures.insert(
         COUPLES,
         Mesure {
-            valeurs: ranger(&enfants, &tranches),
-            libelles: tranches.clone(),
             base: Some(Arc::new(graphe.couples.keys().copied().collect())),
-            fixe: true,
             nombres: Some(enfants),
             annees: Some(graphe.couples.iter().filter_map(|(id, c)| Some((*id, annee(c)?))).collect()),
             ..Default::default()
@@ -455,18 +428,7 @@ fn mesurer_vies(mesures: &mut Mesures, s: &Sources) {
         }
     }
     for (nom, nombres) in [(FRERES, freres), (SURVIVANTS, survivants)] {
-        mesures.insert(
-            nom,
-            Mesure {
-                valeurs: ranger(&nombres, &tranches),
-                libelles: tranches.clone(),
-                base: Some(concernes.clone()),
-                fixe: true,
-                nombres: Some(nombres),
-                annees: Some(nes.clone()),
-                ..Default::default()
-            },
-        );
+        mesures.insert(nom, Mesure { base: Some(concernes.clone()), nombres: Some(nombres), annees: Some(nes.clone()), ..Default::default() });
     }
 }
 
@@ -486,15 +448,6 @@ mod tests {
         assert_eq!(age(Some(&ne), &fait("1850-01-01", "v")), None);
         assert_eq!(age(Some(&ne), &fait("", "")), None);
         assert_eq!(age(None, &ne), None);
-    }
-
-    #[test]
-    fn tranches_nommees() {
-        let t = libelles_fixes(tranches_d_enfants());
-        assert_eq!((t.len(), &*tranche(1, &t)[0], &*tranche(11, &t)[0], &*tranche(30, &t)[0]), (12, "1", "11", "12"));
-        let t = libelles_fixes(tranches_de_noces());
-        assert_eq!((&*tranche(14, &t)[0], &*tranche(49, &t)[0], t["45"].as_str()), ("0", "45", "45 à 49 ans"));
-        assert!(tranche(4, &libelles_fixes(tranches_d_age())).is_empty());
     }
 
     #[test]

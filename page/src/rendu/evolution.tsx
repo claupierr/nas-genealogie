@@ -3,8 +3,7 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { useRef } from 'react';
 import type { Mots, Point, PointParts } from '../donnees/evolution.ts';
-import { ANS_PAR_TRANCHE, ASSEZ, colonne, decouper, dire, direParts, disposer, empiler, reperes, toucher } from '../donnees/evolution.ts';
-import { periode } from '../donnees/statistiques.ts';
+import { ANS_PAR_TRANCHE, ASSEZ, colonne, decouper, dire, direParts, disposer, empiler, periode, reperes, toucher } from '../donnees/evolution.ts';
 import { annoncer } from './bulle.ts';
 import { cssDe } from './couleurs.ts';
 import { Bouton } from './elements.tsx';
@@ -14,12 +13,15 @@ const HAUTEUR = H - MARGES.haut - MARGES.bas;
 
 interface Axes { de: number; a: number; pas: number; sommet: number }
 type Mesure = (v: number) => number;
+interface Places { x: Mesure; y: Mesure; occuper: (tranche: number) => { gauche: number; largeur: number } }
 
 const suivre = (coins: number[][]) => coins.map(([u, v]) => `${u.toFixed(1)},${v.toFixed(1)}`).join(' L');
 
-// Place d'une année et d'une valeur.
-const placer = ({ de, a, sommet }: Axes): { x: Mesure; y: Mesure } => (
-  { x: (annee) => MARGES.gauche + (annee - de) / (a - de) * (L - MARGES.gauche - MARGES.droite), y: (v) => H - MARGES.bas - v / sommet * HAUTEUR });
+// Place d'une année, d'une valeur, et de la colonne d'une période.
+function placer({ de, a, sommet }: Axes): Places {
+  const x = (annee: number) => MARGES.gauche + (annee - de) / (a - de) * (L - MARGES.gauche - MARGES.droite);
+  return { x, y: (v) => H - MARGES.bas - v / sommet * HAUTEUR, occuper: (tranche) => { const [gauche, droite] = colonne(tranche).map(x); return { gauche, largeur: droite - gauche }; } };
+}
 
 // Coins de la ligne qui passe par ces périodes, en leur milieu ; une période seule a une largeur à elle. valeurDe(p)
 const ligne = <P extends { tranche: number }>(suite: P[], x: Mesure, y: Mesure, valeurDe: (p: P) => number) => suite.flatMap((p) => {
@@ -37,7 +39,8 @@ function contour<P extends { tranche: number }>(suite: P[], x: Mesure, y: Mesure
 function Graphe<P extends { tranche: number }>({ nom, axes, points, textesDe, surClic, children }: {
   nom: string; axes: Axes; points: P[]; textesDe: (p: P) => string[]; surClic: (p: P, e: MouseEvent<HTMLElement>, graphe: DOMRect) => void; children: ReactNode;
 }) {
-  const { x, y } = placer(axes), largeur = ([debut, fin]: [number, number]) => x(fin) - x(debut), graphe = useRef<SVGSVGElement>(null), valeurs = Array.from({ length: Math.floor(axes.sommet / axes.pas) + 1 }, (_, k) => k * axes.pas);
+  const { x, y, occuper } = placer(axes), graphe = useRef<SVGSVGElement>(null);
+  const valeurs = Array.from({ length: Math.floor(axes.sommet / axes.pas) + 1 }, (_, k) => k * axes.pas);
   return (
     <div className="evolution" role="group" aria-label={nom}>
       <svg viewBox={`0 0 ${L} ${H}`} aria-hidden="true" ref={graphe}>
@@ -47,9 +50,9 @@ function Graphe<P extends { tranche: number }>({ nom, axes, points, textesDe, su
         {children}
       </svg>
       {points.map((p) => {
-        const textes = textesDe(p), { tranche } = p;
+        const textes = textesDe(p), { tranche } = p, { gauche, largeur } = occuper(tranche);
         return (
-          <Bouton key={tranche} data-tranche={tranche} aria-label={`${periode(tranche)} : ${textes.join(', ')}`} style={{ left: `${100 * x(colonne(tranche)[0]) / L}%`, width: `${100 * largeur(colonne(tranche)) / L}%` }}
+          <Bouton key={tranche} data-tranche={tranche} aria-label={`${periode(tranche)} : ${textes.join(', ')}`} style={{ left: `${100 * gauche / L}%`, width: `${100 * largeur / L}%` }}
             onClick={(e) => surClic(p, e, graphe.current!.getBoundingClientRect())} {...annoncer(periode(tranche), textes)} />
         );
       })}
@@ -70,7 +73,7 @@ export function Courbe({ points, mots, surPeriode }: { points: Point[]; mots: Mo
 
 // ordre : valeurs, de bas en haut ; couleurDe(valeur) : nom de donnees/coloration.ts ; surPart(tranche, valeur, ou undefined pour toute la période)
 export function Aires({ points, ordre, qui, couleurDe, surPart }: { points: PointParts[]; ordre: string[]; qui: string; couleurDe: (valeur: string) => string | null; surPart: (tranche: number, valeur?: string) => void }) {
-  const { de, a, valeurs, suites } = empiler(points, ordre), axes = { de, a, pas: 25, sommet: 100 }, { x, y } = placer(axes);
+  const { de, a, valeurs, suites } = empiler(points, ordre), axes = { de, a, pas: 25, sommet: 100 }, { x, y, occuper } = placer(axes);
   const surClic = (p: PointParts, e: MouseEvent<HTMLElement>, graphe: DOMRect) => {
     const suite = suites.find((s) => s.some((q) => q.tranche === p.tranche))!, k = suite.findIndex((q) => q.tranche === p.tranche);
     const bouton = e.currentTarget.getBoundingClientRect(), hauteur = (e.clientY - graphe.top) / graphe.height * H;
@@ -80,7 +83,7 @@ export function Aires({ points, ordre, qui, couleurDe, surPart }: { points: Poin
     <Graphe nom={`Parts, sur ${ANS_PAR_TRANCHE} ans glissants`} axes={axes} points={points} textesDe={(p) => direParts(p, qui)} surClic={surClic}>
       {suites.map((suite) => [
         ...valeurs.filter((v) => suite.some((p) => p.parts[v])).map((v) => <path key={`${suite[0].tranche} ${v}`} className="aire" fill={cssDe(couleurDe(v))} d={contour(suite, x, y, (p) => p.etages.get(v)!)} />),
-        ...suite.filter((p) => p.n < ASSEZ).map((p) => <rect key={p.tranche} className="voile" x={x(colonne(p.tranche)[0])} y={MARGES.haut} width={x(colonne(p.tranche)[1]) - x(colonne(p.tranche)[0])} height={HAUTEUR} />)])}
+        ...suite.filter((p) => p.n < ASSEZ).map((p) => { const { gauche, largeur } = occuper(p.tranche); return <rect key={p.tranche} className="voile" x={gauche} y={MARGES.haut} width={largeur} height={HAUTEUR} />; })])}
     </Graphe>
   );
 }

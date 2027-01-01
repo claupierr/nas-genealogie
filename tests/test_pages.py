@@ -1140,6 +1140,10 @@ class Pages(unittest.TestCase):
             n.attendre(f"!document.querySelector('#liste').hidden && parseInt(document.querySelector('#sous-titre').textContent) === {compte} && document.querySelector('#sous-titre').textContent.includes('femmes')")
             n.evaluer("document.querySelector('#fermer-liste').click()")
             n.attendre("document.querySelector('#liste').hidden")
+        n.evaluer(f"{ici}.querySelector('.tete .nombre:nth-of-type(2)').click()")
+        n.attendre("!document.querySelector('#liste').hidden")
+        n.evaluer("(() => { const s = document.querySelector('#filtres [name=sexe]'); s.value = 'M'; s.dispatchEvent(new Event('change')); })()")
+        n.attendre(f"{CARTES_PRETES} && {connus} === {compter('&sexe=M')} && parseInt(document.querySelector('#sous-titre').textContent) === {compter('&sexe=M')}")
 
     def test_statistiques_lignee(self):
         """Une personne et sa lignée, ou toute la base ; ouvrir une fiche ne change pas les nombres, un bouton le fait ; la carte montre les mêmes personnes."""

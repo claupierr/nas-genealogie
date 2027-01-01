@@ -1,12 +1,13 @@
 // Cartes de l'écran Statistiques : titre, couverture, vues au choix, lignes.
-import type { ReactNode } from 'react';
 import { memo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { court, nombre } from '../noyau/format.ts';
 import { couleurDomaine } from '../donnees/coloration.ts';
+import type { Criteres } from '../donnees/decompte.ts';
+import { periode } from '../donnees/evolution.ts';
 import { POPULATIONS } from '../donnees/filtres.ts';
-import type { Bloc, CarteStat, Criteres, LigneStat, MesureRecue, Options, VueStat } from '../donnees/statistiques.ts';
-import { distinguer, expliquer, mesureDe, periode, vueDuGroupe } from '../donnees/statistiques.ts';
+import type { Bloc, CarteStat, LigneStat, MesureRecue, Options, VueStat } from '../donnees/statistiques.ts';
+import { distinguer, expliquer, mesureDe, vueDuGroupe } from '../donnees/statistiques.ts';
 import { animerHauteur } from './animation.ts';
 import { LigneBarre } from './barres.tsx';
 import { Choix } from './champs.tsx';
@@ -17,15 +18,12 @@ import { Legende, useTeintes } from './legende.tsx';
 
 const COURTE = 8;  // lignes avant « Voir plus » ; 5 quand la carte a deux parties
 const VIDE = 'Aucune donnée avec ces filtres.';
-const SEXES = [['', 'Tous'], ['F', 'Femmes'], ['M', 'Hommes']] as const;
+const SEXES: [string, string][] = [['', 'Tous'], ['F', 'Femmes'], ['M', 'Hommes']];
 const FIXES = /^(distances|transmis_de|domaines)/;  // toujours montrées en entier
 
 // Mesures d'une carte, telles que le serveur les a rendues, et ce qui était demandé alors ; cle : de la demande.
 export interface ReponseCarte { cle: string; mesures: Record<string, MesureRecue>; sens: string; options: Options }
 type Ouvrir = (criteres: Criteres) => void;
-
-// Toutes les mesures de la carte, quelle que soit la vue : en changer n'attend pas le serveur.
-export const mesuresDe = (carte: CarteStat, tousPrenoms: boolean) => [...new Set(carte.vues.flatMap((v) => v.blocs.map((b) => mesureDe(b.mesure, tousPrenoms))))];
 
 interface Propres { carte: CarteStat; reponse: ReponseCarte | null; attente: boolean; adresseCarte: string; ouvrir: Ouvrir; options: Options; sexeImpose: string | null; surOptions: (changees: Partial<Options>) => void }
 
@@ -34,6 +32,7 @@ export const Carte = memo(function Carte({ carte, reponse, attente, adresseCarte
   const [vue, setVue] = useState(carte.vues[0]), [etendue, setEtendue] = useState(false), element = useRef<HTMLElement>(null);
   const premier = vue.blocs[0], donnees = (bloc: Bloc) => reponse!.mesures[mesureDe(bloc.mesure, reponse!.options.tous)];
   const ouvrir: Ouvrir = (criteres) => ouvrirListe({ ...criteres, sexe: reponse!.options.sexe });
+  const surVue = (choisie: VueStat) => { setVue(choisie); setEtendue(false); };
   const etendre = () => animerHauteur(element.current!, () => setEtendue(!etendue));
   return (
     <section className={attente ? 'carte carte-n attente-n' : 'carte carte-n'} aria-label={carte.titre} ref={element}>
@@ -41,11 +40,12 @@ export const Carte = memo(function Carte({ carte, reponse, attente, adresseCarte
         <Pastille picto={carte.picto} titre={carte.titre} explication={expliquer(carte, vue, reponse?.sens ?? POPULATIONS[0])} />
         <div><h2>{carte.titre}</h2><p className="discret">{reponse && <Phrase vue={vue} mesure={mesureDe(premier.mesure, reponse.options.tous)} donnees={donnees(premier)} ouvrir={ouvrir} />}</p></div>
       </div>
-      {carte.vues.length > 1 && (
-        <Vues carte={carte} vue={vue} surVue={(v) => { setVue(v); setEtendue(false); }}>
-          {carte.option && <Choix aria-label="Sexe" title={sexeImpose ? 'Choisi dans les filtres' : undefined} disabled={!!sexeImpose} valeur={sexeImpose ?? options.sexe ?? ''} surValeur={(sexe) => surOptions({ sexe: sexe || null })} choix={[...SEXES]} />}
-        </Vues>
-      )}
+      {carte.vues.length > 1 && (!carte.option && !vue.groupe ? <Boutons carte={carte} vue={vue} surVue={surVue} /> : (
+        <div className="menus">
+          {carte.option ? <MenuSexe choisi={options.sexe} impose={sexeImpose} surSexe={(s) => surOptions({ sexe: s })} /> : <MenuGroupe carte={carte} vue={vue} surVue={surVue} />}
+          <MenuVue carte={carte} vue={vue} surVue={surVue} />
+        </div>
+      ))}
       {carte.option && (
         <label className="option"><input type="checkbox" checked={options.tous} onChange={(e) => surOptions({ tous: e.target.checked })} />Compter tous les prénoms, pas seulement le premier</label>
       )}
@@ -64,19 +64,24 @@ export const Carte = memo(function Carte({ carte, reponse, attente, adresseCarte
   );
 });
 
-// Une vue au choix : un bouton chacune, ou un menu, à droite d'un autre : leur groupe, ou celui que la carte y met (children).
-function Vues({ carte: { titre, vues }, vue, surVue, children }: { carte: CarteStat; vue: VueStat; surVue: (vue: VueStat) => void; children?: ReactNode }) {
-  const { groupe } = vue, paires = (noms: string[]) => [...new Set(noms)].map((nom) => [nom, nom] as const);
-  if (!groupe && !children) {
-    return <div className="vues" role="group" aria-label={`${titre} : vues`}>{vues.map((v) => <Bouton key={v.nom} aria-pressed={v === vue} onClick={() => surVue(v)}>{v.nom}</Bouton>)}</div>;
-  }
-  return (
-    <div className="menus">
-      {children ?? <Choix aria-label="Lieu" valeur={groupe!} surValeur={(g) => surVue(vueDuGroupe(vues, g, vue.nom))} choix={paires(vues.map((v) => v.groupe!))} />}
-      <Choix aria-label="Vue" valeur={vue.nom!} surValeur={(nom) => surVue(vueDuGroupe(vues, groupe, nom))} choix={paires(vues.filter((v) => v.groupe === groupe).map((v) => v.nom!))} />
-    </div>
-  );
-}
+// --- Choisir la vue : un bouton chacune, ou deux menus, le second pour la vue ---
+
+interface ChoixVue { carte: CarteStat; vue: VueStat; surVue: (vue: VueStat) => void }
+const paires = (noms: string[]) => [...new Set(noms)].map((nom) => [nom, nom] as const);
+
+const Boutons = ({ carte: { titre, vues }, vue, surVue }: ChoixVue) => (
+  <div className="vues" role="group" aria-label={`${titre} : vues`}>{vues.map((v) => <Bouton key={v.nom} aria-pressed={v === vue} onClick={() => surVue(v)}>{v.nom}</Bouton>)}</div>
+);
+const MenuVue = ({ carte: { vues }, vue: { groupe, nom }, surVue }: ChoixVue) => (
+  <Choix aria-label="Vue" valeur={nom!} surValeur={(n) => surVue(vueDuGroupe(vues, groupe, n))} choix={paires(vues.filter((v) => v.groupe === groupe).map((v) => v.nom!))} />
+);
+const MenuGroupe = ({ carte: { vues }, vue: { groupe, nom }, surVue }: ChoixVue) => (
+  <Choix aria-label="Lieu" valeur={groupe!} surValeur={(g) => surVue(vueDuGroupe(vues, g, nom))} choix={paires(vues.map((v) => v.groupe!))} />
+);
+// impose : celui du filtre de l'écran, qui l'emporte.
+const MenuSexe = ({ choisi, impose, surSexe }: { choisi: string | null; impose: string | null; surSexe: (sexe: string | null) => void }) => (
+  <Choix aria-label="Sexe" title={impose ? 'Choisi dans les filtres' : undefined} disabled={!!impose} valeur={impose ?? choisi ?? ''} surValeur={(s) => surSexe(s || null)} choix={SEXES} />
+);
 
 function Phrase({ vue, mesure, donnees, ouvrir }: { vue: VueStat; mesure: string; donnees: MesureRecue; ouvrir: Ouvrir }) {
   const criteres: Record<'differents' | 'connus' | 'base', Criteres> = {

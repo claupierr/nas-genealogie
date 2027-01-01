@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use super::evolutions::{self, ANS_PAR_TRANCHE, Point, glisser};
 use super::libelles::Cle;
-use super::mesures::{COUPLES, MORTALITE, Mesure, Mesures};
+use super::mesures::{COMMUNE_DE_NAISSANCE, COUPLES, MORTALITE, Mesure, Mesures};
 use super::variantes::Domaine;
 use super::vies::{Population, situee};
 use crate::stockage::consultation::Carte;
@@ -221,7 +221,7 @@ impl Statistiques {
         let (nom, mesure) = self.mesure(nom);
         let retenues = self.retenues(filtre, nom == MORTALITE);
         let candidats: Box<dyn Iterator<Item = Id> + '_> = match &mesure.base {
-            _ if !base => Box::new(mesure.valeurs.keys().copied()),
+            _ if !base => mesure.connus(),
             Some(b) => Box::new(b.iter().copied()),
             None => Box::new(retenues.iter().copied()),
         };
@@ -260,7 +260,7 @@ impl Statistiques {
         Chiffres {
             connus: elements.len(),
             base: self.elements(nom, filtre, true).len(),
-            differents: elements.iter().flat_map(|(e, _)| &mesure.valeurs[e]).collect::<Ensemble<_>>().len(),
+            differents: elements.iter().flat_map(|(e, _)| mesure.valeurs_de(*e)).collect::<Ensemble<_>>().len(),
             anciennete: (nom == Domaine::Noms.nom()).then(|| premieres(par_anciennete(lignes.clone()))),
             lignes: premieres(lignes),
             periodes: mesure.par_periode.then(|| self.periodes(nom, &elements)),
@@ -272,7 +272,7 @@ impl Statistiques {
         let mesure = self.mesure(nom).1;
         let annees = self.annees(nom);
         let dates = || elements.iter().filter_map(|(e, _)| Some((*annees.get(e)?, e)));
-        if let Some(nombres) = mesure.nombres.as_ref().filter(|n| !n.is_empty()) {
+        if let Some(nombres) = &mesure.nombres {
             return evolutions::decrire(glisser(dates().map(|(a, e)| (a, nombres[e]))));
         }
         let valeurs = glisser(dates().map(|(a, e)| (a, mesure.valeurs[e][0].clone())));
@@ -288,7 +288,7 @@ impl Statistiques {
     fn classer(&self, nom: &str, elements: &[Element]) -> Vec<Ligne> {
         let (nom, mesure) = self.mesure(nom);
         let mut comptes: Table<&Cle, usize> = Table::default();
-        for c in elements.iter().flat_map(|(e, _)| &mesure.valeurs[e]) {
+        for c in elements.iter().flat_map(|(e, _)| mesure.valeurs_de(*e)) {
             *comptes.entry(c).or_default() += 1;
         }
         let ordre: Vec<(&Cle, usize)> = if mesure.fixe {
@@ -339,7 +339,7 @@ impl Statistiques {
 
     /// Ce qu'un nombre a compté, du plus ancien au plus récent.
     pub fn lister(&self, nom: &str, filtre: &Filtre, critere: &Critere) -> Vec<Element> {
-        let (valeurs, communes, annees) = (&self.mesure(nom).1.valeurs, &self.mesures["communes_naissance"].valeurs, self.annees(nom));
+        let (valeurs, communes, annees) = (&self.mesure(nom).1.valeurs, &self.mesures[COMMUNE_DE_NAISSANCE].valeurs, self.annees(nom));
         let a = |valeurs: &Table<Id, Vec<Cle>>, element: Id, cle: &str| valeurs.get(&element).is_some_and(|v| v.iter().any(|c| &**c == cle));
         let mut trouves = self.elements(nom, filtre, critere.base);
         trouves.retain(|(e, p)| {

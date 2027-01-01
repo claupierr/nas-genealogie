@@ -1,17 +1,17 @@
 // Écran Statistiques : la lignée d'une personne, ou toute la base, une carte par thème. Tout nombre ouvre la liste de ce qu'il compte, puis la fiche d'une personne.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { changerAdresse } from '../noyau/adresse.ts';
-import { lire } from '../noyau/api.ts';
-import { useDernier, useParametre, useTitre } from '../noyau/crochets.ts';
+import { useParametre, useTitre } from '../noyau/crochets.ts';
 import { nombre, nomComplet, pluriel, prenom, vie } from '../noyau/format.ts';
-import { signaler, tenter } from '../noyau/message.ts';
-import type { Fiche, Personne } from '../noyau/modeles.ts';
+import { tenter } from '../noyau/message.ts';
+import type { Fiche } from '../noyau/modeles.ts';
 import { chargerFiche } from '../donnees/fiche.ts';
+import type { Criteres } from '../donnees/decompte.ts';
+import { ecrireListe, lireListe } from '../donnees/decompte.ts';
 import { POPULATIONS, lirePopulation } from '../donnees/filtres.ts';
-import type { CarteStat, Criteres, MesureRecue, Options } from '../donnees/statistiques.ts';
-import { CARTES, ecrireListe, lireListe } from '../donnees/statistiques.ts';
-import type { ReponseCarte } from '../rendu/cartes.tsx';
-import { Carte, mesuresDe } from '../rendu/cartes.tsx';
+import type { Options } from '../donnees/statistiques.ts';
+import { CARTES } from '../donnees/statistiques.ts';
+import { Carte } from '../rendu/cartes.tsx';
 import type { Filtrage, ListeRecue } from '../rendu/decompte.tsx';
 import { Decompte, chargerListe } from '../rendu/decompte.tsx';
 import { Bouton, Segments } from '../rendu/elements.tsx';
@@ -19,46 +19,10 @@ import { BoutonFiltrer, Filtres } from '../rendu/filtres.tsx';
 import { AvecFrise } from '../rendu/frise.tsx';
 import { Panneau, useParente } from '../rendu/panneau.tsx';
 import { useEcran } from './Ecran.tsx';
+import type { Effectif } from './statistiques/reponses.ts';
+import { SANS_OPTION, useCartes } from './statistiques/reponses.ts';
 
 const FILTRES: ('sexe' | 'branche')[] = ['sexe', 'branche'];
-const SANS_OPTION: Options = { tous: false, sexe: null };
-
-interface Effectif { total: number; retenus: number }
-interface Compte { focus: Personne; personnes: number; ascendants?: Effectif; descendants?: Effectif }
-interface Recue extends Compte { mesures: Record<string, MesureRecue> }
-interface Comptee extends Compte { sens: string }
-
-// Ce qu'une carte demande au serveur. Le filtre de l'écran l'emporte sur le sexe qu'elle a choisi.
-function demande(carte: CarteStat, filtres: Filtrage, choisies: Options) {
-  const options = carte.option ? { ...choisies, sexe: filtres.sexe ? null : choisies.sexe } : SANS_OPTION, { tous, sexe } = options;
-  return { options, parametres: String(new URLSearchParams([...Object.entries({ ...filtres, ...(sexe && { sexe }) }), ...mesuresDe(carte, tous).map((m) => ['mesure', m])])) };
-}
-
-// Une carte après l'autre, de haut en bas : les premières n'attendent pas les dernières. Seules sont demandées celles qui ont changé.
-function useCartes(filtres: Filtrage, options: Options, version: number) {
-  const [reponses, setReponses] = useState<(ReponseCarte | null)[]>(() => CARTES.map(() => null)), [comptee, setComptee] = useState<Comptee | null>(null), dernieres = useDernier(reponses);
-  const demandes = CARTES.map((carte) => demande(carte, filtres, options)), cles = demandes.map((d) => `${version} ${d.parametres}`), attentes = cles.map((cle, k) => reponses[k]?.cle !== cle);
-  useEffect(() => {
-    const demandee = new AbortController(), { signal } = demandee;
-    const remplir = async () => {
-      try {
-        for (const [k, { options, parametres }] of demandes.entries()) {
-          const cle = cles[k];
-          if (dernieres.current[k]?.cle === cle) continue;
-          const { mesures, ...compte } = await lire<Recue>(`/api/statistiques?${parametres}`, signal);
-          if (signal.aborted) return;
-          if (!options.sexe) setComptee({ ...compte, sens: filtres.sens });  // sinon, ce compte est celui d'une seule carte
-          setReponses((avant) => avant.with(k, { cle, mesures, sens: filtres.sens, options }));
-        }
-      } catch (erreur) {
-        if ((erreur as Error).name !== 'AbortError') signaler((erreur as Error).message, true);  // sinon, un filtre plus récent a remplacé cette demande
-      }
-    };
-    void remplir();
-    return () => demandee.abort();
-  }, [cles.join()]);
-  return { reponses, comptee, attentes, pret: attentes.includes(true) ? undefined : 'oui' };
-}
 
 // Ascendants, ou descendants, de la personne : tous ceux connus, puis ceux que gardent les filtres.
 function Chiffre({ moitie, effectif: { total, retenus }, ouvrir }: { moitie: 'ascendants' | 'descendants'; effectif: Effectif; ouvrir: (criteres: Criteres) => void }) {

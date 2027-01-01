@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 use super::commun::{Application, CHAMPS_PERSONNE, Demande, Ligne, Reponse, SENS, personne_focus, rendre};
 use crate::calculs::libelles::Cle;
-use crate::calculs::mesures::COUPLES;
+use crate::calculs::mesures::{COMMUNE_DE_NAISSANCE, COUPLES};
 use crate::calculs::statistiques::{self as calcul, Chiffres, Critere, Effectif, Filtre, Libelle, Sens, Statistiques, par_anciennete};
 use crate::calculs::variantes::{Domaine, Regroupements};
 use crate::erreur::{Erreur, Resultat, introuvable};
@@ -21,7 +21,6 @@ use crate::tables::{Id, Table};
 const PAGE: usize = 100;
 /// Communes associées à un nom.
 const COMMUNES: usize = 8;
-const COMMUNE_DE_NAISSANCE: &str = "communes_naissance";
 
 fn domaine_de(mesure: &str) -> Option<Domaine> {
     match mesure {

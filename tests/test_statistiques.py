@@ -138,10 +138,6 @@ class Nombres(unittest.TestCase):
         self.assertEqual(self.lignes("metiers_repris", **siens), {"vigneron": 1})
         self.assertEqual(self.lignes("transmis_de", **suite), {"mere": 1})  # Marthe, comme sa mère
         self.assertEqual(self.lignes("domaines", **siens), {"Terre et élevage": 3})  # une fois par personne, même avec trois métiers de la terre
-        self.assertEqual(self.lignes("mariages", **siens), {"20": 1, "25": 1})
-        self.assertEqual(self.lignes("enfants", **siens), {"1": 1, "3": 1})
-        for filtres in (siens, suite):  # Jean-Baptiste, avec Marthe Anne et l'enfant anonyme, comptés comme morts avant 5 ans et donc sans fratrie à eux ; les autres n'ont pas de parents connus
-            self.assertEqual((self.lignes("freres", **filtres), self.lignes("survivants", **filtres)), ({"3": 1}, {"1": 1}))
 
     def test_ages_et_mortalite(self):
         """Calculé à la main. L'enfant anonyme, mort le jour de sa naissance, ne compte que dans la mortalité ; Marthe Anne et Victor, sans âge au décès ni preuve de survie, aussi."""
@@ -150,11 +146,14 @@ class Nombres(unittest.TestCase):
             return (m["connus"], m["base"]), [(p["tranche"], p["n"], p["valeur"]) for p in m["evolution"]]
 
         siens, suite = self.de("petit"), self.de("jb", "descendants")
-        self.assertEqual(self.lignes("durees", **siens), {"60": 2, "70": 1})   # 60, 64 et 77 ans (à quatre jours de ses 78)
-        self.assertEqual(points("durees", **siens), ((3, 3), [(1860, 3, 64)]))  # par année du décès : 1860, 1880 et 1890 tiennent en cinquante ans
+        # 60, 64 et 77 ans (à quatre jours de ses 78) ; par année du décès : 1860, 1880 et 1890 tiennent en cinquante ans
+        self.assertEqual(points("durees", **siens), ((3, 3), [(1860, 3, 64)]))
         self.assertEqual(points("durees", **suite), ((1, 1), [(1890, 1, 64)]))
         self.assertEqual(points("mariages", **siens), ((2, 3), [(1820, 2, 25)]))
         self.assertEqual(points("enfants", **siens), ((2, 2), [(1820, 2, 3)]))  # à défaut d'union datée, le premier enfant
+        # Jean-Baptiste, avec Marthe Anne et l'enfant anonyme, comptés comme morts avant 5 ans et donc sans fratrie à eux ; les autres n'ont pas de parents connus
+        for filtres, concernes in ((siens, 3), (suite, 1)):
+            self.assertEqual((points("freres", **filtres), points("survivants", **filtres)), (((1, concernes), [(1820, 1, 3)]), ((1, concernes), [(1820, 1, 1)])))
         self.assertEqual(points("mortalite", **siens), ((2, 2), [(1820, 2, 100)]))  # frères et sœurs des ancêtres, jamais les ancêtres
         self.assertEqual(points("mortalite", **suite), ((4, 4), [(1820, 4, 75)]))
         self.assertEqual(points("durees", **siens, de=1870)[1], [(1880, 2, 77)])  # la période porte sur l'année du décès

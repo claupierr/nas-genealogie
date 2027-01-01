@@ -7,9 +7,10 @@ import { tenter } from '../noyau/message.ts';
 import type { Personne } from '../noyau/modeles.ts';
 import type { Ligne } from '../donnees/listes.ts';
 import { objet } from '../donnees/listes.ts';
-import { ANS_PAR_TRANCHE } from '../donnees/evolution.ts';
-import type { Criteres, LigneStat } from '../donnees/statistiques.ts';
-import { periode, titreListe, titrePeriodes, titreValeurs } from '../donnees/statistiques.ts';
+import type { Criteres } from '../donnees/decompte.ts';
+import { titreListe, titrePeriodes, titreValeurs } from '../donnees/decompte.ts';
+import { ANS_PAR_TRANCHE, periode } from '../donnees/evolution.ts';
+import type { LigneStat } from '../donnees/statistiques.ts';
 import { useFrappe } from '../gestes/frappe.ts';
 import { Histogramme, LigneBarre } from './barres.tsx';
 import { Bouton, BoutonLigne, Discret } from './elements.tsx';
@@ -30,8 +31,9 @@ const demander = <R,>(quoi: 'liste' | 'valeurs', filtres: Filtrage, criteres: Re
   lire<R>(`/api/statistiques/${quoi}?${new URLSearchParams({ ...filtres, ...criteres } as Record<string, string>)}`));
 const demanderValeurs = ({ valeurs: mesure, tri = 'nombre', sexe }: CriteresLus, filtres: Filtrage, q: string, debut: number) => demander<ValeursComptees>('valeurs', filtres, { mesure, tri, q, debut, ...(sexe && { sexe }) });
 
-export async function chargerListe({ sans_filtre, ...criteres }: CriteresLus, tous: Filtrage): Promise<ListeRecue> {
-  const filtres = sans_filtre ? { focus: tous.focus } : tous;
+// Le sexe choisi dans les filtres l'emporte sur celui d'une carte, même choisi après l'ouverture de la liste.
+export async function chargerListe({ sans_filtre, sexe, ...autres }: CriteresLus, tous: Filtrage): Promise<ListeRecue> {
+  const filtres = sans_filtre ? { focus: tous.focus } : tous, criteres = sexe && !tous.sexe ? { ...autres, sexe } : autres;
   return criteres.valeurs ? { criteres, filtres, valeurs: await demanderValeurs(criteres, filtres, '', 0) }
     : { criteres: sans_filtre ? { ...criteres, sans_filtre } : criteres, filtres, personnes: await demander<PersonnesComptees>('liste', filtres, criteres) };
 }

@@ -8,6 +8,9 @@ export interface Mots { unite?: string; qui: string; taux?: string }
 
 export const ANS_PAR_TRANCHE = 50, PAS_GLISSANT = 10;  // périodes de 50 ans ; celles d'un graphe se recouvrent, tous les 10 ans (comme calculs/evolutions.rs)
 export const ASSEZ = 5;  // valeurs dans une période : en dessous, la courbe est en tirets et n'a pas de bande (comme calculs/evolutions.rs)
+// « 1850 – 1899 », ou « depuis 2000 » pour celle en cours.
+export const periode = (tranche: number, cetteAnnee = new Date().getFullYear()) => (tranche + ANS_PAR_TRANCHE > cetteAnnee ? `depuis ${tranche}` : `${tranche} – ${tranche + ANS_PAR_TRANCHE - 1}`);
+
 const PAS = [1, 2, 5, 10, 20, 25, 50], GRADUATIONS = 4;
 
 // Axe des valeurs, de zéro à un compte rond.

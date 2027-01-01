@@ -199,9 +199,9 @@ button.pastille:hover { background: color-mix(in srgb, var(--teinte) 12%, var(--
 .boite:popover-open { display: grid; gap: 12px; }
 .boite.de-cote { inset: auto 20px 92px auto; width: min(320px, 100% - 40px); }  /* le dessin que l'on règle reste visible */
 .boite.de-cote:popover-open { gap: 6px; }
-.boite.palettes { inset: auto; width: 260px; margin: 0; padding: 8px; }  /* place : rendu/couleurs.ts */
+.boite.palettes { inset: auto; width: 260px; margin: 0; padding: 8px; }  /* place : rendu/ancrage.ts */
 .boite.palettes:popover-open { gap: 2px; }
-.boite.explication { inset: auto; width: 300px; margin: 0; font-size: 14px; }  /* place : rendu/explication.tsx */
+.boite.explication { inset: auto; width: 300px; margin: 0; font-size: 14px; }  /* place : rendu/ancrage.ts */
 .boite.explication:popover-open { gap: 8px; }
 .explication ul { display: grid; gap: 6px; }
 .explication li { display: flex; align-items: center; gap: 10px; padding: 0; }
@@ -333,11 +333,11 @@ input[type="range"] { width: 100%; height: 40px; margin: 0; accent-color: var(--
 .nombre { padding: 0; border: 0; background: none; font-weight: 500; color: var(--texte); text-decoration: underline; text-decoration-color: var(--bordure); text-underline-offset: 3px; }
 .nombre:hover { color: var(--focus); }
 .vues { display: flex; flex-wrap: wrap; gap: 4px; }
-.menus { display: flex; gap: 8px; }
-.menus select { flex: 1; height: 40px; padding: 0 12px; font-size: 14px; }
 .vues button { min-height: 36px; padding: 0 12px; border: 0; border-radius: 18px; background: none; font-size: 13px; font-weight: 500; color: var(--texte-2); }
 .vues button:hover { background: var(--surface-2); }
 .vues button[aria-pressed="true"] { background: var(--bleu-fond); color: var(--bleu-texte); }
+.menus { display: flex; gap: 8px; }
+.menus select { flex: 1; height: 40px; padding: 0 12px; font-size: 14px; }
 .option { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: 13px; }
 .blocs { display: grid; gap: 12px; padding-top: 10px; border-top: 1px solid var(--filet); }
 .blocs h3 { padding: 0 6px; }
