@@ -14,9 +14,9 @@ const proche = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ${b}`);
 Deno.test('branche familiale : un grand-parent et toute son ascendance ; le père comme son père, la mère comme le sien, centre à part', () => {
   const { de, legende } = colorer('branche', { centre: lignee('', 4) }, 'ascendants');
   assert.deepEqual(['', 'p', 'm', 'pp', 'pm', 'mp', 'mm', 'ppmm', 'mpmm', 'mmpp'].map((ref) => de({ ref })), ['gris', 'pere', 'mere', 'pere', 'branche-1', 'mere', 'branche-2', 'pere', 'mere', 'branche-2']);
-  assert.deepEqual(legende.classes.map(([c]) => c), ['pere', 'mere', 'branche-1', 'branche-2', 'gris']);
+  assert.deepEqual(legende.classes.map(([c]) => c), ['pere', 'mere', 'branche-1', 'branche-2']);
   const sansMere = { centre: personne('', { parents: [lignee('p', 2), null] }) };
-  assert.deepEqual(colorer('branche', sansMere).legende.classes.map(([c]) => c), ['pere', 'branche-1', 'gris']);
+  assert.deepEqual(colorer('branche', sansMere).legende.classes.map(([c]) => c), ['pere', 'branche-1']);  // et seulement les couleurs présentes
 });
 
 Deno.test('branche familiale : ancêtre par deux chemins, le plus court ; boucle dans les données', () => {
@@ -26,7 +26,7 @@ Deno.test('branche familiale : ancêtre par deux chemins, le plus court ; boucle
   assert.equal(de({ ref: 'g' }), 'branche-2');
 });
 
-Deno.test('descendants : une couleur par enfant ; conjoints avec leur famille ; lien : un côté chacun', () => {
+Deno.test('descendants : une couleur par enfant ; conjoints avec leur famille', () => {
   const petit = personne('petit'), bru = personne('bru'), a = personne('a', { couples: [{ conjoint: bru, enfants: [petit] }] }), b = personne('b');
   const centre = personne('c', { couples: [{ conjoint: personne('e'), enfants: [a] }, { conjoint: null, enfants: [b] }] });
   const familles = ['enfant-1-2', 'enfant-1-2', 'enfant-1-2', 'enfant-2-2', 'gris', 'gris'], refs = ['a', 'petit', 'bru', 'b', 'c', 'e'];
@@ -42,12 +42,6 @@ Deno.test('descendants : une couleur par enfant ; conjoints avec leur famille ; 
   assert.equal(colorer('branche', { centre }, 'ascendants').de({ ref: 'a' }), 'gris');
   const nombreux = colorer('branche', { centre: personne('c', { couples: [{ conjoint: null, enfants: Array.from({ length: 14 }, (_, k) => personne(`e${k}`)) }] }) });
   assert.deepEqual([nombreux.de({ ref: 'e11' }), nombreux.de({ ref: 'e12' }), nombreux.legende.classes.at(-1)[1]], ['enfant-12-12', 'gris', 'Autres enfants et proches']);
-  const commun = personne('commun'), un = personne('un', { parents: [commun, null] }), deux = personne('deux', { parents: [null, personne('x', { parents: [commun, null] })] });
-  const lien = colorer('branche', { bouts: [un, deux] });
-  assert.deepEqual([un, deux, { ref: 'x' }, commun].map(lien.de), ['pere', 'mere', 'mere', 'gris']);
-  assert.deepEqual(lien.legende.classes.map(([, nom]) => nom), ['un', 'deux', 'Communs']);
-  const homonymes = [personne('1', { prenoms: 'Jean', nom: 'MOREL' }), personne('2', { prenoms: 'Jean', nom: 'PETIT' })];
-  assert.deepEqual(colorer('branche', { bouts: homonymes }).legende.classes.map(([, nom]) => nom), ['Jean Morel', 'Jean Petit', 'Communs']);
 });
 
 Deno.test('légende des branches : le nom de famille ; ce qu’il est au centre si le nom est inconnu, ou partagé par deux branches', () => {
@@ -56,9 +50,9 @@ Deno.test('légende des branches : le nom de famille ; ce qu’il est au centre 
     a.parents = [c, d]; b.parents = [e, f];
     return colorer('branche', { centre: personne('', { parents: [a, b] }) }).legende.classes.map(([, nom]) => nom);
   };
-  assert.deepEqual(noms('MOREL', 'PETIT', 'MOREL', 'ROUX', 'PETIT', 'FABRE'), ['Morel', 'Petit', 'Roux', 'Fabre', 'Proches']);
-  assert.deepEqual(noms('', 'PETIT', 'MOREL', '', 'PETIT', '...'), ['Morel', 'Petit', 'Mère du père', 'Mère de la mère', 'Proches']);
-  assert.deepEqual(noms('MOREL', 'PETIT', 'MOREL', 'PETIT', 'PETIT', 'FABRE'), ['Morel', 'Petit, mère', 'Petit, mère du père', 'Fabre', 'Proches']);
+  assert.deepEqual(noms('MOREL', 'PETIT', 'MOREL', 'ROUX', 'PETIT', 'FABRE'), ['Morel', 'Petit', 'Roux', 'Fabre']);
+  assert.deepEqual(noms('', 'PETIT', 'MOREL', '', 'PETIT', '...'), ['Morel', 'Petit', 'Mère du père', 'Mère de la mère']);
+  assert.deepEqual(noms('MOREL', 'PETIT', 'MOREL', 'PETIT', 'PETIT', 'FABRE'), ['Morel', 'Petit, mère', 'Petit, mère du père', 'Fabre']);
 });
 
 Deno.test('générations : l’échelle se resserre sur celles qui sont montrées, cinq au moins', () => {
@@ -118,7 +112,7 @@ Deno.test('consanguinité : une échelle qui double, écrite en pour cent, à de
   const transmises = colorer('transmise', { centre: personne('enfant', { transmise: 1 / 128, parents: [personne('pere', { transmise: 1 / 64 }), personne('mere', { transmise: null })] }) }).de;
   assert.deepEqual([1 / 64, 1 / 128, null].map((transmise) => transmises({ transmise })), [`rang-${RANGS}`, 'rang-0', null]);
   const aucune = colorer('consanguinite', { centre: personne('seul') });
-  assert.deepEqual([aucune.legende, aucune.de({ consanguinite: null })], [{ classes: [[null, 'Aucune connue']] }, null]);
+  assert.deepEqual([aucune.legende, aucune.de({ consanguinite: null })], [{ classes: [] }, null]);
 });
 
 const ecart = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
@@ -174,4 +168,13 @@ Deno.test('repère tourné : aller et retour, point visé sous le doigt', () => 
   versEcran(vue, 30, -12).forEach((v, i) => proche(v, [200, 100][i]));
   versSurface(vue, ...versEcran(vue, 5, 9)).forEach((v, i) => proche(v, [5, 9][i]));
   proche(auPlusCourt(3 * Math.PI / 2), -Math.PI / 2);
+});
+
+Deno.test('un couple : une seule valeur si les deux ont la même ; les enfants, ceux qu’ils ont eus ensemble', () => {
+  const [un, deux] = [personne('un', { enfants: 5, duree: 70 }), personne('deux', { enfants: 3, duree: 70 })], centre = personne('c', { enfants: 2, duree: 60, parents: [un, deux] });
+  const enfants = colorer('enfants', { centre });
+  assert.deepEqual([enfants.couple(un, deux, 3).texte, enfants.dire(un), enfants.couple(un, deux, 3).couleur], ['3', '5', enfants.de(deux)]);
+  assert.equal(colorer('duree', { centre }).couple?.(un, deux, 3) ?? null, null);  // l'âge au décès est à chacun, même égal
+  assert.equal(colorer('generation', { centre }).couple(un, deux, 3).texte, '1');
+  assert.equal(colorer('branche', { centre }).couple?.(un, deux, 3) ?? null, null);
 });

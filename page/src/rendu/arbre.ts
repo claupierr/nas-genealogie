@@ -2,8 +2,8 @@
 // l'écran existent dans la page, et de trop loin pour être lues, elles deviennent de simples rectangles du Canvas.
 import type { PersonneLiee } from '../noyau/modeles.ts';
 import type { Pose } from '../noyau/repere.ts';
-import type { Coloration } from '../donnees/coloration.ts';
-import type { Carte, Chemin, Disposition } from '../donnees/disposition.ts';
+import type { Coloration, Valeur } from '../donnees/coloration.ts';
+import type { Carte, Chemin, Couple, Disposition } from '../donnees/disposition.ts';
 import { avecMetier } from '../donnees/disposition.ts';
 import { creer } from '../noyau/dom.ts';
 import { annees, direMetier, nom, nomComplet, pluriel, prenom, vie } from '../noyau/format.ts';
@@ -14,26 +14,32 @@ import { ToileLignee } from './lignee.ts';
 
 type Garde = (p: PersonneLiee) => boolean;
 interface Place { carte: Carte; x: number; y: number; x0: number; y0: number; nouvelle: boolean; element?: HTMLButtonElement | null }
-interface LienPlace { cle: string; haut: Place; dx: number; bas: Place; de: PersonneLiee | null; sautees: number; nouveau: boolean; evident: boolean; estompe: boolean }
+interface LienPlace { cle: string; haut: Place; dx: number; bas: Place; de: PersonneLiee | null; sautees: number; union: boolean; nouveau: boolean; evident: boolean; estompe: boolean }
 
 export const LISIBLE = 0.3;  // échelle en deçà de laquelle les cartes sont des rectangles
 const DE_PRES = 0.8;         // échelle à partir de laquelle s'écrivent le métier et, sous la carte, le nombre qui colore
 const PASTILLE = 20;         // ce dont ce nombre dépasse de la carte (.valeur, css/app.css)
 const METIER = 14;           // ce dont un métier l'allonge (.allongee, css/app.css)
+const DETOUR = 40;           // jusqu'où descend le trait de deux conjoints éloignés
 const MARGE = 150;           // pixels autour de l'écran où les cartes sont déjà prêtes
-const ESTOMPE = 0.25;       // comme .en-retrait (css/app.css)
+const ESTOMPE = 0.4;         // comme .en-retrait (css/app.css)
 const REPERE = 9;            // rayon minimal du repère autour d'une personne mise en avant, vue de loin
 
 export class DessinArbre extends ToileLignee {
   // surChoix(ref) : clic sur une carte
+  override papier = 'fond';
   places = new Map<string, Place>();
   liens: LienPlace[] = [];
   partants: LienPlace[] = [];
   avancement = 1;
   garde: Garde = () => true;
   chemin: Chemin | null = null;
+  visee: string | null = null;
   allongees = new Set<string>();
+  couples: Couple[] = [];
+  valeurs = new Map<string, { valeur: Valeur | null; bord?: 'gauche' | 'droit' }>();  // cartes dont la pastille ne dit pas leur seule valeur
   coloration!: Coloration;
+  #placer: (k: number) => void = () => {};
 
   constructor(canvas: HTMLCanvasElement, public couche: HTMLElement, public vue: Pose, public surChoix: (ref: string) => void) {
     super(canvas);
@@ -41,11 +47,12 @@ export class DessinArbre extends ToileLignee {
 
   // Passe à une nouvelle disposition ; les cartes déjà placées glissent de leur ancienne place à la nouvelle.
   // coloration : couleur de chaque personne (donnees/coloration.ts) ; garde(p) : faux pour une personne que les filtres écartent ; chemin : { cartes, liens } à mettre en évidence, ou null
-  // (donnees/liaison.ts). `suivre(k)` : avancement (0 à 1) à chaque image, pour animer aussi le cadrage.
-  montrer({ cartes, liens }: Disposition, { coloration, garde, chemin }: { coloration: Coloration; garde: Garde; chemin: Chemin | null }, suivre: (k: number) => void) {
+  // (donnees/itineraire.ts). `suivre(k)` : avancement (0 à 1) à chaque image, pour animer aussi le cadrage.
+  montrer({ cartes, liens, couples }: Disposition, { coloration, garde, chemin }: { coloration: Coloration; garde: Garde; chemin: Chemin | null }, suivre: (k: number) => void) {
     const anciennes = this.places, anciens = new Map(this.liens.map((l) => [l.cle, l]));
     this.lireCouleurs();
-    Object.assign(this, { garde, chemin, coloration, allongees: avecMetier(cartes) });
+    Object.assign(this, { garde, chemin, coloration, couples, allongees: avecMetier(cartes) });
+    this.#apparier();
     this.places = new Map(cartes.map((carte) => {
       const a = anciennes.get(carte.cle);
       anciennes.delete(carte.cle);
@@ -56,27 +63,30 @@ export class DessinArbre extends ToileLignee {
     effacer([...anciennes.values()].map((a) => a.element).filter((e) => !!e), 250);
     this.liens = liens.map((l) => {
       const nouveau = !anciens.delete(l.cle);
-      return { cle: l.cle, haut: this.places.get(l.haut.cle)!, dx: l.dx, bas: this.places.get(l.bas.cle)!, de: l.de, sautees: l.sautees, nouveau,
+      return { cle: l.cle, haut: this.places.get(l.haut.cle)!, dx: l.dx, bas: this.places.get(l.bas.cle)!, de: l.de, sautees: l.sautees, union: !!l.union, nouveau,
         evident: !!chemin?.liens.has(l.cle), estompe: !!chemin && !chemin.liens.has(l.cle) };
     });
     this.partants = [...anciens.values()];
 
-    const placer = (k: number) => {
+    const placer = this.#placer = (k: number) => {
       this.avancement = k;
       for (const p of this.places.values()) {
         p.x = p.x0 + (p.carte.x - p.x0) * k;
         p.y = p.y0 + (p.carte.y - p.y0) * k;
       }
       if (k === 1) this.partants = [];
-      suivre(k);
       this.demander();
     };
-    animer(placer, [...this.places.values()].every((p) => p.nouvelle) ? 0 : undefined);  // premier dessin : immédiat
+    animer((k) => { placer(k); suivre(k); }, [...this.places.values()].every((p) => p.nouvelle) ? 0 : undefined);  // premier dessin : immédiat
   }
+
+  // Fin immédiate du glissement des cartes.
+  arriver() { this.#placer(1); }
 
   // Autres couleurs, sans rien déplacer.
   colorer(coloration: Coloration) {
     this.coloration = coloration;
+    this.#apparier();
     this.oublierTeintes();
     for (const p of this.places.values()) if (p.element) this.#peindre(p);
     this.demander();
@@ -87,6 +97,12 @@ export class DessinArbre extends ToileLignee {
     this.garde = garde;
     for (const { element, carte } of this.places.values()) element?.classList.toggle('ecartee', this.#ecartee(carte));
     this.demander();
+  }
+
+  // Étape d'un lien que l'on regarde, ou aucune.
+  designer(cle: string | null) {
+    this.visee = cle;
+    for (const [c, { element }] of this.places) element?.classList.toggle('visee', c === cle);
   }
 
   // Place de la carte la plus proche d'un point de l'écran.
@@ -159,21 +175,44 @@ export class DessinArbre extends ToileLignee {
     p.element = null;
   }
 
-  #peindre({ element, carte: { personne } }: Place) {
+  // Valeurs communes à deux conjoints : écrites une fois, à cheval sur leurs cartes ; s'ils ne se touchent pas, sur celle du second.
+  #apparier() {
+    const { couple, dire } = this.coloration, { valeurs } = this;
+    valeurs.clear();
+    if (!couple) return;
+    for (const { un, deux, nombre: n } of this.couples) {
+      const valeur = couple(un.personne!, deux.personne!, n), [gauche, droite] = un.x < deux.x ? [un, deux] : [deux, un];
+      if (!valeur) continue;
+      if (un.y !== deux.y || Math.abs(droite.x - gauche.x - (gauche.l + droite.l) / 2) > 1) {
+        if (n !== null && !valeurs.has(deux.cle)) valeurs.set(deux.cle, { valeur });
+        continue;
+      }
+      const suivie = (c: Carte) => !this.chemin || this.chemin.cartes.has(c.cle);
+      const porteuse = gauche.centrale || valeurs.get(droite.cle)?.bord || (suivie(gauche) && !suivie(droite)) ? gauche : droite, autre = porteuse === gauche ? droite : gauche;
+      valeurs.set(porteuse.cle, { valeur, bord: porteuse === gauche ? 'droit' : 'gauche' });
+      if (!valeurs.get(autre.cle)?.valeur) valeurs.set(autre.cle, { valeur: null });
+    }
+    for (const [cle, { valeur, bord }] of valeurs) if (valeur && !bord && !dire) valeurs.delete(cle);
+  }
+
+  #peindre({ element, carte: { personne, cle } }: Place) {
     if (!personne || !element) return;
     const nomCouleur = this.coloration.de(personne);
     element.style.setProperty('--teinte', this.teinte(nomCouleur));
     element.classList.toggle('sans-valeur', nomCouleur === null);
-    const valeur = element.querySelector<HTMLElement>('.valeur')!;
-    valeur.textContent = this.coloration.dire?.(personne) ?? '';
-    valeur.style.color = nomCouleur === null ? '' : this.encre(this.teinte(nomCouleur));
+    const pastille = element.querySelector<HTMLElement>('.valeur')!, commune = this.valeurs.get(cle);
+    const { couleur, texte } = commune ? commune.valeur ?? { couleur: null, texte: null } : { couleur: nomCouleur, texte: this.coloration.dire?.(personne) ?? null };
+    pastille.textContent = texte ?? '';
+    Object.assign(pastille.style, couleur === null ? { color: '', background: '' } : { color: this.encre(this.teinte(couleur)), background: this.teinte(couleur) });
+    pastille.dataset.bord = commune?.bord ?? '';
+    element.classList.toggle('a-cheval', !!commune?.bord && texte !== null);
   }
 
   #remplir(place: Place) {
     const { carte: c } = place, element = place.element!;
     const p = c.personne;
     element.className = ['personne', c.centrale && 'centrale', !p && 'inconnue', c.cote, this.#enRetrait(c) && 'en-retrait', this.#ecartee(c) && 'ecartee',
-      this.chemin?.cartes.has(c.cle) && 'sur-chemin', this.allongees.has(c.cle) && 'allongee'].filter(Boolean).join(' ');
+      this.chemin?.cartes.has(c.cle) && 'sur-chemin', this.allongees.has(c.cle) && 'allongee', c.cle === this.visee && 'visee'].filter(Boolean).join(' ');
     element.style.width = `${c.l}px`;
     element.style.setProperty('--h', `${c.h}px`);
     element.disabled = !p;
@@ -188,7 +227,7 @@ export class DessinArbre extends ToileLignee {
       creer('b', { textContent: prenom(p) }), creer('span', { textContent: nom(p) }),
       creer('small', { textContent: annees(p), className: p.signe_naissance === 'est' ? 'estimee' : '' }),
       creer('small', { className: 'metier', textContent: p.metier ? direMetier(p.metier) : '' }),
-      ...(c.numero ? [creer('em', { className: 'numero', textContent: String(c.numero), title: `Personne ${c.numero}` })] : []),
+      ...(c.lettre ? [creer('em', { className: 'lettre', textContent: c.lettre, title: `Personne ${c.lettre}` })] : []),
       ...(c.places > 1 ? [creer('em', { className: 'implexe', textContent: `×${c.places}`, title: `Présent à ${c.places} places de l’arbre` })] : []),
       creer('em', { className: 'valeur' }));
     this.#peindre(place);
@@ -196,12 +235,19 @@ export class DessinArbre extends ToileLignee {
 
   // --- Canvas ---
 
+  // Deux conjoints que leurs cartes ne montrent pas côte à côte : un trait qui passe dessous.
+  #unir(trace: Trace, { haut, bas }: LienPlace, X: (x: number) => number, Y: (y: number) => number) {
+    const sous = (p: Place) => p.y + p.carte.h / 2 + (this.allongees.has(p.carte.cle) ? METIER : 0), creux = Y(Math.max(sous(haut), sous(bas)) + DETOUR);
+    trace.chemin.moveTo(X(haut.x), Y(sous(haut)));
+    trace.chemin.bezierCurveTo(X(haut.x), creux, X(bas.x), creux, X(bas.x), Y(sous(bas)));
+  }
+
   #liens(x1: number, x2: number, y1: number, y2: number) {
     const { ctx, vue } = this, e = vue.echelle, traces = new Map<string, Trace>(), X = (x: number) => vue.x + x * e, Y = (y: number) => vue.y + y * e;
     const pres = e >= DE_PRES, sousPastille = pres && this.coloration.dire ? PASTILLE : 0, ponts: { x: number; y: number; l: number; sautees: number; opacite: number }[] = [];
     const ajouter = (lien: LienPlace, opacite: number) => {
       const { haut, bas } = lien, xh = haut.x + lien.dx, yh = haut.y + haut.carte.h / 2 + (pres && this.allongees.has(haut.carte.cle) ? METIER : 0), haute = haut.carte.passage ? haut.y - haut.carte.h / 2 : yh, xb = bas.x, yb = bas.y - bas.carte.h / 2;
-      if (Math.max(xh, xb) < x1 || Math.min(xh, xb) > x2 || Math.max(yh, yb) < y1 || Math.min(haute, yb) > y2) return;
+      if (Math.max(xh, xb) < x1 || Math.min(xh, xb) > x2 || Math.max(yh, yb) + (lien.union ? DETOUR : 0) < y1 || Math.min(haute, yb) > y2) return;
       if (this.#ecartee(haut.carte) || this.#ecartee(bas.carte)) return;
       if (lien.estompe) opacite *= ESTOMPE;
       const pointille = lien.sautees > 0, nomCouleur = lien.de ? this.coloration.de(lien.de) : INCONNUE, cle = `${nomCouleur} ${opacite} ${lien.evident} ${pointille}`, m = Y((yh + yb) / 2);
@@ -209,6 +255,7 @@ export class DessinArbre extends ToileLignee {
       if (!trace) traces.set(cle, trace = { chemin: new Path2D(), nomCouleur, epaisseur: lien.evident ? Math.max(2.5, 5 * e) : Math.max(0.4, 2 * e),
         opacite: opacite * (e < LISIBLE && !lien.evident ? 0.6 : 1), pointille, devant: lien.evident });
       if (pointille && !haut.carte.relais) ponts.push({ x: X(haut.carte.generation < 0 ? xh : xb), y: haut.carte.generation < 0 ? Math.min(Y(yh + sousPastille) + 13, Y(yb) - 9) : Y(yb) - 13, l: (lien.dx ? 2 : 1) * haut.carte.l * e, sautees: lien.sautees, opacite });
+      if (lien.union) { this.#unir(trace, lien, X, Y); return; }
       trace.chemin.moveTo(X(xh), Y(haute));
       if (haute !== yh) trace.chemin.lineTo(X(xh), Y(yh));
       trace.chemin.bezierCurveTo(X(xh), m, X(xb), m, X(xb), Y(yb));

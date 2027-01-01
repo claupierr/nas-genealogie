@@ -21,9 +21,9 @@ const navigateur = {
   createHref: ecrire, push: (vers: Cible) => allerA(ecrire(vers)), replace: (vers: Cible) => allerA(ecrire(vers), true), go: (ecart: number) => history.go(ecart),
 };
 
-const ONGLETS: [chemin: string, classes: string, contenu: ReactNode][] = [
-  ['/', 'plein-ecran', <Arbre />], ['/constellation', 'plein-ecran sans-resume', <Constellation />],
-  ['/carte', 'plein-ecran sans-resume page-carte', <Carte />], ['/statistiques', 'plein-ecran sans-resume page-statistiques', <Statistiques />]];
+const ONGLETS: [chemin: string, classes: string, contenu: ReactNode, pose?: boolean][] = [
+  ['/', 'plein-ecran page-plan', <Arbre />, true], ['/constellation', 'plein-ecran page-plan', <Constellation />, true],
+  ['/carte', 'plein-ecran page-carte', <Carte />], ['/statistiques', 'plein-ecran page-statistiques', <Statistiques />]];
 
 export function Application() {
   const { chemin, recherche, arrivee } = useIci();
@@ -31,7 +31,7 @@ export function Application() {
     <Router location={{ pathname: chemin, search: recherche }} navigator={navigateur}>
       <Secours key={`secours ${arrivee}`}><Suspense>
         <Routes key={arrivee}>
-          {ONGLETS.map(([c, classes, contenu]) => <Route key={c} path={c} element={<Ecran chemin={c} classes={classes}>{contenu}</Ecran>} />)}
+          {ONGLETS.map(([c, classes, contenu, pose]) => <Route key={c} path={c} element={<Ecran chemin={c} classes={classes} pose={pose}>{contenu}</Ecran>} />)}
           <Route path="/donnees" element={<Donnees />} />
           <Route path="/lieux" element={<Lieux />} />
           <Route path="/regroupements" element={<Regroupements />} />

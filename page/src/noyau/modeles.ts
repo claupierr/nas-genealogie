@@ -7,7 +7,7 @@ export interface Personne {
   deces: number | null; signe_deces: string; deces_connu: boolean; vivant: boolean;
 }
 
-export interface Couple { conjoint: PersonneLiee | null; enfants: PersonneLiee[] }
+export interface Couple { conjoint: PersonneLiee | null; enfants: PersonneLiee[]; nombre: number }  // combien ils en ont eu, montrés ou non
 
 // Personne d'une lignée, reliée aux siens. `enfants` : combien elle en a eu, présents ou non dans la lignée ;
 // `freres` : combien ils sont dans sa fratrie, demis et elle compris, null si ses parents sont inconnus ou si elle est morte avant cinq ans ; `survivants` : ceux qui ont dépassé cinq ans.
@@ -15,6 +15,7 @@ export interface PersonneLiee extends Personne {
   fin: number; metier: string; domaine: string | null; duree: number | null; mariage: number | null; enfants: number | null; freres: number | null; survivants: number | null;
   consanguinite: number | null; transmise: number | null;
   parents?: (PersonneLiee | null | undefined)[]; couples?: Couple[]; fratrie?: PersonneLiee[]; relais?: boolean;
+  portee?: number;  // combien d'enfants ses parents ont eus ensemble
   cousins?: { nombres: number[]; fratries: Fratrie[] };  // de la personne centrale seulement ; nombres : par degré, demandés ou non
 }
 

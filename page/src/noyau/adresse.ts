@@ -40,8 +40,7 @@ function appliquer(parametres: URLSearchParams, changements: Changements) {
 export const lireRetenue = () => new URLSearchParams(location.search);           // sans l'aperçu
 export const lireAdresse = () => appliquer(lireRetenue(), apercu);
 
-export const TELEPHONE = matchMedia('(max-width: 759px)');
-export const TELEPHONE_DROIT = matchMedia('(max-width: 759px) and (orientation: portrait)');  // comme css/app.css
+export const TELEPHONE = matchMedia('(max-width: 959px)');  // comme css/app.css
 
 const composer = (chemin: string, parametres: URLSearchParams) => `${chemin}${parametres.size ? `?${parametres}` : ''}`;
 

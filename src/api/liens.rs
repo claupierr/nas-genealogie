@@ -71,7 +71,7 @@ pub fn lire_parente(app: &Application, d: &Demande) -> Resultat<Reponse> {
     let (base, choisis) = app.bases()?;
     let (depart, arrivee) = extremites(&base, d)?;
     let graphe = app.memoire.graphe(&base)?;
-    let suite = parente::chemin(&graphe, depart, arrivee);
+    let suite = liaison::chemin(&graphe, depart, arrivee);
     if suite.len() < 2 {
         return rendre(&Parente::default());
     }
@@ -133,29 +133,39 @@ struct Liaison<'a> {
     lignee: Lignee<'a>,
     /// De `de` à `a`, vide si rien ne les relie.
     chemin: Vec<usize>,
+    /// Ce que `a` est pour `de` : [lien, personne].
+    etapes: Vec<(String, usize)>,
     /// 1 vers un parent, -1 vers un enfant, 0 vers un conjoint.
     pas: Vec<i8>,
+    /// Dans l'ordre de `pas` : ce conjoint l'est par un mariage enregistré.
+    maries: Vec<bool>,
     /// [enfant, père, mère]
     parents: Vec<(usize, Option<usize>, Option<usize>)>,
-    /// Ils ont un ancêtre commun.
-    sang: bool,
     /// Tous leurs liens de sang : pour chacun, de `de` à l'ancêtre commun, puis de `a` au même ancêtre.
     branches: Vec<[Vec<usize>; 2]>,
+    /// Il peut y en avoir davantage que dans `branches`.
+    total: usize,
 }
 
-/// De quoi dessiner le lien. Une personne est désignée par son rang dans `personnes`.
+/// De quoi suivre le lien dans l'arbre de la première. Une personne est désignée par son rang dans `personnes`.
 pub fn lire_liaison(app: &Application, d: &Demande) -> Resultat<Reponse> {
     let (base, choisis) = app.bases()?;
     let (depart, arrivee) = extremites(&base, d)?;
-    let trouve = liaison::relier(&*app.memoire.graphe(&base)?, depart, arrivee);
+    let graphe = app.memoire.graphe(&base)?;
+    let trouve = liaison::relier(&graphe, depart, arrivee);
     let (statistiques, coefficients) = (app.memoire.lignees(&base, &choisis)?, app.memoire.coefficients(&base)?);
     let rang = |p: Id| trouve.personnes.get_index_of(&p);
+    let retour: Vec<Id> = trouve.chemin.iter().rev().copied().collect();
+    let cartes = consultation::cartes(&base, &retour, choix::reglages(&choisis)?.seuil_vivant)?;
+    let etapes = parente::decrire(&graphe, &retour, |p| cartes[&p].sexe == "F");
     rendre(&Liaison {
         lignee: Lignee::de(&trouve.personnes, &statistiques, &coefficients),
         chemin: trouve.chemin.iter().filter_map(|p| rang(*p)).collect(),
+        etapes: etapes.into_iter().filter_map(|e| Some((e.lien, rang(e.personne)?))).collect(),
         pas: trouve.pas.iter().map(|p| p.nombre()).collect(),
+        maries: trouve.chemin.windows(2).map(|p| graphe.maries(p[0], p[1])).collect(),
         parents: trouve.parents.iter().filter_map(|(p, (pere, mere))| Some((rang(*p)?, pere.and_then(rang), mere.and_then(rang)))).collect(),
-        sang: trouve.sang,
         branches: trouve.branches.iter().map(|b| b.lignes.each_ref().map(|l| l.iter().filter_map(|p| rang(*p)).collect())).collect(),
+        total: trouve.total,
     })
 }

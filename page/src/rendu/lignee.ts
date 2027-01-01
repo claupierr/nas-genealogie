@@ -12,11 +12,12 @@ const POINTILLE = [2, 7];  // pixels : lien par-dessus des générations écart�
 export abstract class ToileLignee extends Toile<CouleursLignee> {
   teintes = new Map<string | null, string>();
   encres = new Map<string, string>();
+  papier = 'surface';  // couleur derrière le dessin (css/app.css)
 
   // Au premier dessin, puis après un changement de thème ; faux si elles étaient déjà lues.
   lireCouleurs() {
     if (this.couleurs) return false;
-    this.couleurs = { texte: couleur('texte'), discret: couleur('texte-2'), fond: couleur('surface'), centre: couleur('or'), nom: couleur('station') };
+    this.couleurs = { texte: couleur('texte'), discret: couleur('texte-2'), fond: couleur(this.papier), centre: couleur('or'), nom: couleur('station') };
     this.oublierTeintes();
     return true;
   }

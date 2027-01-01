@@ -1,44 +1,51 @@
-// Cadre d'un écran à onglets : bannière, recherche, session, balayage. L'écran lui-même s'affiche une fois l'état du serveur connu, s'il y a des données.
+// Cadre d'un écran à onglets : onglets, recherche, session, balayage. L'écran lui-même s'affiche une fois l'état du serveur connu, s'il y a des données.
 import type { ReactNode, RefObject } from 'react';
 import { Suspense, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { adresseEcran, allerA, reprendreSession } from '../noyau/adresse.ts';
-import { lire } from '../noyau/api.ts';
+import { TELEPHONE, adresseEcran, allerA, changerAdresse, lireRetenue, reprendreSession } from '../noyau/adresse.ts';
+import { Refus, lire } from '../noyau/api.ts';
+import { useMedia } from '../noyau/crochets.ts';
 import { tenter } from '../noyau/message.ts';
 import type { Etat } from '../noyau/modeles.ts';
 import { sessionTransmise } from '../noyau/session.ts';
 import { activerBalayage, entrer } from '../gestes/balayage.ts';
 import { definirBranches } from '../rendu/branches.ts';
 import { cacherBulle } from '../rendu/bulle.ts';
-import type { CommandeRecherche } from '../rendu/entete.tsx';
-import { BarreOnglets, ONGLETS, useRecherche } from '../rendu/entete.tsx';
+import { BarreBasse, BarreOnglets, ONGLETS, OngletsPoses } from '../rendu/entete.tsx';
 import { ramenerPeriode } from '../rendu/frise.tsx';
+import type { CommandeRecherche } from '../rendu/recherche.tsx';
+import { useRecherche } from '../rendu/recherche.tsx';
 import { Echec } from '../rendu/secours.tsx';
 
-interface Rappels { surPersonne: (ref: string) => void; pourQui?: () => string }
 interface Commun {
   etat: Etat;
   modifierEtat: (changements: Partial<Etat>) => void;
   chercherPersonne: (surChoix: (ref: string) => void) => void;  // pour un autre usage que la navigation
-  rappels: RefObject<Rappels>;
+  surTrouvee: RefObject<(ref: string) => void>;
 }
 const Contexte = createContext<Commun | null>(null);
 
-// Ce que l'écran partage avec son cadre. rappels : ce que la recherche fait de la personne trouvée, et le début de son intitulé.
-export function useEcran(rappels: Rappels) {
+// Ce que l'écran partage avec son cadre. surTrouvee(ref) : ce qu'il fait de la personne que trouve la recherche de la bannière.
+export function useEcran(surTrouvee: (ref: string) => void = () => {}) {
   const commun = useContext(Contexte)!;
-  useLayoutEffect(() => { commun.rappels.current = rappels; });
+  useLayoutEffect(() => { commun.surTrouvee.current = surTrouvee; });
   return commun;
+}
+
+// Une personne de l'adresse n'est plus dans les fichiers : le lien s'efface d'abord ; si cela ne suffit pas, l'écran revient à la personne par défaut.
+export function quitterInconnue(erreur: Error) {
+  if (erreur instanceof Refus && erreur.statut === 404) changerAdresse(lireRetenue().has('lien') ? { lien: null } : { personne: null, autour: null }, true);
 }
 
 export function useClasses(classes: string) {
   useLayoutEffect(() => { document.body.className = classes; }, [classes]);
 }
 
-export function Ecran({ chemin, classes, children }: { chemin: string; classes: string; children: ReactNode }) {
-  const [etat, setEtat] = useState<Etat | null>(null), [echec, setEchec] = useState(false), rappels = useRef<Rappels>({ surPersonne: () => {} }), commande = useRef<CommandeRecherche>(null);
+// pose : le dessin prend tout l'écran, onglets et recherche posés dessus ; sinon, une bannière.
+export function Ecran({ chemin, classes, pose = false, children }: { chemin: string; classes: string; pose?: boolean; children: ReactNode }) {
+  const [etat, setEtat] = useState<Etat | null>(null), [echec, setEchec] = useState(false), surTrouvee = useRef<(ref: string) => void>(() => {}), commande = useRef<CommandeRecherche>(null);
   useClasses(classes);
-  const recherche = useRecherche({ surChoix: (ref) => rappels.current.surPersonne(ref), pourQui: () => rappels.current.pourQui?.() ?? '', commande });
+  const recherche = useRecherche({ surChoix: (ref) => surTrouvee.current(ref), commande }), telephone = useMedia(TELEPHONE);
 
   useEffect(() => {
     let present = true;
@@ -62,15 +69,16 @@ export function Ecran({ chemin, classes, children }: { chemin: string; classes: 
 
   return (
     <>
-      <BarreOnglets etat={etat} recherche={recherche.bouton} />
-      {recherche.panneau}
+      {pose && telephone && <h1 className="pour-lecteur">Généalogie</h1>}
+      {!pose ? <><BarreOnglets etat={etat} recherche={recherche.bouton} telephone={telephone} />{recherche.panneau}</> : !telephone && <OngletsPoses etat={etat} />}
       {echec && <Echec />}
       <SansDonnees cache={!etat || etat.base} />
       {etat?.base && (
-        <Contexte value={{ etat, rappels, modifierEtat: (c) => setEtat((e) => e && { ...e, ...c }), chercherPersonne: (surChoix) => commande.current!.chercher(surChoix) }}>
+        <Contexte value={{ etat, surTrouvee, modifierEtat: (c) => setEtat((e) => e && { ...e, ...c }), chercherPersonne: (surChoix) => commande.current!.chercher(surChoix) }}>
           <Suspense>{children}</Suspense>
         </Contexte>
       )}
+      {telephone && <BarreBasse etat={etat} pose={pose} />}
     </>
   );
 }

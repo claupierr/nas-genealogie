@@ -19,10 +19,21 @@ class Liens(unittest.TestCase):
     def test_liaison(self):
         r = self.lire("/api/liaison?de=1-I4&a=1-I1")
         ref = [p[r["champs"].index("ref")] for p in r["personnes"]]
-        self.assertEqual(([ref[k] for k in r["chemin"]], r["pas"], r["sang"]), (["1-I4", "1-I3", "1-I1"], [1, 1], True))
-        self.assertEqual([[k if k is None else ref[k] for k in p] for p in r["parents"]], [["1-I4", "1-I3", None], ["1-I3", "1-I1", "1-I2"]])
+        self.assertEqual(([ref[k] for k in r["chemin"]], r["pas"]), (["1-I4", "1-I3", "1-I1"], [1, 1]))
+        self.assertEqual([[k if k is None else ref[k] for k in p] for p in r["parents"]], [["1-I4", "1-I3", None], ["1-I3", "1-I1", "1-I2"], ["1-I1", "1-I6", "1-I7"]])
         r = self.lire("/api/liaison?de=1-I5&a=1-I3")
-        self.assertEqual((r["pas"], r["sang"]), ([0, 1], False))
+        self.assertEqual((r["pas"], r["maries"]), ([0, 1], [True, False]))
+        self.assertEqual([lien for lien, _ in r["etapes"]], ["beau-père"])  # ce que la seconde est pour la première
+        r = self.lire("/api/liaison?de=1-I6&a=1-I14")
+        self.assertEqual(([lien for lien, _ in r["etapes"]], r["maries"]), (["père"], [False]))
+        r = self.lire("/api/liaison?de=1-I6&a=1-I7")  # mari et femme, cousins aussi : le plus court, puis l'autre
+        self.assertEqual((r["pas"], r["maries"], r["total"], [lien for lien, _ in r["etapes"]]), ([0], [True], 1, ["femme"]))
+
+    def test_enfants_d_un_couple(self):
+        """`portees` : combien d'enfants a le couple des parents de chaque personne dessinée, pour n'écrire qu'un nombre par couple."""
+        r = self.lire("/api/arbre/1-I10")  # Pierre : Antoine et Claudine en ont deux
+        ref = [p[r["champs"].index("ref")] for p in r["personnes"]]
+        self.assertEqual({ref[enfant]: n for (enfant, *_), n in zip(r["parents"], r["portees"], strict=True)}["1-I10"], 2)
 
     def test_profil(self):
         """De quoi colorer chaque personne : métier et domaine, âges, enfants ; None pour l'inconnu."""
@@ -47,7 +58,7 @@ class Liens(unittest.TestCase):
         self.assertEqual([e["lien"] for e in lien["etapes"]], ["grand-père"])
         self.assertEqual([p["ref"] for p in lien["chemin"]], ["1-I1", "1-I3", "1-I4"])
         self.assertIsNone(lien["sang"])
-        self.assertEqual([e["lien"] for e in self.lire("/api/parente?de=1-I5&a=1-I3")["etapes"]], ["conjoint", "fille"])
+        self.assertEqual([e["lien"] for e in self.lire("/api/parente?de=1-I5&a=1-I3")["etapes"]], ["gendre"])
         self.assertEqual(self.lire("/api/parente?de=1-I3&a=1-I3")["etapes"], [])
 
     def test_parents_apparentes(self):
@@ -56,7 +67,7 @@ class Liens(unittest.TestCase):
         r = self.lire(f"/api/consanguinite/{ref['henri']}")
         self.assertEqual((r["coefficient"], r["pere"]["ref"], r["mere"]["ref"], r["total"], r["ancetres"], r["transmise"]), (1 / 64, ref["auguste"], ref["marie"], 1, [], 1 / 64))
         (branche,) = r["branches"]
-        self.assertEqual((branche["lien"], branche["montees"], branche["descentes"]), ("cousin issu de germains", 3, 3))
+        self.assertEqual((branche["lien"], branche["montees"], branche["descentes"]), ("cousin au 2e degré", 3, 3))
         self.assertEqual([a["ref"] for a in branche["ancetres"]], [ref["antoine"], ref["claudine"]])
         self.assertEqual((len(branche["chemin"]), branche["chemin"][0], branche["chemin"][-1]), (7, ref["auguste"], ref["marie"]))
         r = self.lire(f"/api/consanguinite/{ref['emile']}")  # son père, oui ; lui, non

@@ -6,7 +6,7 @@ import { calme } from '../noyau/mouvement.ts';
 
 const SEUIL_DISTANCE = 0.25, SEUIL_VITESSE = 0.45;      // part de la largeur ; px/ms
 const LENTEUR = 6;                                      // px avant de décider du sens du geste
-const EXCLUS = '#arbre, #ciel, #carte, #frise, input, select, [popover], .flottant, .ouvert';  // glisser y a déjà un rôle, ou un volet est posé dessus
+const EXCLUS = '.page-plan #ecran, #carte, #frise, input, select, [popover], .flottant, .ouvert';  // glisser y a déjà un rôle, ou un volet est posé dessus
 
 interface Place { t: number; opacite: number; voisin: boolean }
 
@@ -37,7 +37,7 @@ export function entrer() {
 // --- Geste ---
 // estVoisin(direction) : il y a un écran de ce côté (1 : le suivant, -1 : le précédent) ; passer(direction) : y aller. Rend de quoi ne plus suivre le doigt.
 export function activerBalayage(estVoisin: (direction: number) => boolean, passer: (direction: number) => void) {
-  const fermeture = new AbortController(), { signal } = fermeture, enfants = () => [...($('#ecran')?.children ?? [])] as HTMLElement[];
+  const fermeture = new AbortController(), { signal } = fermeture, enfants = () => ([...($('#ecran')?.children ?? [])] as HTMLElement[]).flatMap((e) => (e.matches('.colonne-plan') ? [...e.children] as HTMLElement[] : [e]));
   const largeur = () => $('#ecran')?.clientWidth || 1;
   let geste: { id: number; x0: number; y0: number; dx: number; lance: boolean; traces: [number, number][] } | null = null, parti = false, clicBloque = 0;
 

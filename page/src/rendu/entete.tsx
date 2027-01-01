@@ -1,20 +1,16 @@
-// Bannière commune : onglets, état des données, recherche d'une personne, thème.
-import type { MouseEvent, ReactNode, RefObject } from 'react';
-import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+// Onglets, état des données et thème : en bannière, posés sur le dessin, ou en bas du téléphone.
+import type { MouseEvent, ReactNode } from 'react';
 import { Link } from 'react-router';
 import { adresseEcran } from '../noyau/adresse.ts';
-import { lire } from '../noyau/api.ts';
 import { useIci, useSombre } from '../noyau/crochets.ts';
-import { nomComplet, vie } from '../noyau/format.ts';
-import type { Etat, Personne } from '../noyau/modeles.ts';
+import type { Etat } from '../noyau/modeles.ts';
 import { Picto } from '../noyau/pictos.tsx';
 import type { NomPicto } from '../noyau/pictos.tsx';
 import { basculerTheme } from '../noyau/theme.ts';
 import { annoncerPassage } from '../gestes/balayage.ts';
-import { useFrappe } from '../gestes/frappe.ts';
-import { Bouton, Rond, TitreEtDetail } from './elements.tsx';
+import { Bouton } from './elements.tsx';
 
-export const ONGLETS = [['/', 'Arbre'], ['/constellation', 'Constellation'], ['/carte', 'Carte'], ['/statistiques', 'Statistiques']];
+export const ONGLETS: [chemin: string, nom: string, picto: NomPicto][] = [['/', 'Arbre', 'arbre'], ['/constellation', 'Constellation', 'ciel'], ['/carte', 'Carte', 'carte'], ['/statistiques', 'Statistiques', 'statistiques']];
 
 function direEtat(etat: Etat): [classe: string, texte: string] {
   if (etat.tache.phase === 'construction') return ['occupe', 'Lecture…'];
@@ -32,12 +28,13 @@ export function PastilleEtat({ etat }: { etat: Etat | null }) {
   return <p id="etat" role="status" className={dernier[0]}>{dernier[1]}</p>;
 }
 
-function BoutonTheme() {
+function BoutonTheme({ enLigne = false }: { enLigne?: boolean }) {
   const titre = useSombre() ? 'Passer en mode clair' : 'Passer en mode sombre', icone = { className: 'icone', width: 22, height: 22, viewBox: '0 0 24 24', 'aria-hidden': true };
   return (
-    <Bouton className="rond" id="theme" title={titre} aria-label={titre} onClick={basculerTheme}>
+    <Bouton className={enLigne ? 'proche' : 'rond'} id="theme" title={titre} aria-label={titre} onClick={basculerTheme}>
       <svg {...icone}><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></svg>
       <svg {...icone}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
+      {enLigne && titre}
     </Bouton>
   );
 }
@@ -46,23 +43,56 @@ const LienRond = ({ vers, titre, picto }: { vers: string; titre: string; picto: 
   <Link className="rond" to={vers} title={titre} aria-label={titre}><Picto nom={picto} /></Link>
 );
 
-// Bannière d'un écran à onglets.
-export function BarreOnglets({ etat, recherche }: { etat: Etat | null; recherche: ReactNode }) {
+function Onglets({ pictos = false, children }: { pictos?: boolean; children?: ReactNode }) {
   const { chemin } = useIci(), courant = ONGLETS.findIndex(([c]) => c === chemin);
   const annoncer = (k: number) => (e: MouseEvent) => { if (!(e.ctrlKey || e.metaKey || e.shiftKey)) annoncerPassage(Math.sign(k - courant)); };
   return (
-    <header className="barre">
-      <h1>Généalogie</h1>
-      <nav aria-label="Écrans">
-        {ONGLETS.map(([c, nom], k) => <Link key={c} to={adresseEcran(c)} aria-current={k === courant ? 'page' : undefined} onClick={annoncer(k)}>{nom}</Link>)}
-      </nav>
-      <PastilleEtat etat={etat} />
-      {recherche}
-      <LienRond vers="/donnees" titre="Gestion des données" picto="donnees" />
+    <nav aria-label="Écrans">
+      {ONGLETS.map(([c, nom, picto], k) => <Link key={c} to={adresseEcran(c)} aria-current={k === courant ? 'page' : undefined} onClick={annoncer(k)}>{pictos && <Picto nom={picto} taille={22} />}{nom}</Link>)}
+      {children}
+    </nav>
+  );
+}
+
+// Bannière de la carte et des statistiques ; au téléphone, les onglets et ce qui les suit sont en bas.
+export const BarreOnglets = ({ etat, recherche, telephone }: { etat: Etat | null; recherche: ReactNode; telephone: boolean }) => (
+  <header className="barre">
+    <h1>Généalogie</h1>
+    {!telephone && <Onglets />}
+    <PastilleEtat etat={etat} />
+    {recherche}
+    {!telephone && <><LienRond vers="/donnees" titre="Gestion des données" picto="donnees" /><BoutonTheme /></>}
+  </header>
+);
+
+// Posés en haut à droite du dessin. L'état des données est le point du pignon.
+export function OngletsPoses({ etat }: { etat: Etat | null }) {
+  const titre = direDonnees(etat);
+  return (
+    <header className="barre posee">
+      <h1 className="pour-lecteur">Généalogie</h1>
+      <Onglets />
+      <Link className="rond" to="/donnees" title={titre} aria-label={titre}><Picto nom="pignon" /><PastilleEtat etat={etat} /></Link>
       <BoutonTheme />
     </header>
   );
 }
+
+// Téléphone : en bas des quatre écrans, avec « Plus ». Un balayage y change d'écran. pose : pas de bannière, l'état des données est un point sur « Plus ».
+export function BarreBasse({ etat, pose }: { etat: Etat | null; pose: boolean }) {
+  const titre = direDonnees(etat);
+  return (
+    <div id="barre-basse">
+      <Onglets pictos><button type="button" id="plus" popoverTarget="menu-plus"><Picto nom="suite" taille={22} />Plus{pose && <PastilleEtat etat={etat} />}</button></Onglets>
+      <div id="menu-plus" popover="auto" role="group" aria-label="Plus">
+        <Link className="proche" to="/donnees"><Picto nom="pignon" taille={22} />{titre}</Link>
+        <BoutonTheme enLigne />
+      </div>
+    </div>
+  );
+}
+
+const direDonnees = (etat: Etat | null) => `Paramètres et données : ${(etat ? direEtat(etat) : dernier)[1].toLowerCase()}`;
 
 // Bannière d'un écran de gestion : retour à celui d'où il s'ouvre, titre, état.
 export const BarreRetour = ({ vers, retour, titre, etat }: { vers: string; retour: string; titre: string; etat: ReactNode }) => (
@@ -73,55 +103,3 @@ export const BarreRetour = ({ vers, retour, titre, etat }: { vers: string; retou
     <BoutonTheme />
   </header>
 );
-
-// --- Recherche d'une personne ---
-
-export interface CommandeRecherche { chercher: (surChoix: (ref: string) => void) => void }
-
-// ouverte, surOuverture : le panneau est montré ou non ; surChoix(ref) reçoit la personne choisie ; pourQui() : début de l'intitulé, à chaque ouverture ;
-// commande : ouvrir pour un autre usage que la navigation, la prochaine personne trouvée allant alors à qui l'a demandé.
-interface PropresRecherche { surChoix: (ref: string) => void; pourQui: () => string; commande: RefObject<CommandeRecherche | null> }
-
-export function useRecherche({ surChoix, pourQui, commande }: PropresRecherche) {
-  const [ouverte, setOuverte] = useState<{ pour: string } | null>(null), loupe = useRef<HTMLButtonElement>(null), attendu = useRef<((ref: string) => void) | null>(null);
-  const ouvrir = (pour: typeof attendu.current) => { attendu.current = pour; setOuverte((avant) => avant ?? { pour: pourQui() }); };
-  const fermer = () => { attendu.current = null; setOuverte(null); };
-  useImperativeHandle(commande, () => ({ chercher: ouvrir }));
-  const bouton = <Rond picto="recherche" titre="Rechercher une personne" id="chercher" ref={loupe} aria-expanded={!!ouverte} onClick={() => (ouverte ? fermer() : ouvrir(null))} />;
-  const panneau = ouverte ? (
-    <Recherche pour={ouverte.pour} loupe={loupe} surFermer={fermer} surChoix={(ref) => { const suite = attendu.current ?? surChoix; fermer(); suite(ref); }} />
-  ) : <section id="recherche" className="flottant" hidden />;
-  return { bouton, panneau };
-}
-
-function Recherche({ pour, loupe, surFermer, surChoix }: { pour: string; loupe: RefObject<HTMLButtonElement | null>; surFermer: () => void; surChoix: (ref: string) => void }) {
-  const [trouvees, setTrouvees] = useState<Personne[]>([]), [vide, setVide] = useState(''), panneau = useRef<HTMLElement>(null), demande = useRef<AbortController>(null);
-  const chercher = async (saisie: string) => {
-    demande.current?.abort();
-    const { signal } = demande.current = new AbortController(), texte = saisie.trim();
-    try {
-      const recues = texte ? await lire<Personne[]>(`/api/recherche?q=${encodeURIComponent(texte)}`, signal) : [];
-      setTrouvees(recues);
-      setVide(texte && !recues.length ? 'Personne ne correspond.' : '');
-    } catch (erreur) {
-      if ((erreur as Error).name === 'AbortError') return;  // une frappe plus récente a remplacé cette demande
-      setVide((erreur as Error).message);
-    }
-  };
-  const surFrappe = useFrappe(chercher);
-  useEffect(() => {
-    const ecoute = new AbortController(), { signal } = ecoute;
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { surFermer(); loupe.current?.focus(); } }, { signal });
-    document.addEventListener('pointerdown', (e) => { if (![panneau, loupe].some((r) => r.current?.contains(e.target as Node))) surFermer(); }, { signal });
-    return () => { ecoute.abort(); demande.current?.abort(); };
-  }, []);
-  return (
-    <section id="recherche" className="flottant" aria-label="Recherche" ref={panneau}>
-      <label><span className="discret">{pour}Prénom, nom ou commune de naissance</span>
-        <input type="search" placeholder="Rechercher une personne" autoComplete="off" maxLength={100} autoFocus onInput={(e) => surFrappe(e.currentTarget.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && trouvees[0]) surChoix(trouvees[0].ref); }} /></label>
-      <ul>{trouvees.map((p) => <li key={p.ref}><Bouton onClick={() => surChoix(p.ref)}><TitreEtDetail titre={nomComplet(p)} detail={vie(p)} /></Bouton></li>)}</ul>
-      <p className="discret" role="status" hidden={!vide}>{vide}</p>
-    </section>
-  );
-}

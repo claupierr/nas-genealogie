@@ -36,7 +36,7 @@ function Chiffre({ moitie, effectif: { total, retenus }, ouvrir }: { moitie: 'as
 }
 
 export default function Statistiques() {
-  const { etat, modifierEtat, chercherPersonne } = useEcran({ surPersonne: (ref) => centrer(ref) }), [version, setVersion] = useState(0);
+  const { etat, modifierEtat, chercherPersonne } = useEcran((ref) => centrer(ref)), [version, setVersion] = useState(0);
   const personne = useParametre('personne'), autour = useParametre('autour') ?? personne ?? etat.centrale, sens = lirePopulation(useParametre('population')), entiere = sens === POPULATIONS[1];
   const tous = useParametre('prenoms') === 'tous', sexePrenoms = useParametre('sexe_prenoms'), options = useMemo<Options>(() => ({ tous, sexe: sexePrenoms }), [tous, sexePrenoms]);
   const de = useParametre('de'), a = useParametre('a'), sexe = useParametre('sexe'), branche = useParametre('branche');  // pas d'aperçu : chaque période demande ses nombres au serveur
@@ -64,7 +64,7 @@ export default function Statistiques() {
     void tenter(async () => { const lue = await chargerFiche(aMontrer); if (voulue) setFiche(lue); });
     return () => { voulue = false; };
   }, [aMontrer, version]);
-  const montree = aMontrer ? fiche : null, lien = useParente(montree, etat.centrale);
+  const montree = aMontrer ? fiche : null, lien = useParente(montree, etat.centrale, useParametre('lien'));
   const relire = () => setVersion((n) => n + 1);
 
   const seule = comptee && comptee.sens === POPULATIONS[0] ? comptee.focus : null, naissance = seule?.signe_naissance === 'est' ? null : seule?.naissance ?? null;  // la personne dont c'est la lignée ; estimée, sa naissance ne se situe pas

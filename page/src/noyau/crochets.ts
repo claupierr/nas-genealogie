@@ -41,3 +41,12 @@ export function useRetour(surRetour: () => void) {
     return () => removeEventListener('popstate', suivre);
   }, [dernier]);
 }
+
+// Un bouton disparaît sous le curseur du clavier quand `cle` change : il passe à celui qui le remplace, au lieu de repartir du haut de la page.
+export function useCurseurRendu(cle: unknown, remplacant: () => string) {
+  const avant = useRef(cle);
+  useLayoutEffect(() => {
+    if (avant.current !== cle && document.activeElement === document.body) document.querySelector<HTMLElement>(remplacant())?.focus();
+    avant.current = cle;
+  }, [cle]);
+}

@@ -30,6 +30,8 @@ struct Arbre<'a> {
     #[serde(flatten)]
     lignee: Lignee<'a>,
     parents: Vec<(usize, Option<usize>, Option<usize>)>,
+    /// Dans l'ordre de `parents` : combien d'enfants ce couple a eus.
+    portees: Vec<usize>,
     couples: Vec<(usize, Option<usize>, Vec<usize>)>,
     fratrie: Vec<usize>,
     cousins: Cousins,
@@ -75,6 +77,7 @@ pub fn lire_arbre(app: &Application, d: &Demande) -> Resultat<Reponse> {
     let couples = sablier.couples.iter().flat_map(|(p, unions)| unions.iter().map(|(conjoint, enfants)| (*p, conjoint, enfants)));
     rendre(&Arbre {
         parents: sablier.parents.iter().filter_map(|(p, (pere, mere))| Some((rang(*p)?, pere.and_then(rang), mere.and_then(rang)))).collect(),
+        portees: sablier.parents.keys().filter(|p| rang(**p).is_some()).map(|p| graphe.couples[&graphe.origine[p]].enfants.len()).collect(),
         couples: couples.filter_map(|(p, conjoint, enfants)| Some((rang(p)?, conjoint.and_then(rang), rangs(enfants)))).collect(),
         fratrie: rangs(&sablier.fratrie),
         cousins,

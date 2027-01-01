@@ -1,7 +1,8 @@
-// Une personne : résumé (sous l'arbre) et fiche complète. Chaque proche est cliquable.
+// Une personne : résumé et fiche complète de la carte et des statistiques, et les morceaux que reprend le volet de l'arbre (rendu/personne.tsx). Chaque
+// proche est cliquable.
 import type { ReactNode } from 'react';
 import { Fragment } from 'react';
-import { initiales, nomComplet, nomCourt, prenom, vie } from '../noyau/format.ts';
+import { initiales, nomComplet, nomCourt, vie } from '../noyau/format.ts';
 import type { Fiche, Personne } from '../noyau/modeles.ts';
 import type { EvenementReuni } from '../donnees/evenements.ts';
 import { direDemi, direFratrie } from '../donnees/fiche.ts';
@@ -9,7 +10,7 @@ import { desaccords, libelle, lieuDit, metiers, ordonner, reunir, role } from '.
 import { nomBranche } from './branches.ts';
 import { Bouton, Discret, Ligne } from './elements.tsx';
 
-type SurChoix = (ref: string) => void;
+export type SurChoix = (ref: string) => void;
 
 export const Identite = ({ personne }: { personne: Personne }) => (
   <div className="identite" data-teinte="gris">
@@ -18,30 +19,16 @@ export const Identite = ({ personne }: { personne: Personne }) => (
   </div>
 );
 
-const suite = (elements: ReactNode[], separateur: string) => elements.map((e, k) => <Fragment key={k}>{k ? separateur : ''}{e}</Fragment>);
+export const suite = (elements: ReactNode[], separateur: string) => elements.map((e, k) => <Fragment key={k}>{k ? separateur : ''}{e}</Fragment>);
 
-const Proche = ({ personne: p, surChoix, texte = nomCourt(p) }: { personne: Personne; surChoix: SurChoix; texte?: string }) => (
+export const Proche = ({ personne: p, surChoix, texte = nomCourt(p) }: { personne: Personne; surChoix: SurChoix; texte?: string }) => (
   <Bouton className="lien" title={`${nomComplet(p)}, ${vie(p)}`} onClick={() => surChoix(p.ref)}>{texte}</Bouton>
 );
 
 // Deux fichiers peuvent donner au même enfant un parent commun et un autre qui diffère : le parent commun n'est montré qu'une fois.
-function parentsDe(fiche: Fiche) {
+export function parentsDe(fiche: Fiche) {
   const tous = fiche.parents.flatMap((c) => [c.pere, c.mere].filter((p) => !!p).map((p) => ({ p, filiation: c.filiation })));
   return tous.filter(({ p }, k) => tous.findIndex((t) => t.p.ref === p.ref) === k);
-}
-
-export function Resume({ fiche, surChoix }: { fiche: Fiche; surChoix: SurChoix }) {
-  const parents = parentsDe(fiche).map(({ p }) => p), conjoints = fiche.unions.map((u) => u.conjoint).filter((p) => !!p), enfants = fiche.unions.flatMap((u) => u.enfants);
-  const proches = (liste: Personne[], separateur: string, sinon: string, nommer?: (p: Personne) => string) => (
-    liste.length ? suite(liste.map((p) => <Proche personne={p} surChoix={surChoix} texte={nommer?.(p)} />), separateur) : sinon);
-  return (
-    <dl className="resume">
-      <dt>Parents</dt><dd>{proches(parents, ' et ', 'Inconnus')}</dd>
-      <dt>{conjoints.length > 1 ? 'Unions' : 'Union'}</dt><dd>{proches(conjoints, ', ', 'Aucune connue')}</dd>
-      <dt>Enfants</dt><dd>{proches(enfants, ', ', 'Aucun connu', prenom)}</dd>
-      <dt>Métier</dt><dd>{metiers(fiche.evenements).join(', ') || 'Inconnu'}</dd>
-    </dl>
-  );
 }
 
 const Section = ({ titre, children }: { titre: string; children: ReactNode }) => <section><h3>{titre}</h3>{children}</section>;
@@ -70,14 +57,13 @@ const Evenement = ({ evenement: e, fiche, surChoix }: { evenement: EvenementReun
 const Notes = ({ notes }: { notes: string[] }) => notes.map((n, k) => <p className="note" key={k}>{n}</p>);
 const uniques = (textes: string[]) => [...new Set(textes.filter(Boolean))];
 
-// surValeur(champ, fichier) : valeur à afficher quand les fichiers se contredisent.
-export function FicheComplete({ fiche, surChoix, surValeur }: { fiche: Fiche; surChoix: SurChoix; surValeur: (champ: string, fichier: number) => void }) {
-  const { fiches } = fiche, evenements = ordonner(reunir(fiche.evenements)).filter((e) => e.type !== 'OCCU'), conflits = desaccords(fiche), professions = metiers(fiche.evenements);
+interface Propres { fiche: Fiche; surChoix: SurChoix; surValeur: (champ: string, fichier: number) => void }  // surValeur : valeur à afficher quand les fichiers se contredisent
+
+export function Evenements({ fiche, surChoix, surValeur }: Propres) {
+  const { fiches } = fiche, evenements = ordonner(reunir(fiche.evenements)).filter((e) => e.type !== 'OCCU'), conflits = desaccords(fiche);
   const autresNoms = uniques(fiches.flatMap((f) => [f.surnom && `dit(e) ${f.surnom}`, ...f.autres_noms])), filiation = uniques(fiches.map((f) => f.filiation));
-  const notes = uniques(fiches.flatMap((f) => f.notes)), sources = uniques(fiches.flatMap((f) => f.sources)), divers = fiches.flatMap((f) => f.divers);
-  const proche = (p: Personne, precision?: string) => <Ligne key={p.ref} titre={nomComplet(p)} detail={[vie(p), precision].filter(Boolean).join(' · ')} surAppui={() => surChoix(p.ref)} />;
   return (
-    <div className="fiche">
+    <>
       {autresNoms.length > 0 && <p>Autres noms : {autresNoms.join(', ')}</p>}
       {filiation.length > 0 && <p>Filiation : {filiation.join(', ')}</p>}
       {conflits.length > 0 && (
@@ -90,7 +76,33 @@ export function FicheComplete({ fiche, surChoix, surValeur }: { fiche: Fiche; su
           </div>
         ))}</Section>
       )}
-      {fiche.evenements.length > 0 && <Section titre="Événements"><ul>{evenements.map((e, k) => <Evenement key={k} evenement={e} fiche={fiche} surChoix={surChoix} />)}</ul></Section>}
+      {evenements.length > 0 && <Section titre="Événements"><ul>{evenements.map((e, k) => <Evenement key={k} evenement={e} fiche={fiche} surChoix={surChoix} />)}</ul></Section>}
+    </>
+  );
+}
+
+export function Origines({ fiche: { fiches } }: { fiche: Fiche }) {
+  const notes = uniques(fiches.flatMap((f) => f.notes)), sources = uniques(fiches.flatMap((f) => f.sources)), divers = fiches.flatMap((f) => f.divers);
+  return (
+    <>
+      {notes.length > 0 && <Section titre="Notes"><Notes notes={notes} /></Section>}
+      {sources.length > 0 && <Section titre="Sources">{sources.map((s) => <p key={s}>{s}</p>)}</Section>}
+      <Section titre="Fichier d’origine">
+        {fiches.map((f) => <p key={`${f.fichier} ${f.xref}`}>{`${nomBranche(f.fichier)}, fiche ${f.xref} : ${f.prenoms} ${f.nom}`}</p>)}
+        {divers.length > 0 && (
+          <details><summary>Autres étiquettes du logiciel</summary>{divers.map((d, k) => <Discret key={k}>{`${d.etiquette} : ${d.valeur}`}</Discret>)}</details>
+        )}
+      </Section>
+    </>
+  );
+}
+
+export function FicheComplete({ fiche, surChoix, surValeur }: Propres) {
+  const professions = metiers(fiche.evenements);
+  const proche = (p: Personne, precision?: string) => <Ligne key={p.ref} titre={nomComplet(p)} detail={[vie(p), precision].filter(Boolean).join(' · ')} surAppui={() => surChoix(p.ref)} />;
+  return (
+    <div className="fiche">
+      <Evenements fiche={fiche} surChoix={surChoix} surValeur={surValeur} />
       {professions.length > 0 && <Section titre="Profession"><p>{professions.join(', ')}</p></Section>}
       {fiche.parents.length > 0 && <Section titre="Parents"><ul>{parentsDe(fiche).map(({ p, filiation: f }) => proche(p, f && `enfant ${f}`))}</ul></Section>}
       {fiche.unions.map((u) => (
@@ -105,14 +117,7 @@ export function FicheComplete({ fiche, surChoix, surValeur }: { fiche: Fiche; su
       {fiche.fratrie.length > 0 && (
         <Section titre={`Frères et sœurs : ${direFratrie(fiche.fratrie.length, fiche.survivants)}`}><ul>{fiche.fratrie.map((p) => proche(p, direDemi(p)))}</ul></Section>
       )}
-      {notes.length > 0 && <Section titre="Notes"><Notes notes={notes} /></Section>}
-      {sources.length > 0 && <Section titre="Sources">{sources.map((s) => <p key={s}>{s}</p>)}</Section>}
-      <Section titre="Fichier d’origine">
-        {fiches.map((f) => <p key={`${f.fichier} ${f.xref}`}>{`${nomBranche(f.fichier)}, fiche ${f.xref} : ${f.prenoms} ${f.nom}`}</p>)}
-        {divers.length > 0 && (
-          <details><summary>Autres étiquettes du logiciel</summary>{divers.map((d, k) => <Discret key={k}>{`${d.etiquette} : ${d.valeur}`}</Discret>)}</details>
-        )}
-      </Section>
+      <Origines fiche={fiche} />
     </div>
   );
 }

@@ -35,15 +35,15 @@ class Session(unittest.TestCase):
         self.assertEqual(self.client.patch("/api/session", json={"inconnue": "1"}).status_code, 400)
 
     def test_reglages_des_dessins(self):
-        suite = self.modifier(coloration="duree", bulle_max=112, trait_min=0.5, rotation=-90)
-        self.assertEqual([suite[c] for c in ("coloration", "bulle_max", "trait_min", "rotation")], ["duree", 112, 0.5, -90])
+        suite = self.modifier(coloration="duree", cercle_max=120, cercle_min=3.5, rotation=-90)
+        self.assertEqual([suite[c] for c in ("coloration", "cercle_max", "cercle_min", "rotation")], ["duree", 120, 3.5, -90])
         self.assertEqual({c: v for c, v in self.modifier(degrade="pubu", palette="set1").items() if c in ("degrade", "palette")}, {"degrade": "pubu", "palette": "set1"})
         suite = self.modifier(degrade=None, palette=None)
-        self.assertEqual(self.modifier(degrade="paired", palette="ylorrd", coloration="fichier", bulle_max=113, trait_min="2", rotation=True), suite)  # hors bornes, ou d'un autre genre
+        self.assertEqual(self.modifier(degrade="paired", palette="ylorrd", coloration="fichier", cercle_max=121, cercle_min="4", rotation=True), suite)  # hors bornes, ou d'un autre genre
 
     def test_deux_appareils(self):
         """Chacun ne change que ce qu'il envoie, même au même instant : aucun changement ne se perd."""
-        changements = [{"barre_de": "1700"}, {"barre_a": "1900"}, {"sens": "descendants"}, {"bulle_max": 112}, {"trait_min": 0.5}, {"rotation": -90}]
+        changements = [{"barre_de": "1700"}, {"barre_a": "1900"}, {"sens": "descendants"}, {"cercle_max": 120}, {"cercle_min": 3.5}, {"rotation": -90}]
         with ThreadPoolExecutor(len(changements)) as appareils:
             list(appareils.map(lambda c: self.modifier(**c), changements))
         gardee = self.client.lire("/api/etat")["session"]

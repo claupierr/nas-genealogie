@@ -19,8 +19,6 @@ function regler(reglage: Reglage, k: number, valeur: number) {
   retenir(Object.fromEntries(reglage.cles.map((cle, i) => [cle, valeurs[i]])));
 }
 
-export const remettre = (reglages: Reglage[]) => retenir(Object.fromEntries(reglages.flatMap((r) => r.cles.map((cle) => [cle, null]))));
-
 export function Reglettes({ reglages }: { reglages: Reglage[] }) {
   const etendues = JSON.parse(useEtendues(reglages)) as number[][];
   return (

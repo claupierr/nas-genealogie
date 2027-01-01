@@ -8,6 +8,7 @@ import { lireCiel, orientations } from '../donnees/ciel.ts';
 import { choisirCoudes } from '../donnees/coudes.ts';
 import { restreindre } from '../donnees/restriction.ts';
 import { dimensionner } from '../donnees/tailles.ts';
+import type { Marges } from '../gestes/vue.ts';
 import { Vue } from '../gestes/vue.ts';
 import { animer, arreterAnimation } from './animation.ts';
 import type { EtatCiel } from './ciel.ts';
@@ -20,7 +21,8 @@ const ENTREE = 50, SORTIE = 150;  // ms : une bulle seulement traversée n'est p
 const REPOS = 120;          // ms sans tourner avant de revoir de quel côté tourne chaque trait
 const DEGRE = Math.PI / 180;
 
-export interface Tailles { bulle: number[]; trait: number[] }
+const TAILLES = { bulle: [6, 62], trait: [3, 23] };  // rayon à l'échelle 1, pixels de l'écran
+
 type Garde = (p: PersonneLiee) => boolean;
 interface Rapports { surAngle: (degres: number) => void; surSurvol: (k: number | null) => void; surAppui: (k: number | null) => void }
 
@@ -35,15 +37,14 @@ export class SceneCiel {
   #visee: number | null = null;               // sous la souris : survolée si elle y reste
   #survol: ReturnType<typeof setTimeout> | undefined;
   #pose: number[] | null = null;              // vue posée à l'ouverture d'un dessin : tant qu'elle n'a pas bougé, elle le suit pendant qu'il se forme ; un filtre la fige
-  #detente: ReturnType<typeof setTimeout> | undefined;
   #guet: ResizeObserver;
   #tournee: ReturnType<typeof setTimeout> | undefined;
   #angle = 0;                                 // celui pour lequel les coudes sont choisis
 
-  // degres : rotation de départ ; surAngle(degres) : la vue a bougé ; surSurvol(k), surAppui(k) : bulle sous le pointeur, ou null
-  constructor(public cadre: HTMLElement, canvas: HTMLCanvasElement, public tailles: Tailles, degres: number, { surAngle, surSurvol, surAppui }: Rapports) {
+  // marges() : ce que les volets recouvrent ; degres : rotation de départ ; surAngle(degres) : la vue a bougé ; surSurvol(k), surAppui(k) : bulle sous le pointeur, ou null
+  constructor(public cadre: HTMLElement, canvas: HTMLCanvasElement, marges: () => Marges, degres: number, { surAngle, surSurvol, surAppui }: Rapports) {
     this.vue = new Vue(cadre, () => { this.dessin.demander(); this.#recouder(); surAngle(Math.round(this.vue.angle / DEGRE)); }, { min: 0.02, max: 4 },
-      { selecteur: '#dessin', visible: (v) => this.dessin.visible(v) }, true);
+      { selecteur: '#dessin', visible: (v) => this.dessin.visible(v) }, true, marges);
     this.vue.angle = degres * DEGRE;
     this.dessin = new DessinCiel(canvas, this.vue);
     const survoler = (k: number | null) => {
@@ -58,7 +59,7 @@ export class SceneCiel {
       if (k !== this.#visee) survoler(k);
     });
     cadre.addEventListener('pointerleave', () => { if (this.#visee !== null) survoler(null); });
-    cadre.addEventListener('click', (e) => { if (this.ciel && !(e.target as Element).closest('button')) surAppui(this.#sous(e)); });  // la boussole a son propre rôle
+    cadre.addEventListener('click', (e) => { if (this.ciel && !(e.target as Element).closest('button')) surAppui(this.#sous(e)); });
     let [largeur, hauteur] = [0, 0];
     this.#guet = new ResizeObserver(() => {
       const { clientWidth: l, clientHeight: h } = cadre;
@@ -76,7 +77,6 @@ export class SceneCiel {
 
   detruire() {
     this.#forces = null;
-    clearTimeout(this.#detente);
     clearTimeout(this.#tournee);
     this.#oublierSurvol();
     this.#guet.disconnect();
@@ -95,14 +95,17 @@ export class SceneCiel {
     return this.ciel;
   }
 
-  // Refait le dessin si les filtres, ou le lien demandé, y changent quelqu'un. Un filtre ne touche pas à la vue ; un lien demandé la recadre, pour se voir en entier.
-  filtrer(garde: Garde, recadrer: boolean) {
+  // Refait le dessin si les filtres, ou le lien demandé, y changent quelqu'un. Un filtre ne touche pas à la vue ; un lien demandé (ses personnes) la recadre, pour se voir en entier.
+  filtrer(garde: Garde, lien: string[] | null) {
     const ancien = this.ciel!, nouveau = this.#composer(ancien.sens, garde);
-    if (nouveau.personnes.length === ancien.personnes.length && nouveau.personnes.every((p) => ancien.rang.has(p.ref))) return ancien;
+    if (nouveau.personnes.length === ancien.personnes.length && nouveau.personnes.every((p) => ancien.rang.has(p.ref))) {
+      if (lien) animer(this.vue.trajet(this.#cadrage(0, lien.map((r) => ancien.personnes[ancien.rang.get(r)!]))));
+      return ancien;
+    }
     this.ciel = nouveau;
-    if (!recadrer) this.#pose = null;
+    if (!lien) this.#pose = null;
     this.#oublierSurvol();
-    this.#former(recadrer);
+    this.#former(!!lien);
     return nouveau;
   }
 
@@ -119,18 +122,12 @@ export class SceneCiel {
     this.dessin.demander();
   }
 
-  // Appliquées sous le doigt ; le dessin se détend ensuite, pour que les bulles ne se touchent pas.
-  redimensionner(tailles: Tailles) {
-    this.tailles = tailles;
-    if (!this.ciel) return;
-    dimensionner(this.ciel, tailles);
-    this.dessin.demander();
-    clearTimeout(this.#detente);
-    this.#detente = setTimeout(() => this.#former(false), 300);
-  }
+  // Les volets ont changé de taille : le dessin s'y recadre tant que personne ne l'a déplacé.
+  revoir() { if (this.ciel && this.#intacte()) this.#poser(this.#cadrage(ECHELLE_MIN)); }
 
+  zoomer(facteur: number) { this.vue.zoomer(facteur); }
   viser(p: PersonneCiel) {
-    animer(this.vue.trajet(vueSur([p.x, p.y], [this.cadre.clientWidth / 2, this.cadre.clientHeight / 2], Math.max(this.vue.echelle, ECHELLE_MIN), this.vue.angle)));
+    animer(this.vue.trajet(vueSur([p.x, p.y], this.vue.milieu(), Math.max(this.vue.echelle, ECHELLE_MIN), this.vue.angle)));
   }
   toutVoir() { if (this.ciel) animer(this.vue.trajet(this.#cadrage(0))); }
   redresser() { animer(this.vue.trajet(this.vue.droite())); }
@@ -138,7 +135,7 @@ export class SceneCiel {
   // Le dessin de ce qui est à montrer, à ses tailles.
   #composer(sens: string, garde: Garde) {
     const compose = lireCiel(restreindre(this.#centre, garde), sens, this.#directions);
-    dimensionner(compose, this.tailles);
+    dimensionner(compose, TAILLES);
     return compose;
   }
 
@@ -147,11 +144,11 @@ export class SceneCiel {
     return cercleSous(this.ciel!.personnes, ...versSurface(this.vue, ...placeDans(this.cadre, e)), DOIGT / this.vue.echelle)?.k ?? null;
   }
 
-  #cadrage(minimum: number) {
-    const { clientWidth: l, clientHeight: h } = this.cadre, marge = 30, { angle } = this.vue, places = this.ciel!.personnes.map((p) => [...tourner(p.x, p.y, angle), p.r]);
+  #cadrage(minimum: number, montrees = this.ciel!.personnes) {
+    const { x: gauche, y: haut, l, h } = this.vue.zone(), marge = 30, { angle } = this.vue, places = montrees.map((p) => [...tourner(p.x, p.y, angle), p.r]);
     const [[x1, x2], [y1, y2]] = [0, 1].map((i) => [Math.min(...places.map((p) => p[i] - p[2])) - marge, Math.max(...places.map((p) => p[i] + p[2])) + marge]), entier = Math.min(1.5, l / (x2 - x1), h / (y2 - y1));
-    if (entier < minimum) return { x: l / 2, y: h / 2, echelle: minimum, angle };  // le centre du dessin est en (0, 0)
-    return { x: l / 2 - (x1 + x2) / 2 * entier, y: h / 2 - (y1 + y2) / 2 * entier, echelle: entier, angle };
+    if (entier < minimum) return { x: gauche + l / 2, y: haut + h / 2, echelle: minimum, angle };  // le centre du dessin est en (0, 0)
+    return { x: gauche + l / 2 - (x1 + x2) / 2 * entier, y: haut + h / 2 - (y1 + y2) / 2 * entier, echelle: entier, angle };
   }
 
   #poser({ x, y, echelle }: { x: number; y: number; echelle: number }) {

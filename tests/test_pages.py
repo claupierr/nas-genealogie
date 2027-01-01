@@ -19,15 +19,14 @@ from serveur import Serveur  # noqa: E402
 CARTES = "document.querySelectorAll('.personne:not(.inconnue)').length"
 VUE = "(() => { const m = new DOMMatrix(document.querySelector('#blocs').style.transform); return [m.e, m.f, m.a]; })()"
 IMMOBILE = "[...document.querySelectorAll('.personne')].every((e) => e.style.opacity === '1' && !e.matches('.partante'))"
-CIEL_PRET = "document.querySelector('#qui b')?.textContent && !document.querySelector('#ciel').classList.contains('calcul') && document.querySelector('#ciel').dataset.forme !== undefined"
-COMPTE = "document.querySelector('#compte').textContent.replaceAll('\u202f', ' ')"
+CIEL_PRET = "document.querySelector('#panneau h2')?.textContent && document.querySelector('#ciel') && !document.querySelector('#ciel').classList.contains('calcul') && document.querySelector('#ciel').dataset.forme !== undefined"
+COMPTE = "(document.querySelector('#compte')?.textContent ?? '').replaceAll('\u202f', ' ')"
 CARTES_PRETES = "document.querySelector('#cartes')?.dataset.pret"
-PLACES = ("document.querySelector('#places').hidden ? '' : [1, 2].map((k) => { const b = document.querySelector(`#place-${k}`); "
-          "return `${b.querySelector('b').textContent}${b.ariaPressed === 'true' ? '*' : ''}${b.matches('.changee') ? '+' : ''}`; }).join(' / ')")
-PLACES = f"({PLACES})"  # « Émile / Paul » ; * : place à remplir, + : place qui vient de changer
-CONSIGNE = "document.querySelector('#consigne').innerText.trim()"
-LIGNE = "[...document.querySelectorAll('.personne.sur-chemin > b')].map((e) => e.textContent).sort().join()"
-NUMEROS = "[...document.querySelectorAll('.numero')].map((e) => e.textContent + e.parentElement.querySelector('b').textContent).sort().join()"
+PLACES = """(() => { const noms = ['A', 'B'].map((l) => document.querySelector(`#place-${l}`)); return noms[0] ? noms.map((c) => (c.value.split(' ')[0] || '?') + (c.closest('.case').matches('.active') ? '*' : '')).join(' / ') : ''; })()"""
+LIGNE = "[...document.querySelectorAll('.personne.sur-chemin > b')].map((e) => e.textContent).sort().join()"  # « Émile* / ? » ; * : place que remplira la prochaine personne
+LETTRES = "[...document.querySelectorAll('.lettre')].map((e) => e.textContent + e.parentElement.querySelector('b').textContent).sort().join()"
+ETAPES = "[...document.querySelectorAll('#etapes button')].map((b) => b.innerText.replace(/\\s+/g, ' ').trim())"
+FICHE = "document.querySelector('#panneau')?.innerText.replace(/\\s+/g, ' ') ?? ''"
 TOUCHER = "document.querySelector('.personne[data-ref=\"%s\"]').click()"
 NOMS = "[...document.querySelectorAll('.personne > b')].map((e) => e.textContent)"
 
@@ -59,7 +58,7 @@ class Pages(unittest.TestCase):
     def setUp(self):
         """Session vide, et sans limite de période : les familles de l'essai vont de 1582 à nos jours."""
         self.session(personne=None, sens=None, population=None, branche=None, sexe=None, perimetre=None, cousins=None, mode=None, prenoms=None, coloration=None, degrade=None, palette=None, rotation=None,
-                     bulle_min=None, bulle_max=None, trait_min=None, trait_max=None, faits=None, cercle_min=None, cercle_max=None, regroupement=None, de="tout", a="tout", barre_de="tout", barre_a="tout")
+                     faits=None, cercle_min=None, cercle_max=None, regroupement=None, de="tout", a="tout", barre_de="tout", barre_a="tout")
 
     def onglet(self, largeur, hauteur):
         """Onglet de l'essai. À la fin, les derniers choix de la page partent et arrivent avant qu'il se ferme : sinon ils peuvent tomber dans la session
@@ -79,7 +78,7 @@ class Pages(unittest.TestCase):
 
     def ouvrir(self, chemin="?personne=1-I3", largeur=1280, hauteur=860):
         n = self.onglet(largeur, hauteur)
-        n.aller(self.adresse + chemin, attendre=f"{CARTES} > 3 && {IMMOBILE}")
+        n.aller(self.adresse + chemin, attendre=f"{CARTES} > 3 && {IMMOBILE} && document.querySelector('#panneau h2')")
         self.addCleanup(lambda: self.assertEqual(n.erreurs(), []))
         return n
 
@@ -87,7 +86,7 @@ class Pages(unittest.TestCase):
         """Un favori de la v1 (`carte.html?…`) ouvre le même écran, avec ce qu'il demandait ; une adresse inconnue n'est pas une page."""
         n = self.onglet(1280, 860)
         n.aller(self.adresse + "constellation.html?personne=1-I6", attendre=CIEL_PRET)
-        self.assertEqual(n.evaluer("[location.pathname, document.querySelector('#qui b').textContent.split(' ')[0]]"), ["/constellation", "Auguste"])
+        self.assertEqual(n.evaluer("[location.pathname, document.querySelector('#identite h2').textContent.split(' ')[0]]"), ["/constellation", "Auguste"])
         self.assertIn("personne=1-I6", n.evaluer("location.search"))
         n.aller(self.adresse + "index.html?personne=1-I1", attendre=f"document.querySelector('.centrale b')?.textContent === 'Henri' && {IMMOBILE}")
         self.assertEqual(n.evaluer("location.pathname"), "/")
@@ -103,7 +102,7 @@ class Pages(unittest.TestCase):
         n.cliquer(".personne[data-ref='1-I1']")
         n.attendre(f"document.querySelector('.centrale b').textContent === 'Henri' && {IMMOBILE}")
         self.assertIn("personne=1-I1", n.evaluer("location.search"))
-        self.assertIn("Instituteur", n.evaluer("document.querySelector('.resume').textContent"))
+        self.assertIn("Métier Instituteur", n.evaluer(FICHE))
         n.evaluer("history.back()")
         n.attendre("document.querySelector('.centrale b').textContent === 'Émile'")
 
@@ -146,102 +145,139 @@ class Pages(unittest.TestCase):
         return n
 
     def test_lien_entre_deux_personnes(self):
-        """Bouton « lien » : places préremplies ou à choisir, dans l'arbre ou par la recherche ; ensuite la personne choisie remplace la plus proche."""
+        """Deux cases, remplies dans l'arbre ou par la recherche ; le chemin se suit dans l'arbre de A, que l'on voit toujours ; ensuite la personne choisie remplace la plus proche."""
         n = self.ouvrir_lien("")
-        n.attendre(f"document.querySelector('#places').hidden && {PLACES} === '' && document.querySelector('#lier').offsetHeight === 44")
-        n.cliquer("#lier")  # la personne par défaut est affichée : l'autre place attend
-        n.attendre(f"{PLACES} === 'Émile / à choisir*' && {CONSIGNE} === 'Touchez quelqu’un, ou cherchez'")
+        n.cliquer("#lier")  # la personne par défaut est affichée : l'autre case attend, et l'arbre reste à toucher
+        n.attendre(f"{PLACES} === 'Émile / ?*' && document.activeElement.id === 'place-B' && ({FICHE}).includes('Cherchez la personne B')")
         self.assertFalse(n.evaluer("location.search.includes('lien')"))
         n.evaluer(TOUCHER % "1-I3")  # pas avec soi-même
-        n.attendre("document.querySelector('#message:popover-open')?.textContent.includes('déjà la personne 1')")
+        n.attendre("document.querySelector('#message:popover-open')?.textContent.includes('déjà la personne A')")
+        cartes = n.evaluer(CARTES)
         n.evaluer(TOUCHER % "1-I6")
-        n.attendre(f"{LIGNE} === 'Anne,Antoine,Antoine,Auguste,Claudine,Claudine,Henri,Jules,Marie,Noémie,Pierre,Émile' && {PLACES} === 'Émile / Auguste' && {NUMEROS} === '1Émile,2Auguste' && {IMMOBILE} && document.querySelector('#consigne').hidden")
-        # par Marie aussi, cousine d'Auguste : la seconde branche monte plus haut que lui
-        n.attendre("document.querySelector('#phrase')?.textContent === 'Grand-père d’Émile Morel. Aussi cousin issu de germains à 2 générations d’écart.'")
-        n.evaluer(TOUCHER % "1-I1")  # Henri : aussi loin de l'un que de l'autre, la seconde change
-        n.attendre(f"{LIGNE} === 'Henri,Émile' && {PLACES} === 'Émile / Henri+' && {CONSIGNE} === 'Henri remplace Auguste' && {IMMOBILE}")
-        n.evaluer(TOUCHER % "1-I3")  # l'autre bout : sa fiche, sans changer le lien
-        n.attendre(f"document.querySelector('#identite h2').textContent.startsWith('Émile') && {PLACES} === 'Émile / Henri' && {LIGNE} === 'Henri,Émile'")
-        n.evaluer("history.back()")
-        n.attendre("document.querySelector('#identite h2').textContent.startsWith('Henri')")
+        # en ligne directe, toutes ses branches ; par Marie aussi, cousine d'Auguste : celle-là monte plus haut que lui
+        n.attendre(f"{LIGNE} === 'Anne,Antoine,Auguste,Henri,Jules,Marie,Noémie,Pierre,Émile' && {PLACES} === 'Émile / Auguste' && {LETTRES} === 'AÉmile,BAuguste' && {IMMOBILE}")
+        self.assertGreaterEqual(n.evaluer(CARTES), cartes)  # le reste de l'arbre, grisé
+        self.assertGreater(n.evaluer("document.querySelectorAll('.personne.en-retrait').length"), 1)
+        self.assertEqual(n.evaluer("document.querySelector('#phrase').textContent"), "Auguste est le grand-père d’Émile Morel")
+        self.assertEqual(n.evaluer("document.querySelector('.detail-lien').textContent"), "En ligne directe, et 1 autre lien de sang")
+        self.assertEqual(n.evaluer(ETAPES), ["Émile Morel n. 1948", "Henri Louis Morel son père · 1919 – 1994", "Auguste Morel son père · 1888 – 1961"])
+        n.evaluer("document.querySelectorAll('#etapes button')[1].click()")  # une étape : en évidence et de près, sans changer A ni B
+        n.attendre(f"document.querySelector('.personne.visee b')?.textContent === 'Henri' && {VUE}[2] >= 0.8 && {PLACES} === 'Émile / Auguste'")
+        self.assertEqual(n.evaluer("['personne', 'lien'].map((c) => new URLSearchParams(location.search).get(c))"), ["1-I3", "1-I6"])
+        n.evaluer(TOUCHER % "1-I6")  # de même dans l'arbre, et la liste le dit
+        n.attendre(f"document.querySelector('#etapes [aria-current=step] b').textContent === 'Auguste Morel' && {PLACES} === 'Émile / Auguste'")
 
-        n.cliquer("#chercher")  # recherche sans toucher de place : Paul, gendre d'Émile, remplace Émile
-        n.touches(*"PAUL")
-        n.attendre("document.querySelectorAll('#recherche li').length === 1")
-        n.touches("\ue007")
-        n.attendre(f"{LIGNE} === 'Henri,Paul,Sophie,Émile' && {PLACES} === 'Paul+ / Henri' && {CONSIGNE} === 'Paul remplace Émile, plus proche' && {IMMOBILE}")
-        self.assertIn("par mariage", n.evaluer("document.querySelector('#message').textContent"))
-        self.assertFalse(n.evaluer("(() => { const [a, b, c] = ['#message', '#lien-deux', '#consigne'].map((s) => document.querySelector(s).getBoundingClientRect()); return [b, c].some((x) => a.bottom > x.top && a.top < x.bottom); })()"))
-        n.attendre(f"document.querySelector('#consigne').hidden && {PLACES} === 'Paul / Henri'")  # l'annonce passe
+        # une personne de plus : Paul, gendre d'Émile, prend la place du plus proche
+        n.evaluer(TOUCHER % "1-I5")
+        n.attendre(f"{LIGNE} === 'Auguste,Henri,Paul,Sophie,Émile' && {PLACES} === 'Paul / Auguste' && {LETTRES} === 'APaul,BAuguste' && {IMMOBILE}")
+        self.assertIn("Paul remplace Émile, plus proche", n.evaluer("document.querySelector('#message').textContent"))
+        self.assertIn("Lien par mariage", n.evaluer("document.querySelector('.detail-lien').textContent"))
+        self.assertIn("Sophie Morel sa femme · n. 1976", n.evaluer(ETAPES))
 
-        n.cliquer("#place-2")  # place touchée : elle l'emporte sur la proximité
-        n.attendre(f"{PLACES} === 'Paul / Henri*'")
-        n.cliquer("#place-2")  # y renoncer
-        n.attendre(f"{PLACES} === 'Paul / Henri' && document.querySelector('#consigne').hidden")
-        n.cliquer("#place-1")
-        n.attendre(f"{PLACES} === 'Paul* / Henri'")
-        x, y = n.centre("#vider-place")
-        n.toucher(x, y)  # la poubelle retire Paul : l'arbre d'Henri, la place 1 à choisir
-        n.attendre(f"{PLACES} === 'à choisir* / Henri' && {LIGNE} === '' && document.querySelector('.centrale b').textContent === 'Henri' && !location.search.includes('lien') && {IMMOBILE}")
-        n.evaluer("history.back()")  # Précédent le ramène
-        n.attendre(f"{PLACES} === 'Paul / Henri' && document.querySelector('#consigne').hidden && {LIGNE} === 'Henri,Paul,Sophie,Émile'")
-        n.cliquer("#place-2")
-        n.cliquer("#chercher-place")
-        n.attendre("!document.querySelector('#recherche').hidden && document.querySelector('#recherche label > span').textContent.startsWith('Personne 2 : ')")
+        # une case se corrige sur place
+        n.cliquer("#place-B")
+        n.attendre(f"{PLACES} === 'Paul / Auguste*'")
+        n.evaluer("document.querySelector('#place-B').select()")
         n.touches(*"SOPHIE")
-        n.attendre("document.querySelectorAll('#recherche li').length === 1")
+        n.attendre("document.querySelectorAll('#trouvees li').length === 1")
         n.touches("\ue007")
-        n.attendre(f"{LIGNE} === 'Paul,Sophie' && {PLACES} === 'Paul / Sophie+' && document.querySelector('#consigne').hidden && {IMMOBILE}")
+        n.attendre(f"{LIGNE} === 'Paul,Sophie' && {PLACES} === 'Paul / Sophie' && {IMMOBILE}")
+        n.cliquer("#inverser")
+        n.attendre(f"{PLACES} === 'Sophie / Paul' && {LETTRES} === 'ASophie,BPaul' && document.querySelector('.centrale b').textContent === 'Sophie' && {IMMOBILE}")
         n.evaluer("history.back()")
-        n.attendre(f"{LIGNE} === 'Henri,Paul,Sophie,Émile' && {PLACES} === 'Paul / Henri' && {IMMOBILE}")
+        n.attendre(f"{PLACES} === 'Paul / Sophie' && {IMMOBILE}")
+        n.evaluer("history.back()")
+        n.attendre(f"{PLACES} === 'Paul / Auguste' && {IMMOBILE}")
+        n.evaluer("document.querySelectorAll('.vider')[0].click()")  # sa croix vide A : l'arbre de B
+        n.attendre(f"{PLACES} === '?* / Auguste' && {LIGNE} === '' && document.querySelector('.centrale b').textContent === 'Auguste' && !location.search.includes('lien') && {IMMOBILE}")
+        n.evaluer("history.back()")  # Précédent le ramène
+        n.attendre(f"{PLACES} === 'Paul / Auguste' && {LIGNE} === 'Auguste,Henri,Paul,Sophie,Émile'")
 
-        n.cliquer("#lier")  # quitter : l'arbre de la dernière personne montrée
-        n.attendre(f"{PLACES} === '' && {LIGNE} === '' && document.querySelectorAll('.centrale').length === 1 && document.querySelector('.centrale b').textContent === 'Paul' && !document.querySelector('.numero') && {IMMOBILE}")
+        n.cliquer("#quitter-lien")  # l'arbre de A
+        n.attendre(f"{PLACES} === '' && {LIGNE} === '' && document.querySelectorAll('.centrale').length === 1 && document.querySelector('.centrale b').textContent === 'Paul' && !document.querySelector('.lettre') && {IMMOBILE}")
         self.assertNotIn("lien", n.evaluer("location.search"))
         n.cliquer("#lier")  # un autre profil est affiché : le lien se dessine aussitôt
         n.attendre(f"{LIGNE} === 'Paul,Sophie,Émile' && {PLACES} === 'Émile / Paul' && {IMMOBILE}")
-        n.evaluer("document.querySelector('#accueil').click()")
-        n.attendre(f"{PLACES} === '' && !location.search.includes('lien') && document.querySelector('.centrale b').textContent === 'Émile'")
+        n.cliquer("#quitter-lien")  # A est la personne par défaut : on revient à celle que l'on regardait
+        n.attendre(f"{PLACES} === '' && document.querySelector('.centrale b').textContent === 'Paul' && {IMMOBILE}")
+        n.cliquer("#accueil")
+        n.attendre("document.querySelector('.centrale b').textContent === 'Émile'")
+
+    def test_lien_branches(self):
+        """Cousins par deux branches, ou étapes absentes de l'arbre : une branche à la fois, les ancêtres communs, rien qui se chevauche."""
+        n = self.ouvrir_lien("?personne=1-I6&lien=1-I7")  # Auguste et Marie, mari et femme, et cousins
+        n.attendre(f"document.querySelector('.branches-lien')?.innerText.includes('Branche 1 sur 2') && {LIGNE} === 'Auguste,Marie' && {IMMOBILE}")
+        self.assertEqual(n.evaluer("document.querySelector('#phrase').textContent"), "Marie est la femme d’Auguste Morel")
+        n.cliquer("[aria-label='Branche suivante']")
+        n.attendre(f"document.querySelector('.branches-lien').innerText.includes('Branche 2 sur 2') && ({LIGNE}).startsWith('Anne,Antoine,Auguste,Claudine,Jules,Marie,Noémie,Pierre') && {IMMOBILE}")
+        self.assertIn("Ancêtres communs : Antoine Morel et Claudine", n.evaluer("document.querySelector('.detail-lien').textContent"))
+        self.assertEqual(len(n.evaluer(ETAPES)), 7)
+        n.cliquer("#tout-voir")
+        self.assertFalse(n.evaluer("""(() => { const r = [...document.querySelectorAll('.personne')].map((e) => e.getBoundingClientRect());
+            return r.some((a, i) => r.some((b, j) => i < j && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)); })()"""))
+        n = self.ouvrir_lien("?personne=1-I3&lien=1-I14&de=1940&a=tout")  # hors période : le chemin reste entier
+        n.attendre(f"{LIGNE} === 'Anne,Antoine,Auguste,Henri,Jules,Marie,Noémie,Pierre,Émile' && {IMMOBILE}")
 
     def test_lien_place_vide(self):
-        """Avant que le lien soit complet, la personne 1 peut encore changer ; glisser l'arbre ne choisit personne ; Précédent quitte."""
+        """Avant que le lien soit complet, A peut encore changer ; glisser l'arbre ne choisit personne ; Précédent quitte."""
         n = self.ouvrir_lien()
         n.cliquer("#lier")
-        n.attendre(f"{PLACES} === 'Émile / à choisir*'")
+        n.attendre(f"{PLACES} === 'Émile / ?*'")
         place = "document.querySelector('#blocs').style.transform"
         avant = n.evaluer(place)
-        n.glisser_doigt(120, 700, 260, 760)
+        n.glisser_doigt(520, 700, 660, 760)
         n.attendre(f"{place} !== '{avant}'")
-        self.assertEqual(n.evaluer(PLACES), "Émile / à choisir*")
-        n.cliquer("#place-1")
-        n.attendre(f"{PLACES} === 'Émile* / à choisir'")
-        n.toucher(*n.centre("#vider-place"))  # seule personne du lien : on quitte
-        n.attendre(f"{PLACES} === '' && document.querySelector('#consigne').hidden && document.querySelector('#lier').ariaPressed === 'false'")
-        n.cliquer("#lier")
-        n.cliquer("#place-1")
-        n.attendre(f"{PLACES} === 'Émile* / à choisir'")
+        self.assertEqual(n.evaluer(PLACES), "Émile / ?*")
+        n.evaluer("document.querySelector('.vider').click()")  # plus personne dans les cases, l'arbre reste
+        n.attendre(f"{PLACES} === '?* / ?' && ({FICHE}).includes('Cherchez deux personnes') && {CARTES} > 3")
         n.evaluer(TOUCHER % "1-I1")
-        n.attendre(f"{PLACES} === 'Henri / à choisir*' && document.querySelector('.centrale b').textContent === 'Henri' && {IMMOBILE}")
+        n.attendre(f"{PLACES} === 'Henri / ?*' && document.querySelector('.centrale b').textContent === 'Henri' && {IMMOBILE}")
         n.evaluer(TOUCHER % "1-I2")
         n.attendre(f"{LIGNE} === 'Henri,Jeanne' && {PLACES} === 'Henri / Jeanne' && {IMMOBILE}")
         n.evaluer("history.back()")
-        n.attendre(f"{PLACES} === '' && document.querySelector('.centrale b').textContent === 'Henri' && !document.querySelector('.numero')")
+        n.attendre(f"{PLACES} === '' && document.querySelector('.centrale b').textContent === 'Henri' && !document.querySelector('.lettre')")
 
     def test_lien_telephone(self):
-        """La pastille et la consigne tiennent dans l'arbre, même sur un petit téléphone, et la phrase du lien s'affiche."""
+        """Tout tient dans l'écran, même petit ; toucher une case n'ouvre pas de liste tant que l'on n'écrit pas ; la phrase du lien reste visible."""
         n = self.ouvrir_lien("?personne=1-I6&lien=1-I3", 360, 640)
-        n.attendre("document.querySelector('#phrase')?.offsetHeight > 0 && document.querySelectorAll('.numero').length === 2")
-        n.cliquer("#place-1")
-        n.attendre(f"{CONSIGNE} === 'Touchez quelqu’un, ou cherchez'")
-        n.attendre(n.ANIMATIONS_FINIES)
-        self.assertEqual(n.evaluer("""(() => { const a = document.querySelector('#arbre').getBoundingClientRect();
-            return ['.commandes', '#lien-deux', '#consigne', '#vider-place', '#place-1', '#place-2', '#lier'].filter((s) => { const c = document.querySelector(s).getBoundingClientRect();
-              return !c.width || c.top < a.top || c.left < a.left || c.right > a.right || c.bottom > a.bottom; }); })()"""), [])
-        # la consigne laisse passer l'appui vers la carte qu'elle recouvre, sauf sur « cherchez »
-        self.assertLess(n.evaluer("document.querySelector('#consigne').offsetHeight"), 65)  # deux lignes au plus
-        self.assertEqual(n.evaluer("['#consigne > span', '#chercher-place', '#vider-place'].map((s) => { const c = document.querySelector(s).getBoundingClientRect(); return document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2).closest('#consigne') !== null; })"), [False, True, True])
+        n.attendre("document.querySelector('#phrase')?.offsetHeight > 0 && document.querySelectorAll('.lettre').length === 2")
+        self.assertEqual(self.debordent(n, ["#recherche", "#place-A", "#place-B", "#quitter-lien", "#inverser", ".vider", "#panneau", "#tout-voir, #recadrer", "#ouvrir-legende"]), [])
+        n.toucher(*n.centre("#place-A"))
+        n.attendre(f"{PLACES} === 'Auguste* / Émile'")
+        self.assertFalse(n.evaluer("!!document.querySelector('#trouvees')"))
+        n.evaluer("document.querySelector('#place-A').select()")
+        n.touches(*"HENRI")
+        n.attendre("document.querySelectorAll('#trouvees li').length === 1")
+        n.toucher(*n.centre("#trouvees button"))
+        n.attendre(f"{PLACES} === 'Henri / Émile' && {LIGNE} === 'Henri,Émile' && {IMMOBILE}")
 
-    BRANCHES = "Antoine,Antoine,Anne,Auguste,Henri,Jules,Marie,Noémie,Pierre"  # les deux lignes d'Henri à Antoine, atteint de chaque côté
+    def test_lien_reponse_tardive(self):
+        """Une personne touchée, puis le lien quitté avant la réponse du serveur : il ne se rouvre pas."""
+        n = self.ouvrir_lien("?personne=1-I3&lien=1-I6")
+        n.attendre(f"{PLACES} === 'Émile / Auguste' && {IMMOBILE}")
+        n.evaluer("""(() => { const vrai = window.fetch; window.demandes = 0;
+            window.fetch = (u, o) => String(u).includes('/api/parente') ? vrai(u, o).then((r) => new Promise((f) => setTimeout(() => { window.demandes++; f(r); }, 400))) : vrai(u, o); })()""")
+        n.evaluer(TOUCHER % "1-I4")
+        n.cliquer("#quitter-lien")
+        n.attendre(f"window.demandes >= 2 && {PLACES} === ''")
+        n.evaluer("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        self.assertEqual(n.evaluer("new URLSearchParams(location.search).get('lien')"), None)
+
+    def test_personne_disparue(self):
+        """Une adresse, ou la session, peut désigner quelqu'un qui n'est plus dans les fichiers : on le dit, et l'on revient à la personne par défaut."""
+        for chemin, attendu in (("?personne=9-I9", "Émile"), ("?personne=1-I1&lien=9-I9", "Henri"), ("constellation?personne=9-I9", "Émile"), ("constellation?personne=1-I1&autour=9-I9", "Émile")):
+            n = self.onglet(1280, 860)
+            n.aller(self.adresse + chemin, attendre=f"document.querySelector('#identite h2')?.textContent.startsWith('{attendu}') && document.querySelector('#message.erreur')")
+            self.assertNotIn("9-I9", n.evaluer("location.search"))
+            self.assertTrue(n.evaluer("!!document.querySelector('#accueil')"))
+
+    def debordent(self, n, elements):
+        """Ceux qui sortent de l'écran, ou qu'un autre élément recouvre."""
+        n.attendre(n.ANIMATIONS_FINIES)
+        return n.evaluer("""(%s).filter((s) => { const e = document.querySelector(s), c = e?.getBoundingClientRect(); if (!c?.width) return true;
+            return c.top < 0 || c.left < 0 || c.right > innerWidth || c.bottom > innerHeight || !e.contains(document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2)); })""" % json.dumps(elements))
+
+    BRANCHES = "Anne,Antoine,Auguste,Henri,Jules,Marie,Noémie,Pierre"  # les deux lignes d'Henri à Antoine
     APPARENTES = "document.querySelector('.apparentes')?.innerText.replace(/\\s+/g, ' ') ?? ''"
 
     def test_parents_apparentes(self):
@@ -249,32 +285,36 @@ class Pages(unittest.TestCase):
         n = self.ouvrir("?personne=1-I1")
         n.attendre(f"({self.APPARENTES}).includes('Parents apparentés : 1,56 %')")
         texte = n.evaluer(self.APPARENTES)
-        for attendu in ("Auguste Morel est cousin issu de germains de Marie Fabre.", "Antoine Morel et Claudine", "3 générations au-dessus du père, 3 générations au-dessus de la mère"):
+        for attendu in ("Auguste Morel est cousin au 2e degré de Marie Fabre.", "Antoine Morel et Claudine", "3 générations au-dessus du père, 3 générations au-dessus de la mère"):
             self.assertIn(attendu, texte)
         n.evaluer("document.querySelector('.voir-branches').click()")
         n.attendre(f"location.search.includes('lien=') && ({LIGNE}).split(',').sort().join() === '{self.BRANCHES}'.split(',').sort().join() && {IMMOBILE}")
-        n.attendre("document.querySelector('#phrase')?.textContent === 'Arrière-arrière-petit-fils d’Antoine Morel, par 2 branches.'")
+        n.attendre("document.querySelector('#phrase')?.textContent === 'Antoine est l’arrière-arrière-grand-père d’Henri Morel' && document.querySelector('.detail-lien').textContent === 'En ligne directe, par 2 branches'")
         n.evaluer("history.back()")
         n.attendre(f"!location.search.includes('lien') && {LIGNE} === '' && {IMMOBILE}")
-        n = self.ouvrir("?personne=1-I1&fiche=1")
-        n.attendre("document.querySelector('.fiche')?.innerText.replace(/\\s+/g, ' ').includes('Frères et sœurs : 1, n’a pas dépassé 5 ans Lucien Morel')")
-        self.assertIn("demi-frère par le père", n.evaluer("document.querySelector('.fiche').innerText"))
-        n = self.ouvrir("?personne=1-I3&fiche=1")  # ses parents, non ; son père, oui
-        n.attendre(f"({self.APPARENTES}).includes('Aucun ancêtre commun connu entre ses parents.')")
+        n.evaluer("document.querySelector('.proches').scrollIntoView(); 0")
+        self.assertIn("Fratrie Lucien Morel (par le père)", n.evaluer(FICHE))
+        n = self.ouvrir()  # Émile : ses parents, non ; son père, oui
+        n.attendre(f"({self.APPARENTES}).includes('Consanguinité transmise : 0,78 %')")
+        self.assertNotIn("Aucun ancêtre commun", n.evaluer(self.APPARENTES))  # le volet ne dit que ce qui est
         n.evaluer("document.querySelector('.apparentes summary').click()")
-        self.assertIn("Consanguinité transmise : 0,78 % Celle de ses ancêtres, diluée de moitié à chaque génération.", n.evaluer(self.APPARENTES))
         self.assertIn("1 ancêtre aux parents apparentés Henri Louis Morel : 1,56 %", n.evaluer(self.APPARENTES))
         n.evaluer("document.querySelector('.apparentes details button').click()")
         n.attendre("document.querySelector('#identite h2').textContent.startsWith('Henri')")
-        n = self.ouvrir("?personne=1-I6&fiche=1")  # mère inconnue
+        # la fiche des statistiques, entière, dit aussi qu'il n'y a rien, ou ce qui manque
+        n = self.ouvrir_statistiques("?personne=1-I3&fiche=1")
+        n.attendre(f"({self.APPARENTES}).includes('Aucun ancêtre commun connu entre ses parents.') && ({self.APPARENTES}).includes('Celle de ses ancêtres, diluée de moitié à chaque génération.')")
+        n = self.ouvrir_statistiques("?personne=1-I6&fiche=1")  # mère inconnue
         n.attendre(f"({self.APPARENTES}).includes('Il faudrait connaître ses deux parents.')")
+        n = self.ouvrir_statistiques("?personne=1-I1&fiche=1")
+        n.attendre("document.querySelector('.fiche')?.innerText.replace(/\\s+/g, ' ').includes('Frères et sœurs : 1, n’a pas dépassé 5 ans Lucien Morel')")
 
     def test_parents_apparentes_constellation(self):
         n = self.ouvrir_ciel("?personne=1-I1&autour=1-I1&fiche=1")
         n.attendre("document.querySelector('.voir-branches')")
         avant = self.image(n)
         n.evaluer("document.querySelector('.voir-branches').click()")
-        n.attendre("document.querySelector('#phrase')?.textContent === 'Arrière-arrière-petit-fils d’Antoine Morel, par 2 branches.'")
+        n.attendre("document.querySelector('.detail-lien')?.textContent === 'En ligne directe, par 2 branches'")
         self.assertEqual(n.evaluer("location.pathname"), "/constellation")
         suivi = self.image(n)
         self.assertNotEqual(suivi, avant)
@@ -296,49 +336,60 @@ class Pages(unittest.TestCase):
         n.attendre("location.search.includes('lien=')")
 
     def test_cousins(self):
-        """Bouton « Cousins » : combien à chaque degré, les ajouter, le choix retenu ; absent d'un lien."""
-        n = self.ouvrir("?personne=1-I6")  # Auguste : Marie est issue de germains, et son épouse
+        """Pastille « Cousins » : combien à chaque degré ; un choix les ajoute, referme le menu et se retient ; absente d'un lien."""
+        n = self.ouvrir("?personne=1-I6")  # Auguste : Marie est sa cousine au 2e degré, et son épouse
         marie = "document.querySelectorAll('.personne[data-ref=\"1-I7\"]').length"
         self.assertEqual(n.evaluer(marie), 1)
         n.cliquer("#montrer-cousins")
         n.attendre("document.querySelector('#cousins:popover-open')")
-        self.assertEqual(n.evaluer("[...document.querySelectorAll('#cousins label')].map((l) => l.innerText.trim().replace(/\\s+/g, ' ') + (l.querySelector('input').disabled ? ' -' : ''))"),
-                         ["Aucun", "Germains 0 -", "Issus de germains 1", "3e degré 0 -", "4e degré 0 -", "5e degré 0 -"])
-        n.cliquer("#cousins input[value='2']")
-        n.attendre(f"{marie} === 2 && {IMMOBILE} && {NOMS}.includes('Anne') && {NOMS}.includes('Noémie')")
+        self.assertEqual(n.evaluer("[...document.querySelectorAll('#cousins button')].map((b) => b.innerText.trim().replace(/\\s+/g, ' ') + (b.disabled ? ' -' : ''))"),
+                         ["Aucun", "1er degré 0 -", "2e degré 1", "3e degré 0 -", "4e degré 0 -", "5e degré 0 -"])
+        self.assertTrue(n.evaluer("document.querySelector('#cousins').getBoundingClientRect().left >= document.querySelector('#montrer-cousins').getBoundingClientRect().right"))  # à droite de la pastille
+        n.cliquer("#cousins [data-degre='2']")
+        n.attendre(f"{marie} === 2 && {IMMOBILE} && {NOMS}.includes('Anne') && {NOMS}.includes('Noémie') && !document.querySelector('#cousins:popover-open')")
         self.retenu("cousins", "2")
-        self.assertTrue(n.evaluer("document.querySelector('#cousins').matches(':popover-open') && document.querySelector('#montrer-cousins').matches('.actif')"))
-        n = self.ouvrir("?personne=1-I14")  # Jules : le choix suit, Noémie est sa cousine germaine
+        self.assertEqual(n.evaluer("(() => { const b = document.querySelector('#montrer-cousins'); return [b.innerText.trim(), b.ariaPressed]; })()"), ["Cousins · 2", "true"])
+        n = self.ouvrir("?personne=1-I14")  # Jules : le choix suit, Noémie est sa cousine au 1er degré
         n.attendre(f"{NOMS}.includes('Noémie') && {IMMOBILE}")
         n.evaluer(TOUCHER % "1-I15")  # la toucher la met au centre
         n.attendre(f"document.querySelector('.centrale b').textContent === 'Noémie' && {NOMS}.includes('Jules') && {IMMOBILE}")
         n.evaluer("history.back()")
         n.attendre(f"document.querySelector('.centrale b').textContent === 'Jules' && {IMMOBILE}")
         n.cliquer("#lier")
-        n.attendre("!document.querySelector('#montrer-cousins').offsetHeight")
+        n.attendre("!document.querySelector('#montrer-cousins')")
+
+    def test_mariage_et_fratrie(self):
+        """Les pastilles ajoutent et retirent conjoints et fratrie, et se retiennent."""
+        actives = "['#conjoints', '#fratries'].map((s) => document.querySelector(s).ariaPressed).join()"
+        for pastille, personne, qui in (("#fratries", "1-I10", "Anne"), ("#conjoints", "1-I4", "Paul")):  # sœur de Pierre, mari de Sophie
+            n = self.ouvrir(f"?personne={personne}")
+            presente, avant = f"{NOMS}.includes('{qui}')", n.evaluer(actives)
+            la = n.evaluer(presente)
+            n.cliquer(pastille)
+            n.attendre(f"{presente} === {json.dumps(not la)} && {actives} !== '{avant}' && {IMMOBILE}")
+            n.cliquer(pastille)
+            n.attendre(f"{presente} === {json.dumps(la)} && {actives} === '{avant}' && {IMMOBILE}")
 
     def test_cousins_telephone(self):
         """Un bouton de plus : tous restent dans l'arbre et se touchent, même sur un petit téléphone."""
         n = self.ouvrir("?personne=1-I14&cousins=1", 360, 640)
-        self.assertEqual(n.evaluer("""(() => { const a = document.querySelector('#arbre').getBoundingClientRect();
-            return [...document.querySelectorAll('.commandes button')].filter((b) => b.offsetHeight).filter((b) => { const c = b.getBoundingClientRect(), x = c.left + c.width / 2, y = c.top + c.height / 2;
-              return c.top < a.top || c.left < a.left || c.right > a.right || c.bottom > a.bottom || !b.contains(document.elementFromPoint(x, y)); }).map((b) => b.id); })()"""), [])
+        self.assertEqual(self.debordent(n, ["#chercher", "#lier", "#conjoints", "#fratries", "#montrer-cousins", "#ouvrir-legende", "#accueil", "#tout-voir, #recadrer", "#identite", "#centrale", "#plier", "#plus"]), [])
         n.toucher(*n.centre("#montrer-cousins"))
         n.attendre("document.querySelector('#cousins:popover-open')")
         n.attendre(n.ANIMATIONS_FINIES)
         self.assertTrue(n.evaluer("(() => { const c = document.querySelector('#cousins').getBoundingClientRect(); return c.left >= 0 && c.right <= 360 && c.top >= 0 && c.bottom <= 640; })()"))
-        n.toucher(*n.centre("#cousins input[value='0']"))
+        n.toucher(*n.centre("#cousins [data-degre='0']"))
         n.attendre(f"!{NOMS}.includes('Noémie') && !location.search.includes('cousins') && {IMMOBILE}")
 
     def test_deplacer_et_zoomer(self):
         n = self.ouvrir()
         place = "document.querySelector('#blocs').style.transform"
         avant = n.evaluer(place)
-        n.glisser_doigt(120, 700, 260, 760)
+        n.glisser_doigt(520, 700, 660, 760)
         n.attendre(f"{place} !== '{avant}'")
         deplace = n.evaluer(place)
         self.assertEqual(n.evaluer("document.querySelector('.centrale b').textContent"), "Émile")  # un glissé ne choisit personne
-        n.molette(400, 400, -300)
+        n.molette(700, 400, -300)
         n.attendre(f"{place} !== '{deplace}'")
 
     def test_elan(self):
@@ -352,14 +403,14 @@ class Pages(unittest.TestCase):
         self.assertGreater(xs[-1] - xs[0], 160)  # 120 px sous le doigt, le reste sur l'élan
         self.assertEqual(xs, sorted(xs))
         for x0, x1 in ((60, 200), (200, 60), (200, 60)):  # vers un coin sans carte : la course est raccourcie
-            n.evaluer("document.querySelector('#recadrer').click()")  # sinon le doigt seul, d'un glissé à l'autre, sortirait de l'arbre
+            n.evaluer("document.querySelector('#tout-voir, #recadrer').click()")  # sinon le doigt seul, d'un glissé à l'autre, sortirait de l'arbre
             n.evaluer(f"(async () => {{ {immobile}; }})()")
             n.glisser_doigt(x0, 300, x1, 300 + 2 * (x1 - x0), 60)
             n.evaluer(f"(async () => {{ {immobile}; }})()")
             n.attendre(f"{CARTES} > 0")  # posées juste après l'arrêt
 
         depart = n.evaluer("vues[0][0]")
-        n.evaluer("document.querySelector('#recadrer').click()")  # comme au clavier : pas pris pour la fin du glissé
+        n.evaluer("document.querySelector('#tout-voir, #recadrer').click()")  # comme au clavier : pas pris pour la fin du glissé
         n.attendre(f"Math.abs({VUE}[0] - {depart}) < 1")  # la hauteur dépend du panneau, rempli après le premier dessin
         n.evaluer(f"(async () => {{ {immobile}; }})()")
         avant = n.evaluer("vues.at(-1)[0]")
@@ -401,45 +452,91 @@ class Pages(unittest.TestCase):
         self.assertEqual(n.evaluer("[document.querySelector('.centrale b').textContent, new URLSearchParams(location.search).get('personne')]"), ["Émile", "1-I3"])
 
         avant = n.evaluer(VUE)[2]
-        n.toucher_deux_fois(*n.centre("#zoom-moins"))  # deux appuis sur un bouton restent deux appuis
-        n.attendre(f"Math.abs({VUE}[2] - {avant / 1.69}) < 1e-3")
-        bouton = n.centre("#zoom-plus")
+        n.toucher_deux_fois(*n.centre("#conjoints"))  # deux appuis sur un bouton restent deux appuis
+        n.attendre(f"document.querySelector('#conjoints').ariaPressed === 'true' && {IMMOBILE}")
         n.glisser_doigt(100, 300, 220, 300, 100)
-        n.toucher(*bouton)  # pendant l'élan, un bouton agit
-        n.attendre(f"Math.abs({VUE}[2] - {avant / 1.3}) < 1e-3")
+        n.toucher(*n.centre("#tout-voir, #recadrer"))  # pendant l'élan, un bouton agit
+        n.attendre(f"Math.abs({VUE}[2] - {avant}) > 1e-2")
 
     def test_fiche_et_proches(self):
+        """Volet de la personne : ses proches, puis tout ce que disent les fichiers ; l'étoile en fait la personne par défaut ; replié, il le reste."""
         n = self.ouvrir("?personne=1-I6&fiche=1")
-        n.attendre("document.querySelector('.fiche')")
-        n.cliquer("#centrale")
-        n.attendre("document.querySelector('#message:popover-open')?.textContent.endsWith('est la personne centrale par défaut') && document.querySelector('#centrale').hidden")
+        n.attendre("document.querySelector('#contenu .fiche') && !location.search.includes('fiche')")  # ouverte une fois demandée, sans rester dans l'adresse
+        self.assertEqual(n.evaluer("[...document.querySelectorAll('.proches > *')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())"),
+                         ["Métier", "Cultivateur", "Parents", "Jules Morel", "Mariages", "Rose Blanc Marie Fabre", "Enfants", "avec Rose Blanc : Lucien Morel avec Marie Fabre : Henri Morel", "Fratrie", "Aucune connue"])
+        self.assertEqual(n.evaluer("document.querySelector('.sous-titre').textContent"), "1888 – 1961 · Privas - env. 73 ans")
         texte = n.evaluer("document.querySelector('.fiche').textContent")
-        for attendu in ("12 janvier 1888", "Union avec Rose Blanc", "Union avec Marie Fabre", "Cultivateur", "deuxième ligne, suite", "État civil fictif, vue 12"):
+        for attendu in ("12 janvier 1888", "Mariage avec Rose Blanc", "Mariage avec Marie Fabre", "deuxième ligne, suite", "État civil fictif, vue 12"):
             self.assertIn(attendu, texte)
-        n.evaluer("[...document.querySelectorAll('.proche')].find((e) => e.textContent.includes('Lucien')).click()")
-        n.attendre("document.querySelector('#identite h2').textContent === 'Lucien Morel' && document.querySelector('.fiche')")
+        etoile = "document.querySelector('#centrale').ariaPressed"
+        self.assertEqual(n.evaluer(etoile), "false")
+        n.cliquer("#centrale")
+        n.attendre(f"document.querySelector('#message:popover-open')?.textContent.endsWith('est la personne par défaut') && {etoile} === 'true' && document.querySelector('#phrase').textContent === 'Personne par défaut'")
+        n.evaluer("[...document.querySelectorAll('.proches .lien')].find((e) => e.textContent.includes('Lucien')).click()")
+        n.attendre("document.querySelector('#identite h2').textContent === 'Lucien Morel' && document.querySelector('#phrase')?.textContent.startsWith('Fils d’Auguste')")
+        n.cliquer("#plier")
+        n.attendre(f"!document.querySelector('#contenu') && {n.ANIMATIONS_FINIES}")
+        n.cliquer(".personne[data-ref='1-I6']")
+        n.attendre("document.querySelector('#identite h2').textContent === 'Auguste Morel'")
+        self.assertFalse(n.evaluer("!!document.querySelector('#contenu')"))
+        n.aller(self.adresse, attendre="document.querySelector('#identite h2')")
+        self.assertFalse(n.evaluer("!!document.querySelector('#contenu')"))  # ce navigateur s'en souvient
+        n.evaluer("document.querySelector('.centrale').click()")  # la retoucher la déplie
+        n.attendre("document.querySelector('#contenu')")
 
     def test_recherche_et_theme(self):
-        n = self.ouvrir()
+        """La recherche propose la personne par défaut et les dernières vues, puis ce que l'on écrit ; Échap la referme sans rien changer."""
+        n = self.ouvrir_lien("?personne=1-I1")
         n.cliquer("#chercher")
+        n.attendre("document.querySelector('#trouvees li')?.innerText.includes('Personne par défaut')")
         n.touches(*"BERTHE")
-        n.attendre("document.querySelectorAll('#recherche li').length === 1")
+        n.attendre("document.querySelectorAll('#trouvees li').length === 1 && document.querySelector('#trouvees li').innerText.includes('Berthe')")
         n.touches("\ue007")
-        n.attendre("document.querySelector('.centrale b').textContent === 'Berthe'")
+        n.attendre("document.querySelector('.centrale b').textContent === 'Berthe' && !document.querySelector('#trouvees') && document.querySelector('#chercher').value === 'Berthe Lemoine'")
+        n.cliquer("#chercher")
+        n.attendre("[...document.querySelectorAll('#trouvees li')].some((l) => l.innerText.includes('Henri Louis Morel'))")
+        n.touches("X", "Q", "Z")
+        n.attendre("document.querySelector('#trouvees [role=status]:not([hidden])')?.textContent === 'Personne ne correspond.'")
+        n.touches("\ue00c")
+        n.attendre("!document.querySelector('#trouvees') && document.querySelector('#chercher').value === 'Berthe Lemoine'")
+        n.cliquer("#chercher")
+        n.touches(*"PAUL")  # les personnes de la recherche d'avant ne sont pas proposées pour celle-ci
+        n.attendre("document.querySelector('#recherche > [role=status]').textContent === '1 personne trouvée'")
+        n.touches("\ue004", "\ue004", "\ue004", "\ue004")  # Tab : sortir de la recherche referme sa liste
+        n.attendre("!document.querySelector('#trouvees') && !document.querySelector('#recherche').contains(document.activeElement)")
         avant = n.evaluer("document.documentElement.dataset.theme")
         n.cliquer("#theme")
         self.assertNotEqual(n.evaluer("document.documentElement.dataset.theme"), avant)
         n.cliquer("#theme")
 
     def test_telephone(self):
-        n = self.ouvrir(largeur=390, hauteur=844)
-        self.assertEqual(n.evaluer("[document.documentElement.scrollWidth, document.documentElement.scrollHeight]"), [390, 844])  # aucun défilement
-        n.toucher(*n.centre("#voir-fiche"))
-        n.attendre("document.querySelector('.fiche') && !document.querySelector('#fermer-fiche').hidden")
-        n.toucher(*n.centre("#fermer-fiche"))
-        n.attendre("!document.querySelector('.fiche')")
+        """Dessin plein écran ; la fiche, repliée d'emblée, ne monte jamais au-dessus de 58 % de l'écran ; la légende ouverte prend sa place ; « Plus » mène au reste."""
+        for largeur, hauteur in ((390, 844), (360, 640)):
+            n = self.ouvrir(largeur=largeur, hauteur=hauteur)
+            self.assertEqual(n.evaluer("[document.documentElement.scrollWidth, document.documentElement.scrollHeight]"), [largeur, hauteur])  # aucun défilement
+            n.evaluer("localStorage.removeItem('genealogie-fiche')")
+            n.aller(self.adresse + "?personne=1-I3", attendre=f"{CARTES} > 3 && {IMMOBILE} && document.querySelector('#identite h2')")
+            self.assertFalse(n.evaluer("!!document.querySelector('#contenu')"))
+            n.toucher(*n.centre("#identite"))
+            n.attendre(f"document.querySelector('#contenu .fiche') && {n.ANIMATIONS_FINIES}")
+            haut = "document.querySelector('#feuille').getBoundingClientRect().top / innerHeight"
+            self.assertGreaterEqual(n.evaluer(haut), 0.579)
+            self.assertEqual(self.debordent(n, ["#tout-voir, #recadrer", "#ouvrir-legende", "#plier"]), [])
+            n.toucher(*n.centre("#ouvrir-legende"))
+            n.attendre(f"document.querySelector('#variables') && !document.querySelector('#panneau') && {n.ANIMATIONS_FINIES}")
+            self.assertGreaterEqual(n.evaluer(haut), 0.579)
+            n.toucher(*n.centre("#variable"))
+            n.attendre(f"!document.querySelector('#legende') && document.querySelector('#panneau') && {n.ANIMATIONS_FINIES}")
+            n.toucher(*n.centre("#plier"))
+            n.attendre(f"!document.querySelector('#contenu') && {n.ANIMATIONS_FINIES}")
         n.toucher(*n.centre(".personne[data-ref='1-I2']"))
         n.attendre("document.querySelector('.centrale b').textContent === 'Jeanne'")
+        n.toucher(*n.centre("#plus"))
+        n.attendre("document.querySelector('#menu-plus:popover-open')")
+        self.assertIn("Paramètres et données : à jour", n.evaluer("document.querySelector('#menu-plus').innerText"))
+        self.assertEqual(self.debordent(n, ["#menu-plus a", "#theme"]), [])
+        n.toucher(*n.centre("#menu-plus a"))
+        n.attendre("location.pathname === '/donnees'")
 
     # --- constellation ---
     def ouvrir_ciel(self, parametres="?personne=1-I3&autour=1-I3", largeur=1280, hauteur=860):
@@ -483,7 +580,7 @@ class Pages(unittest.TestCase):
         self.assertNotEqual(self.image(n), depart)
         n.cliquer("[data-sens=ascendants]")
         n.attendre(f"{COMPTE} === '12 ascendants, 5 générations' && {CIEL_PRET}")
-        n.pointer(5, 5)
+        n.pointer(700, 20)
         self.assertEqual(self.image(n), depart)
 
     def test_constellation_choix(self):
@@ -491,30 +588,27 @@ class Pages(unittest.TestCase):
         n = self.ouvrir_ciel("?personne=1-I3")
         depart = self.image(n)
         n.pointer(*self.bulle(n, "1-I1"))
-        n.attendre("document.querySelector('#qui b').textContent.includes('Henri')")   # survol
+        n.attendre("document.querySelector('#qui b')?.textContent.includes('Henri')")   # survol
         self.assertNotEqual(self.image(n), depart)
         n.pointer(*self.bulle(n, "1-I1"), clic=True)
         n.attendre("location.search.includes('personne=1-I1') && location.search.includes('autour=1-I3') && !document.querySelector('#autour').hidden")
-        self.assertEqual(n.evaluer(COMPTE), "12 ascendants, 5 générations")
         dessous = self.image(n)  # souris encore sur la bulle : le lien jusqu'au centre se voit déjà
-        n.pointer(5, 5)
+        n.pointer(700, 20)
+        n.attendre(f"{COMPTE} === '12 ascendants, 5 générations'")
         self.assertEqual(self.image(n), dessous)
         n.evaluer("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))")
         self.assertNotEqual(self.image(n), dessous)
         n.pointer(*self.bulle(n, "1-I1"))  # la survoler suffit à montrer le même lien
         self.assertEqual(self.image(n), dessous)
-        n.pointer(5, 5)
-        n.cliquer("#qui")
-        n.attendre("document.querySelector('#panneau').offsetWidth > 200 && document.querySelector('#phrase')?.textContent.includes('Morel')")
-        n.evaluer("history.back()")
-        n.attendre("!document.querySelector('#panneau').offsetWidth")
+        n.pointer(700, 20)
+        self.assertTrue(n.evaluer("document.querySelector('#identite h2').textContent.startsWith('Henri')"))
         self.assertEqual(n.evaluer("document.querySelector('#autour').textContent.trim()"), "Centrer sur Henri")
         n.cliquer("#autour")
         n.attendre(f"{COMPTE} === '8 ascendants, 4 générations' && document.querySelector('#autour').hidden && {CIEL_PRET}")
         n.evaluer("history.back()")
         n.attendre(f"{COMPTE} === '12 ascendants, 5 générations' && !document.querySelector('#autour').hidden && {CIEL_PRET}")
         n.evaluer("history.back()")
-        n.attendre("document.querySelector('#qui b').textContent.includes('Émile') && document.querySelector('#autour').hidden")
+        n.attendre("document.querySelector('#identite h2').textContent.startsWith('Émile') && document.querySelector('#autour').hidden")
 
     def test_constellation_valeurs(self):
         """De près, à la souris comme au doigt, la valeur qui colore s'écrit dans la bulle ; de loin, ou sans valeur, rien. Un nom long ne déplace pas le dessin."""
@@ -542,6 +636,8 @@ class Pages(unittest.TestCase):
         n = self.ouvrir_ciel("?personne=1-I3")
         hauteur = "document.querySelector('#ciel').clientHeight"  # un nom long ne prend pas une ligne de plus : le dessin bougerait
         avant = n.evaluer(hauteur)
+        n.pointer(*self.bulle(n, "1-I1"))
+        n.attendre("document.querySelector('#qui b')")
         n.evaluer("void (document.querySelector('#qui b').textContent = 'Prénom '.repeat(60))")
         self.assertEqual(n.evaluer(hauteur), avant)
 
@@ -557,43 +653,56 @@ class Pages(unittest.TestCase):
         self.assertEqual(n.evaluer("[document.querySelector('#vide').hidden, document.querySelector('#vide').textContent]"), [False, "Aucun descendant connu pour Sophie Morel"])
 
     def test_lien_et_filtres(self):
-        n = self.ouvrir_ciel("?personne=1-I1&autour=1-I3&fiche=1&lien=1-I4")
-        n.attendre("document.querySelector('#phrase')?.textContent === 'Grand-père de Sophie Morel.'")
-        avec = self.image(n)
-        n.evaluer("[...document.querySelectorAll('.choix-lien button')].find((b) => b.textContent === 'Effacer').click()")
-        n.attendre("!location.search.includes('lien')")
-        self.assertEqual(self.image(n), avec)  # reste le lien au centre, le même : celui de Sophie passe par Émile
-        n.evaluer("[...document.querySelectorAll('.choix-lien button')].at(0).click()")
-        n.touches(*"JEANNE")
-        n.attendre("document.querySelectorAll('#recherche li').length === 1")
-        n.touches("\ue007")
-        n.attendre("document.querySelector('#phrase')?.textContent === 'Conjoint de Jeanne Vasseur.'")
-        self.assertIn("personne=1-I1", n.evaluer("location.search"))
-        # hors période : retirés, sauf les deux personnes du lien ; Auguste et Marie, nés avant 1900, restent
-        self.assertEqual(n.evaluer(COMPTE), "12 ascendants, 5 générations")
-        n.evaluer("(() => { const a = document.querySelector('#filtre-a'); a.value = 1900; a.dispatchEvent(new Event('change')); })()")
-        n.attendre(f"location.search.includes('a=1900') && {COMPTE} === '12 ascendants, 5 générations' && {CIEL_PRET}")
-        n.evaluer("[...document.querySelectorAll('.choix-lien button')].find((b) => b.textContent === 'Effacer').click()")
-        n.attendre(f"{COMPTE} === '11 ascendants, 5 générations' && {CIEL_PRET}")  # Jeanne, née en 1923 ; Henri est la personne choisie
+        """Lien suivi dans la constellation s'il y tient, sinon dans l'arbre ; la période n'en retire pas les étapes ; l'autre écran garde personne, lien et période."""
+        n = self.ouvrir_ciel("?personne=1-I1&autour=1-I3&lien=1-I14")  # d'Henri à Jules : tous deux ascendants d'Émile, déjà au centre
+        n.attendre("document.querySelector('#phrase')?.textContent === 'Jules est le grand-père d’Henri Morel'")
+        suivi = self.image(n)
+        self.assertEqual(n.evaluer("new URLSearchParams(location.search).get('autour')"), "1-I3")
+        n.evaluer("document.querySelectorAll('#etapes button')[1].click()")  # une étape : en évidence, sans changer A ni B
+        n.attendre("document.querySelector('#etapes [aria-current=step] b').textContent === 'Auguste Morel'")
+        self.assertNotEqual(self.image(n), suivi)
+        self.assertEqual(n.evaluer(PLACES), "Henri / Jules")
+        n.evaluer(self.CHAMP % ("#filtre-de", 1900))  # Auguste, mort en 1961, reste ; Jules aussi, pour le lien
+        n.attendre(f"location.search.includes('de=1900') && {CIEL_PRET}")
+        self.image(n)
+        n.cliquer("#quitter-lien")
+        n.attendre(f"!location.search.includes('lien') && {PLACES} === '' && document.querySelector('#identite h2').textContent.startsWith('Henri')")
         n.evaluer("history.back()")
-        n.attendre(f"{COMPTE} === '12 ascendants, 5 générations' && document.querySelector('#phrase')?.textContent === 'Conjoint de Jeanne Vasseur.'")
-        # l'autre écran garde personne, lien et filtres
+        n.attendre(f"{PLACES} === 'Henri / Jules'")
         n.evaluer("document.querySelector('nav a').click()")
-        n.attendre(f"document.querySelectorAll('.numero').length === 2 && {IMMOBILE} && document.querySelector('#phrase')")
-        self.assertEqual(n.evaluer(PLACES), "Jeanne / Henri")
-        n.cliquer("#lier")  # lien quitté : l'arbre d'Henri, avec les filtres
-        n.attendre(f"document.querySelector('.centrale b')?.textContent === 'Henri' && !document.querySelector('.numero') && {IMMOBILE} && "
-                   "document.querySelector('.personne[data-ref=\"1-I6\"]') && !document.querySelector('.personne[data-ref=\"1-I3\"]')")  # Émile, né après 1900, n'est plus là
+        n.attendre(f"location.pathname === '/' && {LETTRES} === 'AHenri,BJules' && {PLACES} === 'Henri / Jules' && {IMMOBILE}")
+        self.assertIn("de=1900", n.evaluer("location.search"))
+        n = self.ouvrir_ciel("?personne=1-I3&lien=1-I4&de=tout")  # Sophie descend d'Émile : c'est d'elle que le lien se voit
+        n.attendre("new URLSearchParams(location.search).get('autour') === '1-I4' && document.querySelector('#phrase')?.textContent === 'Sophie est la fille d’Émile Morel'")
+        n = self.ouvrir_ciel("?personne=1-I1&autour=1-I1")  # beau-père et gendre : deux lignées, donc l'arbre, et on le dit
+        n.cliquer("#lier")
+        n.attendre(f"{PLACES} === 'Émile / Henri'")
+        n.cliquer("#place-A")
+        n.evaluer("document.querySelector('#place-A').select()")
+        n.touches(*"PAUL", "\ue007")  # Entrée avant la réponse du serveur : elle l'attend
+        n.attendre(f"location.pathname === '/' && {LIGNE} === 'Henri,Paul,Sophie,Émile' && {PLACES} === 'Paul / Henri'")
+        self.assertIn("il se montre dans l’arbre", n.evaluer("document.querySelector('#message').textContent"))
+        n.evaluer("document.querySelectorAll('nav a')[1].click()")  # l'onglet, lui, mène bien à la constellation, sans ce lien
+        n.attendre(f"location.pathname === '/constellation' && {CIEL_PRET} && {PLACES} === '' && !location.search.includes('lien')")
+        self.assertIn("il ne se voit que dans l’arbre", n.evaluer("document.querySelector('#message').textContent"))
+        n.evaluer("history.back()")
+        n.attendre(f"location.pathname === '/' && {PLACES} === 'Paul / Henri'")
+        n.evaluer("history.back()")  # Précédent ne piège pas : la constellation d'avant ce lien
+        n.attendre(f"location.pathname === '/constellation' && {PLACES} === 'Émile / Henri' && {CIEL_PRET}")
 
     def test_constellation_gestes_du_doigt(self):
         """Comme dans l'arbre : élan, double appui sans choisir la bulle touchée, second appui maintenu ; un appui seul choisit toujours."""
         n = self.ouvrir_ciel("?personne=1-I3", 390, 844)
         self.bulle(n, "1-I3")  # la vue se fait connaître
-        vue, qui = "[vueCiel.x, vueCiel.y, vueCiel.echelle]", "document.querySelector('#qui b').textContent"
-        depart = n.evaluer(vue)
-        n.glisser_doigt(200, 300, 200, 380, 80)
-        self.image(n)
-        self.assertGreater(n.evaluer(vue)[1] - depart[1], 110)  # 80 px sous le doigt, le reste sur l'élan
+        vue, qui = "[vueCiel.x, vueCiel.y, vueCiel.echelle]", "document.querySelector('#identite h2').textContent"
+        for _ in range(4):  # machine chargée : le lâcher peut arriver plus de 100 ms après le dernier mouvement, comme un doigt arrêté ; on relance
+            depart = n.evaluer(vue)
+            n.glisser_doigt(200, 300, 200, 380, 80)
+            self.image(n)
+            course = n.evaluer(vue)[1] - depart[1]
+            if course != 80:
+                break
+        self.assertGreater(course, 110)  # 80 px sous le doigt, le reste sur l'élan
         n.evaluer("document.querySelector('#accueil').click()")
         self.image(n)
 
@@ -614,17 +723,17 @@ class Pages(unittest.TestCase):
         n.attendre(f"location.search.includes('personne=1-I1') && {qui} !== '{personne}'")
 
     def test_constellation_filtre_sans_recadrer(self):
-        """Une période ou une branche refait le dessin sans toucher à la vue, ni déplacer les branches ; Précédent non plus."""
+        """Une période refait le dessin sans toucher à la vue, ni déplacer les branches ; Précédent non plus. La branche choisie pour la carte ne compte pas ici."""
         n = self.ouvrir_ciel("?personne=1-I3")
         x, y = self.bulle(n, "1-I1")
         n.evaluer("document.querySelector('#ciel').dispatchEvent(new WheelEvent('wheel', { deltaY: 0, cancelable: true }))")
         vue, depart = "[vueCiel.x, vueCiel.y, vueCiel.echelle, vueCiel.angle]", n.evaluer(COMPTE)
         avant = n.evaluer(vue)
-        n.evaluer(self.CHAMP % ("#filtres [name=branche]", "1"))
+        n.evaluer(self.CHAMP % ("#filtre-de", "1890"))
         n.attendre(f"{COMPTE} !== '{depart}' && {CIEL_PRET}")
         self.assertEqual(n.evaluer(vue), avant)
         n.pointer(x, y)
-        n.attendre("document.querySelector('#qui b').textContent.includes('Henri')")  # toujours sous la souris
+        n.attendre("document.querySelector('#qui b')?.textContent.includes('Henri')")  # toujours sous la souris
         n.evaluer("history.back()")
         n.attendre(f"{COMPTE} === '{depart}' && {CIEL_PRET} && !document.querySelector('#ciel').classList.contains('calcul')")
         self.image(n)
@@ -632,6 +741,7 @@ class Pages(unittest.TestCase):
         n.glisser_doigt(*self.piste(n, "de"), *self.piste(n, "a"))
         n.attendre(f"{COMPTE} !== '{depart}' && {CIEL_PRET}")
         self.assertEqual(n.evaluer(vue), avant)
+        self.assertEqual(self.ouvrir_ciel("?personne=1-I3&de=tout&a=tout&branche=2").evaluer(COMPTE), depart)
 
     def test_constellation_telephone(self):
         n = self.ouvrir_ciel("?personne=1-I3&autour=1-I3", 390, 844)
@@ -687,11 +797,11 @@ class Pages(unittest.TestCase):
         return n.evaluer(f"(() => {{ const b = document.querySelector('.piste > .{partie}').getBoundingClientRect(); return [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2)]; }})()")
 
     def test_frise_en_colonne(self):
-        """Téléphone tenu droit : toute la hauteur à gauche, le plus ancien en haut ; les personnes hors période quittent la page."""
+        """Téléphone : toute la hauteur à gauche, 40 pixels, le plus ancien en haut ; les personnes hors période quittent la page."""
         n = self.ouvrir("?personne=1-I3", 390, 844)
         self.assertEqual(n.evaluer("[document.documentElement.scrollWidth, document.documentElement.scrollHeight]"), [390, 844])
         self.assertEqual(n.evaluer("""(() => { const [f, e, a] = ['#frise', '#ecran', '#arbre'].map((s) => document.querySelector(s).getBoundingClientRect());
-            return [f.left, f.width, f.height === e.height, a.left >= f.right, document.querySelector('#filtre-de').offsetWidth]; })()"""), [0, 48, True, True, 0])
+            return [f.left, f.width, f.height === innerHeight, a.left >= f.right, document.querySelector('#filtre-de').offsetWidth, document.elementFromPoint(46, 400).className]; })()"""), [0, 40, True, True, 0, "piste"])  # 48 à toucher
         n.cliquer("#tout-voir")
         n.attendre(f"{NOMS}.includes('Antoine') && {NOMS}.includes('Sophie') && {IMMOBILE}")
         # la fin, tirée vers le haut : Sophie (1976) puis Émile disparaissent sous le doigt ; un seul Précédent défait le geste
@@ -718,7 +828,7 @@ class Pages(unittest.TestCase):
         for page, pret in (("constellation", CIEL_PRET), ("carte", "document.querySelector('#carte')?.dataset.pret"), ("statistiques", CARTES_PRETES)):
             n.evaluer(f"document.querySelector('nav a[href*={page}]').click()")
             n.attendre(f"location.pathname.endsWith('{page}') && {pret}")
-            self.assertEqual(n.evaluer(f"[...{self.PERIODE}.map(Number), document.querySelector('#frise').offsetWidth, document.querySelector('#frise').offsetHeight === document.querySelector('#ecran').offsetHeight, document.documentElement.scrollWidth]"), [*apres, 48, True, 390])
+            self.assertEqual(n.evaluer(f"[...{self.PERIODE}.map(Number), document.querySelector('#frise').offsetWidth, document.querySelector('#frise').offsetHeight === document.querySelector('#ecran').offsetHeight, document.documentElement.scrollWidth]"), [*apres, 40, True, 390])
 
     def test_frise_clavier_et_champs(self):
         n = self.ouvrir("?personne=1-I3")
@@ -733,8 +843,8 @@ class Pages(unittest.TestCase):
         n.evaluer(self.CHAMP % ("#filtre-de", 1900))
         n.evaluer(self.CHAMP % ("#filtre-a", 1850))  # bornes croisées : l'autre suit
         n.attendre(f"{self.PERIODE}.join() === '1850,1850' && {IMMOBILE} && {CARTES} < 6")
-        n.cliquer("#filtrer")
-        n.cliquer("#sans-filtre")
+        n.evaluer(self.CHAMP % ("#filtre-de", ""))
+        n.evaluer(self.CHAMP % ("#filtre-a", ""))
         n.attendre(f"{self.PERIODE}.join() === 'tout,tout' && {CARTES} > 6 && {IMMOBILE}")
 
     def test_frise_etendue(self):
@@ -807,7 +917,11 @@ class Pages(unittest.TestCase):
 
     # --- couleurs, tailles, rotation ---
     def choisir_couleur(self, n, variable):
-        n.evaluer(f"(() => {{ const s = document.querySelector('select[aria-label^=Colorer]'); s.value = '{variable}'; s.onchange(); }})()")
+        """Par le volet de la légende, ouvert s'il ne l'est pas."""
+        n.evaluer("document.querySelector('#variables') ? 0 : (document.querySelector('#ouvrir-legende, #variable').click(), 0)")
+        n.attendre("document.querySelector('#variables')")
+        n.evaluer(f"document.querySelector('[data-variable={variable}]').click()")
+        n.attendre(f"document.querySelector('[data-variable={variable}]').ariaPressed === 'true'")
 
     def retenu(self, cle, valeur):
         for _ in range(50):
@@ -820,23 +934,23 @@ class Pages(unittest.TestCase):
         """La couleur dit la variable choisie, la même dans l'arbre et la constellation, et se retrouve à l'ouverture suivante."""
         n = self.ouvrir()
         teintes = "Object.fromEntries([...document.querySelectorAll('.personne[data-ref]')].map((e) => [e.dataset.ref, e.style.getPropertyValue('--teinte')]))"
-        legende = "[...document.querySelectorAll('.legende li')].map((e) => e.textContent)"
-        self.assertEqual(n.evaluer(legende), ["Morel", "Vasseur", "Fabre", "Lemoine", "Sophie", "Proches"])
+        legende = "[...document.querySelectorAll('#couleurs li')].map((e) => e.textContent)"
+        self.assertEqual(n.evaluer(legende), ["Morel", "Vasseur", "Fabre", "Lemoine", "Sophie"])  # seulement les couleurs présentes
         branches = n.evaluer(teintes)
         self.assertNotIn(branches["1-I4"], {t for ref, t in branches.items() if ref != "1-I4"} - {branches.get("1-I5")})  # une fille : une couleur, celle aussi de son mari
         self.assertEqual(branches["1-I6"], branches["1-I1"])  # le père et son père
         self.assertNotEqual(branches["1-I7"], branches["1-I1"])  # sa mère a la sienne
         self.choisir_couleur(n, "duree")
-        self.assertEqual(n.evaluer("[document.querySelectorAll('.degrade i').length > 1, document.querySelectorAll('.puce.creuse').length]"), [True, 1])
+        self.assertEqual(n.evaluer("[document.querySelectorAll('.echelle i').length > 1, document.querySelectorAll('#couleurs .puce').length, document.querySelector('#variable b').textContent]"), [True, 0, "Durée de vie"])
         durees = n.evaluer(teintes)
         self.assertTrue(durees["1-I1"].startswith("rgb("), durees)
         self.assertTrue(n.evaluer("document.querySelector(\".personne[data-ref='1-I14']\").matches('.sans-valeur')"))
         self.retenu("coloration", "duree")
         self.choisir_couleur(n, "consanguinite")  # Henri seul a des parents apparentés
-        n.attendre("document.querySelector('.degrade')?.innerText.includes('1,56') && document.querySelector('.legende').innerText.includes('Aucune connue')")
+        n.attendre("document.querySelector('.echelle')?.innerText.includes('1,56')")
         self.assertEqual(n.evaluer("[...document.querySelectorAll('.personne[data-ref]:not(.sans-valeur, .centrale)')].map((e) => e.dataset.ref)"), ["1-I1"])
         self.choisir_couleur(n, "transmise")  # et ses descendants, Émile au centre et Sophie, chacun moitié moins
-        n.attendre("document.querySelector('.degrade')?.innerText.includes('0,39')")
+        n.attendre("document.querySelector('.echelle')?.innerText.includes('0,39')")
         self.assertEqual(n.evaluer("[...document.querySelectorAll('.personne[data-ref]:not(.sans-valeur, .centrale)')].map((e) => e.dataset.ref).sort()"), ["1-I1", "1-I4"])
         self.retenu("coloration", "transmise")
         self.choisir_couleur(n, "duree")
@@ -845,11 +959,11 @@ class Pages(unittest.TestCase):
         n.attendre(f"document.documentElement.dataset.theme === 'sombre' && ({teintes})['1-I1'] !== ''")
         n.cliquer("#theme")
         n = self.ouvrir_ciel("?personne=1-I3")
-        self.assertEqual(n.evaluer("document.querySelector('.entete-ciel select').value"), "duree")
+        self.assertEqual(n.evaluer("document.querySelector('#variable b').textContent"), "Durée de vie")
         depart = self.image(n)
         self.choisir_couleur(n, "generation")
         self.assertNotEqual(self.image(n), depart)
-        bornes = "(() => { const i = [...document.querySelectorAll('.legende .degrade i')].map((e) => e.textContent); return [i[0], i.at(-1)]; })()"
+        bornes = "(() => { const i = [...document.querySelectorAll('.echelle i')].map((e) => e.textContent); return [i[0], i.at(-1)]; })()"
         self.assertEqual(n.evaluer(bornes), ["0", "5"])
 
     def test_arbre_valeurs(self):
@@ -899,28 +1013,39 @@ class Pages(unittest.TestCase):
         n.cliquer(f".palettes:popover-open [data-palette={palette}]")
         n.attendre("!document.querySelector('.palettes:popover-open')")
 
+    def regler_palette(self, n, palette):
+        """Par le pignon du volet de la légende."""
+        n.evaluer("document.querySelector('#palettes') ? 0 : (document.querySelector('#regler-palette').click(), 0)")
+        n.attendre("document.querySelector('#palettes')")
+        n.evaluer(f"document.querySelector('#palettes [data-palette={palette}]').click()")
+        n.attendre(f"document.querySelector('#palettes [data-palette={palette}]').ariaPressed === 'true'")
+
     def test_palettes(self):
-        """Toucher la légende propose des dégradés pour un nombre, des palettes pour des catégories ; le choix change le dessin et se retrouve ailleurs."""
+        """Le pignon propose des dégradés pour un nombre, des palettes pour des catégories ; le choix change le dessin et se retrouve ailleurs."""
         n = self.ouvrir()
         teinte = "document.querySelector(\".personne[data-ref='1-I1']\").style.getPropertyValue('--teinte')"
-        choix = "[...document.querySelectorAll('.palettes button')].map((b) => b.textContent + (b.ariaPressed === 'true' ? ' *' : ''))"
+        choix = "[...document.querySelectorAll('#palettes button')].map((b) => b.ariaLabel + (b.ariaPressed === 'true' ? ' *' : ''))"
         origine = n.evaluer(teinte)
-        self.choisir_palette(n, "set1")
+        self.regler_palette(n, "set1")
         self.assertNotEqual(n.evaluer(teinte), origine)
-        self.assertEqual(n.evaluer(choix), ["D’origine *", "Jet", "Paired", "Set1"])
+        self.assertEqual(n.evaluer(choix), ["D’origine", "Jet", "Paired", "Set1 *"])
+        self.assertFalse(n.evaluer("!!document.querySelector('#variables')"))  # l'un ou l'autre
         self.retenu("palette", "set1")
+        self.choisir_couleur(n, "domaine")  # ses sept couleurs sont fixes
+        self.assertFalse(n.evaluer("!!document.querySelector('#regler-palette')"))
         self.choisir_couleur(n, "duree")
         depart = n.evaluer(teinte)
-        self.choisir_palette(n, "pubu")
+        self.regler_palette(n, "pubu")
         self.assertNotEqual(n.evaluer(teinte), depart)
-        self.assertEqual(n.evaluer(choix), ["YlOrRd *", "Jet", "PuBu", "YlGn", "Oranges"])
+        self.assertEqual(n.evaluer(choix), ["YlOrRd", "Jet", "PuBu *", "YlGn", "Oranges"])
         self.retenu("degrade", "pubu")
         n = self.ouvrir_ciel("?personne=1-I3", 390, 844)
         depart = self.image(n)
-        self.choisir_palette(n, "jet")
+        n.toucher(*n.centre("#ouvrir-legende"))
+        n.attendre("document.querySelector('#variables')")
+        self.assertTrue(n.evaluer("(() => { const c = document.querySelector('#variables [aria-pressed=true]').getBoundingClientRect(); return c.left >= 40 && c.right <= innerWidth; })()"))  # la ligne s'ouvre sur la variable choisie
+        self.regler_palette(n, "jet")
         self.assertNotEqual(self.image(n), depart)
-        n.cliquer(".legende button")
-        self.assertTrue(n.evaluer("(() => { const r = document.querySelector('.palettes').getBoundingClientRect(); return r.left >= 0 && r.right <= 390 && r.top >= 0 && r.bottom <= 844 && r.height > 200; })()"))
 
     def test_statistiques_activites(self):
         """Toucher une aire liste les personnes de ce domaine et de cette période ; au clavier, toute la période ; la légende change les couleurs."""
@@ -937,21 +1062,6 @@ class Pages(unittest.TestCase):
         self.choisir_palette(n, "paired", "#activites .legende")
         self.assertNotEqual(n.evaluer("document.querySelector('#activites .aire').getAttribute('fill')"), depart)
 
-    def test_tailles(self):
-        """Les réglettes changent le dessin et sont retenues ; « Tailles d'origine » les remet."""
-        n = self.ouvrir_ciel("?personne=1-I3")
-        depart = self.image(n)
-        n.cliquer("[popovertarget=affichage]")
-        n.evaluer("(() => { const c = document.querySelectorAll('#tailles input')[1]; c.value = 100; c.oninput(); })()")
-        self.assertEqual(n.evaluer("document.querySelector('#tailles output').textContent"), "6 à 100")
-        self.retenu("bulle_max", 100)
-        n.evaluer("(() => { const c = document.querySelectorAll('#tailles input')[1]; c.value = 8; c.oninput(); document.querySelectorAll('#tailles input')[0].value = 40; document.querySelectorAll('#tailles input')[0].oninput(); })()")
-        self.assertEqual(n.evaluer("document.querySelector('#tailles output').textContent"), "10 à 12")  # chacune s'arrête au bout de sa réglette
-        self.assertNotEqual(self.image(n), depart)
-        n.cliquer("#tailles-initiales")
-        self.retenu("bulle_max", None)
-        self.assertEqual(n.evaluer("document.querySelector('#tailles output').textContent"), "6 à 62")
-
     def test_rotation(self):
         """Deux doigts font tourner autour de leur milieu, clic droit à la souris ; la boussole redresse, au trait près ; l'angle est retenu."""
         n = self.ouvrir_ciel("?personne=1-I3")
@@ -959,7 +1069,7 @@ class Pages(unittest.TestCase):
         droit = self.image(n)
         n = self.ouvrir_ciel("?personne=1-I3", 390, 844)
         self.bulle(n, "1-I3")
-        angle, cachee = "Math.round(vueCiel.angle * 180 / Math.PI)", "document.querySelector('#boussole').hidden"
+        angle, cachee = "Math.round(vueCiel.angle * 180 / Math.PI)", "!document.querySelector('#boussole')"
         n.pincer(200, 400, 120, 200, tour=5)  # sous le seuil : zoom seul
         self.assertEqual(n.evaluer(f"[{angle}, {cachee}]"), [0, True])
         n.pincer(200, 400, 160, 160, tour=80)
@@ -1299,19 +1409,40 @@ class Pages(unittest.TestCase):
         self.assertEqual(n.evaluer(etat), [False, False, 0])
 
     def test_volet_telephone(self):
-        """La fiche descend avant de se fermer ; deux appuis ne la font descendre qu'une fois ; elle se rouvre en place."""
-        n = self.ouvrir(largeur=390, hauteur=844)
-        n.toucher(*n.centre("#voir-fiche"))
-        n.attendre(f"document.querySelector('#panneau').matches('.ouvert') && {n.ANIMATIONS_FINIES}")
+        """La fiche de la carte et des statistiques descend avant de se fermer ; deux appuis ne la font descendre qu'une fois ; elle se rouvre en place."""
+        n = self.ouvrir_statistiques("?personne=1-I6&fiche=1", 390, 844)
+        n.attendre(f"document.querySelector('#panneau.ouvert .fiche') && {n.ANIMATIONS_FINIES}")
         haut = "document.querySelector('#panneau').getBoundingClientRect().top"
         pose = n.evaluer(haut)
         self.assertEqual(n.evaluer("""(() => { const b = document.querySelector('#fermer-fiche'); b.click(); b.click();
             return [document.querySelector('#panneau').getAnimations().filter((a) => a.id === 'sortie').length, !!document.querySelector('.fiche')]; })()"""), [1, True])
-        n.attendre("!document.querySelector('.fiche') && !document.querySelector('#panneau').getAnimations().length")
-        self.assertNotIn("fiche", n.evaluer("location.search"))
-        n.toucher(*n.centre("#voir-fiche"))
+        n.attendre("!document.querySelector('.fiche') && !location.search.includes('fiche')")
+        n.evaluer("history.back()")
         n.attendre(f"document.querySelector('.fiche') && {n.ANIMATIONS_FINIES}")
         self.assertEqual(n.evaluer(haut), pose)
+        self.assertEqual(self.debordent(n, ["#barre-basse a[href^='/?']", "#plus"]), [])  # les onglets restent sous la fiche
+
+    def test_bannieres_etroites(self):
+        """Téléphone étroit : aucune page ne dépasse en largeur."""
+        for chemin, pret in (("donnees", "document.querySelector('.fichier')"), ("lieux", "document.querySelector('.maplibregl-canvas')"), ("regroupements?domaine=metiers", "document.querySelector('.ecriture')"),
+                             ("carte?de=tout&a=tout", "document.querySelector('.maplibregl-canvas')"), ("statistiques", "document.querySelector('#cartes')?.dataset.pret")):
+            n = self.onglet(360, 640)
+            n.aller(self.adresse + chemin, attendre=pret)
+            self.assertEqual(n.evaluer("[document.documentElement.scrollWidth, [...document.querySelectorAll('.barre > *')].filter((e) => e.getBoundingClientRect().right > innerWidth).map((e) => e.id || e.tagName)]"), [360, []], chemin)
+
+    def test_replis_des_volets(self):
+        """Fiche et légende se déplient et se replient en mouvement, sur ordinateur comme au téléphone ; un repli laisse les boutons au-dessus de la feuille."""
+        for largeur, hauteur in ((1280, 860), (390, 844)):
+            n = self.ouvrir(largeur=largeur, hauteur=hauteur)
+            n.attendre(n.ANIMATIONS_FINIES)
+            replis = n.evaluer("document.querySelector('#contenu') ? 1 : 0")
+            hauteurs = n.evaluer("""(async () => { const p = document.querySelector('#panneau'), lues = [p.offsetHeight]; document.querySelector('#plier').click();
+                const [m] = p.getAnimations(); m.pause(); m.currentTime = 125; lues.push(p.offsetHeight); m.play(); await m.finished; lues.push(p.offsetHeight); return lues; })()""")
+            self.assertTrue(min(hauteurs[0], hauteurs[2]) < hauteurs[1] < max(hauteurs[0], hauteurs[2]), hauteurs)
+            self.assertEqual(hauteurs[0] > hauteurs[2], bool(replis))
+            self.assertEqual(n.evaluer("(() => { document.querySelector('#ouvrir-legende, #variable').click(); return document.getAnimations().filter((a) => a.effect.target.matches('#legende, #feuille')).length; })()"), 1)
+            n.attendre(f"document.querySelector('#variables') && {n.ANIMATIONS_FINIES}")
+            self.assertEqual(self.debordent(n, ["#tout-voir, #recadrer", "#accueil"]), [])
 
     def test_arbre_departs(self):
         """Deux choix rapprochés : aucune carte ni aucun lien partant ne reste."""
@@ -1322,7 +1453,7 @@ class Pages(unittest.TestCase):
         n.attendre(f"document.querySelector('.centrale b').textContent === 'Auguste' && {IMMOBILE} && !document.querySelector('.partante')")
         refs = n.evaluer("[...document.querySelectorAll('.personne:not(.inconnue)')].map((e) => e.dataset.ref)")
         self.assertTrue(all(refs))
-        n.evaluer("document.querySelector('#recadrer').click()")
+        n.evaluer("document.querySelector('#tout-voir, #recadrer').click()")
         self.assertEqual(n.evaluer("document.querySelectorAll('.partante').length"), 0)
 
     def test_balayage(self):
@@ -1348,8 +1479,8 @@ class Pages(unittest.TestCase):
             window.matchMedia = (q) => (q.includes('reduced-motion') ? { matches: true, addEventListener() {} } : vraie(q)); }"""})
         n.aller(self.adresse + "?personne=1-I6&fiche=1", attendre="document.querySelector('.fiche details')")
         self.addCleanup(lambda: self.assertEqual(n.erreurs(), []))
-        self.assertEqual(n.evaluer("""(() => { const d = document.querySelector('.fiche details'), b = document.querySelector('#fermer-fiche'); d.firstChild.click(); const ouvert = d.open;
-            b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); b.click(); return [ouvert, document.querySelectorAll('.onde').length, !!document.querySelector('.fiche')]; })()"""), [True, 0, False])
+        self.assertEqual(n.evaluer("""(() => { const d = document.querySelector('.fiche details'), b = document.querySelector('#plier'); d.firstChild.click(); const ouvert = d.open;
+            document.querySelector('#accueil').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); b.click(); return [ouvert, document.querySelectorAll('.onde').length, !!document.querySelector('.fiche')]; })()"""), [True, 0, False])
         n.evaluer("document.querySelector('.personne:not(.centrale):not(.inconnue)').click()")
         n.attendre("document.querySelector('.centrale b').textContent !== 'Auguste'")
         self.assertEqual(n.evaluer("document.querySelectorAll('.partante').length"), 0)

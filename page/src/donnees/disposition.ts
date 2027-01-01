@@ -13,15 +13,16 @@ export interface Mesures { l: number; h: number; ecart: number }
 export interface Options { garde?: (p: PersonneLiee) => boolean; conjoints: boolean; fratries: boolean; carte: Mesures & { centrale: number }; pas: number; proches: number[] }
 export interface Carte {
   cle: string; personne: PersonneLiee | null; generation: number; rangee: number; x: number; y: number; l: number; h: number; cote: string; role?: string; places: number;
-  suite?: Carte; centrale?: boolean; accolee?: boolean; numero?: number;
+  suite?: Carte; centrale?: boolean; accolee?: boolean; lettre?: string;  // A ou B, aux deux bouts d'un lien
   collateral?: boolean;  // un cousin, ou qui mène à lui
   relais?: boolean; depart?: Depart; sautees?: number;  // un relais n'est jamais dessiné
   passage?: boolean;     // un relais que le lien traverse de haut en bas, entre deux cartes de la rangée
 }
 interface Depart { haut: Carte; dx: number }
-export interface Lien { cle: string; haut: Carte; dx: number; bas: Carte; de: PersonneLiee | null; sautees: number }
-export interface Disposition { cartes: Carte[]; liens: Lien[]; cadre: Cadre; proche: Cadre; large?: Cadre; chemin?: Chemin }
-export interface Chemin { cartes: Set<string>; liens: Set<string> }
+export interface Lien { cle: string; haut: Carte; dx: number; bas: Carte; de: PersonneLiee | null; sautees: number; union?: boolean }  // union : deux conjoints que leurs cartes ne montrent pas côte à côte
+export interface Couple { un: Carte; deux: Carte; nombre: number | null }  // nombre : d'enfants qu'ils ont eus ensemble, null s'il n'est pas connu ici
+export interface Disposition { cartes: Carte[]; liens: Lien[]; couples: Couple[]; cadre: Cadre; proche: Cadre; chemin?: Chemin }
+export interface Chemin { cartes: Set<string>; liens: Set<string>; etapes: string[] }  // un lien à suivre (donnees/itineraire.ts) : des clés
 interface Groupe extends Depart { enfants: PersonneLiee[] }
 interface Bloc { cartes: Carte[]; attaches: Groupe[] }
 interface Fil { enfant: Ascendant; famille: Famille; carte: Carte }  // d'un enfant (sa carte, ou le dernier passage) vers ses parents
@@ -36,13 +37,13 @@ const PAS_MAX = 600;
 const CROCHET = 16;         // au-dessus d'une fratrie dont les parents ne sont pas montrés : d'où partent les pointillés qui la réunissent
 
 /* options : { conjoints, fratries, carte: { l, h, centrale (largeur), ecart }, pas (hauteur d'une génération), proches: [ascendantes, descendantes] }
-   → { cartes, liens, cadre (tout l'arbre), proche (générations proches) }
+   → { cartes, liens, couples, cadre (tout l'arbre), proche (générations proches) }
    carte : { cle, personne (null : parent inconnu), generation (négative au-dessus), x, y (milieu), l, h, cote ('', gauche, milieu, droite), role, places,
      collateral, suite (carte ou relais voisin en direction du centre), centrale (personne mise en avant), accolee (conjoint d'un descendant) }
    lien : { cle, haut, dx, bas, de, sautees } : du bas de la carte `haut`, à `dx` de son milieu, au haut de la carte `bas`, à la couleur de la personne
      `de` ; `sautees` : générations écartées entre les deux, 0 pour un lien direct */
 export function disposer(centre: PersonneLiee, options: Options): Disposition {
-  const { carte, pas } = options, { cartes, poser, relier, finir } = feuille(carte), largeurRelais = 2 * carte.ecart;
+  const { carte, pas } = options, couples: Couple[] = [], { cartes, poser, relier, finir } = feuille(carte), largeurRelais = 2 * carte.ecart;
   const poses: Collateral[] = [], places = new Map<Noeud, Carte>(), { racine, places: ascendants } = reunirAscendance(centre);
   const centrale = poser(centre, 0, 0, 0, { l: carte.centrale, centrale: true, rangee: 0 });
   const cartesDe = new Map([[racine, centrale]]), departs = new Map<Ascendant, { couple: Depart; pere?: Carte; mere?: Carte }>();  // enfant → ses parents montrés
@@ -52,7 +53,7 @@ export function disposer(centre: PersonneLiee, options: Options): Disposition {
   if (options.fratries) placerFratrie(haut, bas);
   relierCollateraux();
   const [ascendantes, descendantes] = options.proches;
-  return { ...finir(), proche: cadre(cartes.filter((c) => !c.collateral && !c.relais && c.rangee >= -ascendantes && c.rangee <= descendantes)) };
+  return { ...finir(), couples, proche: cadre(cartes.filter((c) => !c.collateral && !c.relais && c.rangee >= -ascendantes && c.rangee <= descendantes)) };
 
   // --- ascendants : renvoie d'où part le lien vers les enfants des parents de la personne centrale, { haut, dx }, ou null ---
   function monter(): Depart | null {
@@ -120,6 +121,7 @@ export function disposer(centre: PersonneLiee, options: Options): Disposition {
     const carteDe = (union: Union, k: number) => posees[cellules.findIndex((c) => (union.deux[k] ? c.ascendant === union.deux[k] : union.deux[k] === null && !c.ascendant && c.union === union))];
     if (!posees[0].relais) for (const union of fil.famille.unions) {
       const [pere, mere] = [0, 1].map((k) => carteDe(union, k)), couple = depart(union, pere, mere);
+      if (pere?.personne && mere?.personne) couples.push({ un: pere, deux: mere, nombre: union.enfants[0].personne.portee ?? null });
       for (const enfant of union.enfants) {
         departs.set(enfant, { couple, pere, mere });
         if (!enfant.personne.relais) relier(couple.haut, couple.dx, siens.find((f) => f.enfant === enfant)!.carte, 0, enfant.personne);
@@ -260,6 +262,7 @@ export function disposer(centre: PersonneLiee, options: Options): Disposition {
     const bloc = [sienne, ...conjoints.values()];
     if (sens < 0) bloc.reverse();
     if (bloc.length > 1) for (const [k, c] of bloc.entries()) c.cote = k === 0 ? 'gauche' : k === bloc.length - 1 ? 'droite' : 'milieu';
+    for (const { conjoint, nombre } of p.couples ?? []) if (conjoints.has(conjoint)) couples.push({ un: sienne, deux: conjoints.get(conjoint)!, nombre });
     const attaches = dejaVue(sienne) ? [] : (p.couples ?? []).filter((c) => c.enfants.length).map(({ conjoint, enfants }) => {
       const sa = conjoints.get(conjoint);
       if (!sa) return { haut: sienne, dx: 0, enfants };
@@ -288,7 +291,7 @@ export function disposer(centre: PersonneLiee, options: Options): Disposition {
 }
 
 // Cartes et liens d'un dessin, avec leurs clés : une personne à plusieurs places (implexe) a une carte pour chacune.
-export function feuille(carte: Mesures) {
+function feuille(carte: Mesures) {
   const cartes: Carte[] = [], liens: Lien[] = [], vues = new Map<PersonneLiee, number>();
   return {
     cartes,
@@ -312,7 +315,7 @@ export function feuille(carte: Mesures) {
 }
 
 // Mari à gauche, femme à droite.
-const aGauche = (p: PersonneLiee) => p.sexe === 'F';
+export const aGauche = (p: PersonneLiee) => p.sexe === 'F';
 
 // La même personne plus près du centre sur la même ligne : boucle dans les données, à ne pas suivre.
 function dejaVue(c: Carte) {

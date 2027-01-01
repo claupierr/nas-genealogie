@@ -24,7 +24,7 @@ interface Lien { points: Point[]; bouts: [number, number] }                  // 
 const RAYON_NOM = 5;        // pixels : en deçà, une bulle ne porte pas de nom
 const RAYON_DETAIL = 2;     // en deçà : pas de contour
 const ECHELLE_DATES = 0.7;  // à partir de laquelle dates et profession s'écrivent sous le nom
-const ECHELLE_VALEURS = 1.5;  // à partir de laquelle le nombre qui colore s'écrit dans la bulle, si elle y tient
+const ECHELLE_VALEURS = 1;  // à partir de laquelle le nombre qui colore s'écrit dans la bulle, si elle y tient
 const VALEUR = { petite: 12, grande: 24, part: 0.4, bord: 7 };  // taille du texte en pixels, selon le rayon ; place libre au bord
 const LETTRES = 30;         // d'une profession, au plus
 const ESTOMPE = 0.13;

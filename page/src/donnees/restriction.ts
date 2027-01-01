@@ -35,7 +35,7 @@ export function restreindre(centre: PersonneLiee, garde: (p: PersonneLiee) => bo
     copies.set(p, copie);
     if (p.parents) copie.parents = p.parents.map((q) => (!q ? q : mene(q, 'parents') ? copier(q) : undefined));
     if (p.couples) {
-      copie.couples = p.couples.map(({ conjoint, enfants }) => ({ conjoint: !copie.relais && conjoint && montree(conjoint) ? copier(conjoint) : null,
+      copie.couples = p.couples.map(({ conjoint, enfants, nombre }) => ({ nombre, conjoint: !copie.relais && conjoint && montree(conjoint) ? copier(conjoint) : null,
         enfants: enfants.filter((e) => mene(e, 'couples')).map(copier) }));
     }
     if (p.fratrie) copie.fratrie = p.fratrie.filter(montree).map(copier);

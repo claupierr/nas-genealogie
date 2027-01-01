@@ -11,13 +11,14 @@ export function signaler(texte: string, erreur = false) {
   minuterie = setTimeout(() => boite.hidePopover(), erreur ? 9000 : 5000);
 }
 
-// Fait cette action ; si elle échoue, dit pourquoi à l'écran. Rend vrai si elle a abouti.
-export async function tenter(action: () => unknown) {
+// Fait cette action ; si elle échoue, dit pourquoi à l'écran, puis appelle surEchec. Rend vrai si elle a abouti.
+export async function tenter(action: () => unknown, surEchec?: (erreur: Error) => void) {
   try {
     await action();
     return true;
   } catch (erreur) {
     signaler((erreur as Error).message, true);
+    surEchec?.(erreur as Error);
     return false;
   }
 }

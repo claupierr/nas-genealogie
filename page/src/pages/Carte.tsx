@@ -50,7 +50,7 @@ function useRalenti<T>(valeur: T, enGeste: boolean) {
 }
 
 export default function Carte() {
-  const { etat, modifierEtat, chercherPersonne } = useEcran({ surPersonne: (ref) => choisir(ref) }), telephone = useMedia(TELEPHONE);
+  const { etat, modifierEtat, chercherPersonne } = useEcran((ref) => choisir(ref)), telephone = useMedia(TELEPHONE);
   const personne = useParametre('personne'), ref = useParametre('parcours') === 'non' ? null : personne, cle = useParametre('lieu'), perimetre = useParametre('perimetre') ?? (telephone ? 'directe' : 'famille');
   // sans choix : la lignée directe sur téléphone, toute la famille sur ordinateur ; une lignée garde sa personne de départ : en choisir une autre sur la carte ne la change pas
   const demandee = useParametre('autour'), autour = [...SENS, 'lignee'].includes(perimetre) ? demandee ?? personne ?? etat.centrale : null;
@@ -117,7 +117,7 @@ export default function Carte() {
     return listerTrajets(donnees!.trajets.filter((t) => faitRetenu(t.personne.branche, t.annee, f)), donnees!.sites, choisir);
   }
 
-  const fiche = ref && !groupe ? vu?.personne ?? null : null, lien = useParente(fiche, etat.centrale), { distance_min } = etat.reglages;
+  const fiche = ref && !groupe ? vu?.personne ?? null : null, lien = useParente(fiche, etat.centrale, useParametre('lien')), { distance_min } = etat.reglages;
   const regler = (distance: string) => tenter(async () => {
     modifierEtat({ reglages: await envoyer<Reglages>('PATCH', '/api/reglages', { distance_min: Number(distance) }) });
     setGroupe(null);

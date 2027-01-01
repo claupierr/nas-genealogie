@@ -69,14 +69,14 @@ Après un changement dans `.env` (à créer à côté de `docker-compose.yml`, m
 
 | Écran | Contenu |
 |---|---|
-| **Arbre** | tous les ancêtres et tous les descendants d'une personne ; ses cousins de la même génération, jusqu'au 5e degré ; lien entre deux personnes, par toutes les branches qui les relient ; parents apparentés et coefficient de consanguinité ; fiche complète avec sources et notes |
-| **Constellation** | graphe des ascendants ou des descendants, tracé comme un plan de métro : traits coudés à 0, 45 ou 90°, bulles selon la taille de chaque lignée ; se déplace, se zoome et se tourne |
+| **Arbre** | tous les ancêtres et tous les descendants d'une personne, sur tout l'écran ; à la demande, conjoints, fratrie et cousins jusqu'au 5e degré ; lien entre deux personnes, étape par étape, par chaque branche qui les relie ; parents apparentés et coefficient de consanguinité ; fiche complète avec sources et notes |
+| **Constellation** | graphe des ascendants ou des descendants, tracé comme un plan de métro : traits coudés à 0, 45 ou 90°, bulles selon la taille de chaque lignée ; se déplace, se zoome et se tourne ; choisir un ancêtre montre toutes les lignées qui y mènent |
 | **Carte** | déplacements attestés d'une commune à l'autre ; naissances et décès de chaque lieu ; lieux douteux à vérifier |
 | **Statistiques** | la lignée d'une personne ou toute la base : prénoms, noms, métiers, lieux ; évolution de l'âge au décès, de l'âge au mariage, du nombre d'enfants, de la mortalité infantile et des domaines d'activité ; chaque nombre ouvre la liste des personnes comptées |
 | **Gestion des données** | fichiers et branches, personnes communes, incohérences à corriger dans votre logiciel, réglages |
 
 Une **période**, réglée par une barre toujours visible, décide de ce que montrent les quatre écrans. Arbre et constellation se colorent au choix :
-branche familiale, génération, domaine d'activité, durée de vie, âge au mariage, nombre d'enfants, taille de la fratrie, et nombre de ceux qui y ont dépassé 5 ans, consanguinité ou consanguinité transmise par les ancêtres ; toucher la légende change de palette. Vos réglages vous suivent d'un appareil à l'autre.
+branche familiale, génération, domaine d'activité, durée de vie, âge au mariage, nombre d'enfants, taille de la fratrie, et nombre de ceux qui y ont dépassé 5 ans, consanguinité ou consanguinité transmise par les ancêtres ; le pignon de la légende change de palette. Vos réglages vous suivent d'un appareil à l'autre.
 
 ![Constellation des ascendants, colorés par branche familiale](docs/constellation.png)
 

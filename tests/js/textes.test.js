@@ -1,7 +1,8 @@
 // Noms et dates (noyau/format.ts), réunion et désaccords des événements (donnees/evenements.ts).
 import assert from 'node:assert/strict';
-import { direDemi, direFratrie } from '../../page/src/donnees/fiche.ts';
+import { direAge, direDemi, direFratrie } from '../../page/src/donnees/fiche.ts';
 import { annees, direMetier, naissance, nomPropre, pourcentage, vie } from '../../page/src/noyau/format.ts';
+import { direLien } from '../../page/src/donnees/parente.ts';
 import { desaccords, metiers, ordonner, reunir } from '../../page/src/donnees/evenements.ts';
 
 const p = (plus) => ({ sexe: 'F', naissance: 1750, signe_naissance: '', lieu_naissance: '', deces: null, signe_deces: '', deces_connu: false, vivant: false, ...plus });
@@ -56,4 +57,23 @@ Deno.test('fratrie : combien, et combien ont dépassé 5 ans ; demi-frères par 
   assert.deepEqual([[7, 4], [7, 1], [7, 7], [7, 0], [1, 1], [1, 0]].map(([n, s]) => direFratrie(n, s)),
     ['7, dont 4 ont dépassé 5 ans', '7, dont 1 a dépassé 5 ans', '7, tous ont dépassé 5 ans', '7, aucun n’a dépassé 5 ans', '1, a dépassé 5 ans', '1, n’a pas dépassé 5 ans']);
   assert.deepEqual([['F', 0], ['F', 1], ['M', 2]].map(([sexe, communs]) => direDemi({ sexe, communs })), ['', 'demi-sœur par le père', 'demi-frère par la mère']);
+});
+
+Deno.test('âge : exact au jour près si les deux dates le disent, sinon « env. » ; rien sur une borne ou une estimation', () => {
+  const de = (ne, mort, plus = {}) => p({ naissance: Number(ne.slice(-4)), deces: mort && Number(mort.slice(-4)), evenements: [e({ date: ne, ordre: plus.ne ?? '' }), ...(mort ? [e({ type: 'DEAT', date: mort, ordre: plus.mort ?? '' })] : [])], ...plus });
+  const jours = { ne: '1750-06-15', mort: '1801-06-14' };
+  assert.equal(direAge(de('15 juin 1750', '14 juin 1801', jours)), '50 ans');
+  assert.equal(direAge(de('15 juin 1750', '15 juin 1801', { ...jours, mort: '1801-06-15' })), '51 ans');
+  assert.equal(direAge(de('1750', '14 juin 1801', jours)), 'env. 51 ans');
+  assert.equal(direAge(de('1er mars 1750', '2 mars 1750', { ne: '1750-03-01', mort: '1750-03-02' })), 'moins d’un an');
+  assert.equal(direAge(de('15 juin 1990', null, { ne: '1990-06-15', vivant: true }), '2027-01-01'), '36 ans');
+  assert.equal(direAge(de('1750', null)), null);
+  for (const signe of ['av', 'ap', 'est']) assert.equal(direAge(de('1750', '1801', { signe_naissance: signe })), null);
+});
+
+Deno.test('lien : ce que l’une est pour l’autre, avec son article', () => {
+  const b = { sexe: 'F', prenoms: 'Marie Anne', nom: 'FABRE' }, a = { sexe: 'M', prenoms: 'Paul', nom: 'BLANC' }, rose = { sexe: 'F', prenoms: 'Rose', nom: 'IDE' };
+  assert.equal(direLien(b, { etapes: [{ lien: 'femme', personne: a }, { lien: 'cousin', personne: rose }] }), 'Marie est la femme de Paul Blanc, cousin de Rose Ide');
+  assert.equal(direLien(b, { etapes: [{ lien: 'arrière-grand-mère', personne: a }] }), 'Marie est l’arrière-grand-mère de Paul Blanc');
+  assert.equal(direLien(a, { etapes: [{ lien: 'mari', personne: b }] }), 'Paul est le mari de Marie Fabre');
 });

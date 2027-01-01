@@ -1,8 +1,8 @@
-// Frise de la période, toujours visible : une ligne en bas de l'écran (année de début, piste à deux poignées, année de fin), ou, au téléphone tenu
-// droit, une colonne à gauche où les années s'écrivent dans les poignées, la plus ancienne en haut. Rien au-dessus. Le bouton règle ce que couvre la barre.
+// Frise de la période, toujours visible : une ligne en bas de l'écran (année de début, piste à deux poignées, année de fin), ou, au téléphone,
+// une colonne à gauche où les années s'écrivent dans les poignées, la plus ancienne en haut. Rien au-dessus. Le bouton règle ce que couvre la barre.
 import type { ComponentProps, CSSProperties, ReactNode } from 'react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { TELEPHONE_DROIT, apercevoir, changerAdresse, lireRetenue } from '../noyau/adresse.ts';
+import { TELEPHONE, apercevoir, changerAdresse, lireRetenue } from '../noyau/adresse.ts';
 import { useDernier, useMedia, useParametre, useSession } from '../noyau/crochets.ts';
 import type { Etat } from '../noyau/modeles.ts';
 import { retenir, session } from '../noyau/session.ts';
@@ -32,7 +32,7 @@ export function ramenerPeriode(annees: EtendueConnue) {
 
 // Enfants de #ecran, avec la frise à sa place : en colonne, elle quitte sa ligne (`frise` donné à children) pour prendre toute la hauteur de l'écran.
 export function AvecFrise({ children, ...reste }: ComponentProps<typeof Frise> & { children: (frise: ReactNode) => ReactNode }) {
-  const enColonne = useMedia(TELEPHONE_DROIT), frise = <Frise {...reste} />;
+  const enColonne = useMedia(TELEPHONE), frise = <Frise {...reste} />;
   return <>{enColonne && frise}{children(enColonne ? null : frise)}</>;
 }
 
@@ -40,7 +40,7 @@ export function AvecFrise({ children, ...reste }: ComponentProps<typeof Frise> &
 export interface Repere { annee: number; titre: string }
 export function Frise({ annees: connues, en: Balise = 'div', repere, ...reste }: { annees: EtendueConnue; en?: 'div' | 'section'; repere?: Repere | null; className?: string; 'aria-label': string }) {
   const barre = { de: lireEntier(useSession('barre_de')), a: lireEntier(useSession('barre_a')) }, annees = anneesDe(connues), echelle = lireEchelle(barre, annees);
-  const enColonne = useMedia(TELEPHONE_DROIT), periode = { de: lireEntier(useParametre('de', true)), a: lireEntier(useParametre('a', true)) };
+  const enColonne = useMedia(TELEPHONE), periode = { de: lireEntier(useParametre('de', true)), a: lireEntier(useParametre('a', true)) };
   const [debut, fin] = etendue(periode, echelle), menus = choixBarre(barre, annees);
   const retenue = [useParametre('de'), useParametre('a')].join();
   useLayoutEffect(() => ramenerPeriode(connues), [connues, retenue]);  // Précédent a pu en rétablir une qui n'y tient plus

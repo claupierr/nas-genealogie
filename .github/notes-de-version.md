@@ -1,5 +1,17 @@
 **Windows 10 ou 11** : télécharger `Genealogie-Windows.zip`, l'extraire (clic droit, « Extraire tout… »), puis double-cliquer sur « Lancer Genealogie ». Mode d'emploi dans `LISEZ-MOI.txt`.
 
+## Nouveautés de la v3.0.0
+
+- **Arbre et constellation sur tout l'écran**, comme une carte routière : recherche en haut à gauche, fiche dans un volet qui se replie, légende en bas, quelques boutons ronds à droite.
+- **Fiche** : d'abord l'essentiel (métier, parents, mariages, enfants, fratrie), puis toutes les informations. L'étoile fait de quelqu'un la personne par défaut ; l'étoile bleue y ramène.
+- **Lien entre deux personnes** : deux cases, A et B, à remplir par la recherche ou dans l'arbre. Le chemin ressort en couleur dans l'arbre de A, qui reste visible en gris. Le volet énumère les étapes ; en toucher une la montre dans le dessin. Une branche à la fois quand il y en a plusieurs.
+- **Mariage, Fratrie, Cousins** : trois boutons sous la recherche ajoutent ou retirent ces personnes.
+- **Couleurs** : toutes les variables en boutons, la palette derrière le pignon. La légende ne montre que les couleurs présentes.
+- **Enfants par couple** : un seul nombre par couple, à cheval sur les deux cartes.
+- **Constellation** : le dessin ne change pas ; les nombres s'écrivent dans les bulles dès 100 % de zoom. Les tailles des bulles et des traits ne se règlent plus.
+- **Téléphone** : les onglets passent en bas de l'écran ; « Plus » ouvre la gestion des données et le thème. La fiche ne couvre jamais l'arbre.
+- **Filtre par fichier** : il ne concerne plus que la carte et les statistiques.
+
 ## Nouveautés de la v2.6.0
 
 - **Statistiques** : les graphes d'évolution portent sur 50 ans glissants, avec un point tous les 10 ans, au lieu de périodes de 25 ans. Là où il y a peu de personnes, la courbe est en tirets. Les onglets « Par période » et les listes vont de 50 ans en 50 ans.

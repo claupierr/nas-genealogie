@@ -247,6 +247,8 @@ mod tests {
             "CREATE TABLE meta (cle TEXT, valeur TEXT);
              CREATE TABLE couples (id INTEGER, pere INTEGER, mere INTEGER, annee INTEGER);
              CREATE TABLE filiations (couple INTEGER, enfant INTEGER, rang INTEGER);
+             CREATE TABLE unions (id INTEGER, couple INTEGER);
+             CREATE TABLE evenements (union_id INTEGER, type TEXT);
              INSERT INTO couples VALUES (1, 2, 3, 1800);
              INSERT INTO filiations VALUES (1, 4, 0);",
         )

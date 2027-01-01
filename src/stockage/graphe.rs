@@ -13,6 +13,8 @@ pub struct Couple {
     pub enfants: Vec<Id>,
     /// De l'union.
     pub annee: Option<i64>,
+    /// Un mariage, un contrat ou un divorce est enregistré ; sinon, ils ne sont que « conjoints ».
+    pub maries: bool,
 }
 
 impl Couple {
@@ -70,10 +72,11 @@ pub struct Graphe {
 impl Graphe {
     pub fn lire(connexion: &Connection) -> Resultat<Self> {
         let mut g = Self { couples: Table::default(), origine: Table::default(), unions: Table::default() };
-        let mut demande = connexion.prepare("SELECT id, pere, mere, annee FROM couples ORDER BY annee IS NULL, annee, id")?;
+        let mut demande = connexion.prepare("SELECT id, pere, mere, annee, id IN (SELECT couple FROM unions WHERE id IN (SELECT union_id FROM evenements WHERE type IN ('MARR', 'MARC', 'DIV')))
+             FROM couples ORDER BY annee IS NULL, annee, id")?;
         let mut lignes = demande.query([])?;
         while let Some(l) = lignes.next()? {
-            let (id, couple) = (l.get(0)?, Couple { pere: l.get(1)?, mere: l.get(2)?, enfants: Vec::new(), annee: l.get(3)? });
+            let (id, couple) = (l.get(0)?, Couple { pere: l.get(1)?, mere: l.get(2)?, enfants: Vec::new(), annee: l.get(3)?, maries: l.get(4)? });
             for p in couple.parents() {
                 g.unions.entry(p).or_default().push(id);
             }
@@ -109,6 +112,11 @@ impl Graphe {
 
     pub fn conjoints(&self, p: Id) -> impl Iterator<Item = Id> {
         self.unions(p).flat_map(|(_, c)| c.parents()).filter(move |x| *x != p)
+    }
+
+    /// Leur mariage est enregistré.
+    pub fn maries(&self, a: Id, b: Id) -> bool {
+        self.unions(a).any(|(_, c)| c.maries && c.conjoint_de(a) == Some(b))
     }
 
     /// Ancêtre → nombre de générations le plus court, la personne elle-même comprise (0), de proche en proche.
@@ -189,7 +197,7 @@ pub mod essais {
         let connu = |p: Id| Some(p).filter(|p| *p != 0);
         let mut g = Graphe { couples: Table::default(), origine: Table::default(), unions: Table::default() };
         for (k, (pere, mere, enfants)) in (1..).zip(couples) {
-            let couple = Couple { pere: connu(*pere), mere: connu(*mere), enfants: enfants.to_vec(), annee: None };
+            let couple = Couple { pere: connu(*pere), mere: connu(*mere), enfants: enfants.to_vec(), annee: None, maries: true };
             for p in couple.parents() {
                 g.unions.entry(p).or_default().push(k);
             }

@@ -1,7 +1,7 @@
-// Lien de parenté en toutes lettres : « Cousin germain de Louis Morel », « Conjointe de Paul Blanc, frère de Rose Blanc ».
+// Lien de parenté en toutes lettres : « Cousin de Louis Morel », « Femme de Paul Blanc, cousin de Rose Blanc ».
 import type { Branche, Consanguinite, Parente, Personne } from '../noyau/modeles.ts';
 import { lire } from '../noyau/api.ts';
-import { nombre, nomCourt, pluriel } from '../noyau/format.ts';
+import { nombre, nomCourt, pluriel, prenom } from '../noyau/format.ts';
 
 // { etapes, chemin (personnes, de la première à la seconde ; vide sans lien), sang, branches (tous leurs liens de sang, du plus proche au plus lointain), total }
 export const chargerParente = (un: string, deux: string) => lire<Parente>(`/api/parente?de=${encodeURIComponent(un)}&a=${encodeURIComponent(deux)}`);
@@ -14,7 +14,7 @@ const majuscule = (texte: string) => texte[0].toUpperCase() + texte.slice(1);
 const LIENS_DITS = 3;  // différents, dans une phrase
 const parBranches = (n: number) => (n > 1 ? ` (${n} branches)` : '');
 
-// « cousin germain », « cousin germain (2 branches) et cousin au 4e degré » : tous les liens de sang, du plus proche au plus lointain.
+// « cousin », « cousin (2 branches) et cousin au 4e degré » : tous les liens de sang, du plus proche au plus lointain.
 export function direBranches(branches: Branche[], total = branches.length) {
   const liens = [...Map.groupBy(branches, (b) => b.lien)].map(([lien, siennes]) => ({ texte: lien.replaceAll("'", '’') + parBranches(siennes.length), n: siennes.length }));
   const dits = liens.slice(0, LIENS_DITS), reste = total - dits.reduce((somme, l) => somme + l.n, 0), textes = [...dits.map((l) => l.texte), ...(reste ? [reste > 1 ? `${nombre(reste)} autres liens` : '1 autre lien'] : [])];
@@ -35,9 +35,17 @@ export function generations([min, max]: [number, number], qui: 'du père' | 'de 
   return `${min === max ? pluriel(max, 'génération') : `${min} à ${max} générations`} au-dessus ${qui}`;
 }
 
+const suiteDe = (etapes: Parente['etapes']) => etapes.map((e) => `${e.lien} ${de(nomCourt(e.personne))}`).join(', ').replaceAll("'", '’');
+
+// « Marie est la femme de Paul Blanc, cousin de Rose Blanc ». etapes : ce que cette personne est pour l'autre.
+export function direLien(personne: Pick<Personne, 'sexe' | 'prenoms' | 'nom'>, { etapes }: Pick<Parente, 'etapes'>) {
+  const suite = suiteDe(etapes), article = /^[aeiouyéèê]/i.test(suite) ? 'l’' : personne.sexe === 'F' ? 'la ' : 'le ';
+  return `${prenom(personne)} est ${article}${suite}`;
+}
+
 export function phraseDuLien(personne: Pick<Personne, 'sexe'>, { etapes, sang, branches = [], total = 0 }: Pick<Parente, 'etapes' | 'sang'> & Partial<Pick<Parente, 'branches' | 'total'>>) {
   if (!etapes.length) return 'Aucun lien connu dans les fichiers.';
-  const phrase = majuscule(etapes.map((e) => `${e.lien} ${de(nomCourt(e.personne))}`).join(', ')).replaceAll("'", '’');
+  const phrase = majuscule(suiteDe(etapes));
   if (sang) return `${phrase}. Aussi parent${personne.sexe === 'F' ? 'e' : ''} par le sang : ${branches.length ? direBranches(branches, total) : sang.replaceAll("'", '’')}.`;
   if (total < 2 || etapes.length > 1) return `${phrase}.`;
   // le premier lien vient d'être dit : combien de branches le portent, puis les autres

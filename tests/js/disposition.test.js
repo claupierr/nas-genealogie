@@ -215,12 +215,13 @@ Deno.test('ranger : à leur place s’ils ne se gênent pas, sinon groupés auto
 });
 
 Deno.test('réponse du serveur : les rangs deviennent des personnes', () => {
-  const c = lireSablier({ champs: ['ref'], personnes: [['c'], ['a'], ['x'], ['e'], ['f']], parents: [[0, 1, null], [1, null, null]], couples: [[0, 2, [3]], [0, null, []]], fratrie: [4] });
-  assert.deepEqual([c.parents[0].ref, c.parents[1], c.couples[0].conjoint.ref, c.couples[0].enfants[0].ref, c.couples[1], c.fratrie[0].ref], ['a', null, 'x', 'e', { conjoint: null, enfants: [] }, 'f']);
+  const c = lireSablier({ champs: ['ref'], personnes: [['c'], ['a'], ['x'], ['e'], ['f']], parents: [[0, 1, null], [1, null, null]], portees: [2, 3], couples: [[0, 2, [3]], [0, null, []]], fratrie: [4] });
+  assert.deepEqual([c.parents[0].ref, c.parents[1], c.couples[0].conjoint.ref, c.couples[0].enfants[0].ref, c.couples[1], c.fratrie[0].ref], ['a', null, 'x', 'e', { conjoint: null, enfants: [], nombre: 0 }, 'f']);
+  assert.deepEqual([c.portee, c.parents[0].portee, c.couples[0].nombre], [2, 3, 1]);  // enfants de ses parents ensemble ; les siens avec ce conjoint
 });
 
 Deno.test('réponse du serveur : les cousins, avec ceux qui y mènent', () => {
-  const recu = { champs: ['ref'], personnes: [['c'], ['a'], ['o'], ['k']], parents: [[0, 1, null]], couples: [], fratrie: [], cousins: { nombres: [1, 0, 0, 0, 0], fratries: [[1, 1, 0, [[2, [[3, []]]]]]] } };
+  const recu = { champs: ['ref'], personnes: [['c'], ['a'], ['o'], ['k']], parents: [[0, 1, null]], portees: [1], couples: [], fratrie: [], cousins: { nombres: [1, 0, 0, 0, 0], fratries: [[1, 1, 0, [[2, [[3, []]]]]]] } };
   const { nombres, fratries: [f] } = lireSablier(recu).cousins;
   assert.deepEqual([nombres[0], f.ascendant.ref, f.generation, f.communs, f.membres[0].personne.ref, f.membres[0].enfants[0].personne.ref], [1, 'a', 1, 0, 'o', 'k']);
 });

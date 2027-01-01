@@ -3,8 +3,9 @@ import type { PersonneLiee, Reglages } from '../noyau/modeles.ts';
 import type { Pose } from '../noyau/repere.ts';
 import { TELEPHONE } from '../noyau/adresse.ts';
 import { placeDans, vueSur } from '../noyau/repere.ts';
-import type { Coloration, Lignee } from '../donnees/coloration.ts';
+import type { Coloration } from '../donnees/coloration.ts';
 import type { Cadre, Disposition, Options } from '../donnees/disposition.ts';
+import type { Marges } from '../gestes/vue.ts';
 import { Vue } from '../gestes/vue.ts';
 import { animer, arreterAnimation } from './animation.ts';
 import { DessinArbre, LISIBLE } from './arbre.ts';
@@ -13,10 +14,11 @@ const ECHELLE_MIN = 0.45;  // à l'ouverture, jamais moins : en deçà, les cart
 const ECHELLE_LECTURE = 0.8;
 const MARGE = 8;
 
-// lien : c'est le lien entre deux personnes ; centre : personne toujours montrée ; cousins : combien à chaque degré, sauf pour un lien ; avis : à dire à l'ouverture
-export interface ArbreCharge { cle: string; centre?: string; lien: boolean; lignee: Lignee; cousins?: number[]; placer: (o: Options) => Disposition; avis: string }
+// placer : ce qu'il y a à dessiner, selon les filtres et les réglages ; lien : on y suit le lien entre deux personnes
+export interface ArbreCharge { lien: boolean; placer: (o: Options) => Disposition }
 type Garde = (p: PersonneLiee) => boolean;
-export interface Affichage { arbre: ArbreCharge; garde: Garde; reglages: Reglages; coloration: Coloration }
+export interface Affichage { arbre: ArbreCharge; garde: Garde; reglages: Pick<Reglages, 'conjoints' | 'fratries'>; coloration: Coloration }
+type But = 'centre' | 'tout' | string;  // ou la clé d'une carte
 
 export class SceneArbre {
   vue: Vue;
@@ -26,10 +28,18 @@ export class SceneArbre {
   #largeur: number;
   #hauteur: number;
   #guet: ResizeObserver;
+  #but: But | null = null;  // ce que montre la vue ; null dès qu'on la déplace
+  #mienne = false;          // la vue bouge parce que la scène la mène
+  #enCours = false;         // des cartes glissent, et la vue avec elles
+  #vue = '';                // zone libre du dernier cadrage
 
-  constructor(public cadre: HTMLElement, canvas: HTMLCanvasElement, blocs: HTMLElement, surChoix: (ref: string) => void) {
-    this.vue = new Vue(cadre, () => { cadre.classList.toggle('de-loin', this.vue.echelle < LISIBLE); this.dessin.demander(); }, { min: 0.15, max: 2.5 },
-      { selecteur: '#dessin, #blocs', visible: (v: Pose) => this.dessin.visible(v) });
+  // marges() : ce que les volets recouvrent ; surBut(but) : ce que la vue montre vient de changer
+  constructor(public cadre: HTMLElement, canvas: HTMLCanvasElement, blocs: HTMLElement, marges: () => Marges, surChoix: (ref: string) => void, public surBut: (but: But | null) => void) {
+    this.vue = new Vue(cadre, () => {
+      cadre.classList.toggle('de-loin', this.vue.echelle < LISIBLE);
+      this.dessin.demander();
+      if (!this.#mienne) this.#viser(null);
+    }, { min: 0.15, max: 2.5 }, { selecteur: '#dessin, #blocs', visible: (v: Pose) => this.dessin.visible(v) }, false, marges);
     this.dessin = new DessinArbre(canvas, blocs, this.vue, surChoix);
     this.dessin.dimensionner();
     [this.#largeur, this.#hauteur] = [cadre.clientWidth, cadre.clientHeight];
@@ -38,7 +48,7 @@ export class SceneArbre {
     // Vues de loin, les cartes ne sont pas des boutons : l'appui rapproche de l'endroit touché.
     cadre.addEventListener('click', (e) => {
       const place = this.vue.echelle < LISIBLE && this.disposition && e.target === canvas && this.dessin.proche(...placeDans(cadre, e));
-      if (place) this.#aller(vueSur([place.x, place.y], [cadre.clientWidth / 2, cadre.clientHeight / 2], ECHELLE_LECTURE, 0));
+      if (place) this.#aller(place.carte.cle);
     });
   }
 
@@ -49,12 +59,22 @@ export class SceneArbre {
     arreterAnimation();
   }
 
-  // recadrer : près de la personne centrale ; sinon la vue ne bouge que si plus personne n'y serait.
+  // recadrer : près de la personne centrale, ou tout le lien ; sinon la vue ne bouge que si plus personne n'y serait.
   montrer(affichage: Affichage, recadrer: boolean) {
     const { arbre, garde, coloration } = this.affichage = affichage, disposition = this.disposition = arbre.placer(this.#options());
     this.vue.zoom.min = Math.min(0.15, this.#echellePour(disposition.cadre));
-    this.dessin.montrer(disposition, { coloration, garde, chemin: disposition.chemin ?? null },
-      recadrer || !this.dessin.verrait(disposition) ? this.vue.trajet(this.#presDuCentre()) : () => {});
+    let suivre = (_: number) => {};
+    if (recadrer || !this.dessin.verrait(disposition)) {
+      this.#viser('centre');
+      suivre = this.#mener('centre');
+    }
+    this.#enCours = true;
+    this.dessin.montrer(disposition, { coloration, garde, chemin: disposition.chemin ?? null }, (k) => {
+      suivre(k);
+      if (k < 1) return;
+      this.#enCours = false;
+      this.revoir();
+    });
   }
 
   colorer(coloration: Coloration) {
@@ -71,39 +91,81 @@ export class SceneArbre {
   }
 
   zoomer(facteur: number) { this.vue.zoomer(facteur); }
-  recadrer() { if (this.disposition) this.#aller(this.#presDuCentre()); }
-  toutVoir() { if (this.disposition) this.#aller(this.#cadrage(this.disposition.cadre, 0)); }
+  recadrer() { this.#aller('centre'); }
+  toutVoir() { this.#aller('tout'); }
 
-  #aller(but: Omit<Pose, 'angle'>) { animer(this.vue.trajet(but)); }
+  // Étape d'un lien : mise en évidence, et amenée au milieu.
+  montrerEtape(k: number | null) {
+    const cle = k === null ? null : this.disposition?.chemin?.etapes[k] ?? null;
+    this.dessin.designer(cle);
+    if (cle) this.#aller(cle);
+  }
+
+  // Les volets ont changé de taille : le dessin s'y recadre tant que personne ne l'a déplacé.
+  revoir() {
+    if (!this.disposition || !this.#but || this.#enCours || this.#vue === this.#zone()) return;
+    this.#mener(this.#but)(1);
+  }
+
+  #viser(but: But | null) {
+    if (this.#but === but) return;
+    this.#but = but;
+    this.surBut(but);
+  }
+
+  #zone() { return Object.values(this.vue.zone()).join(); }
+
+  #aller(but: But) {
+    if (!this.disposition) return;
+    if (this.#enCours) this.dessin.arriver();  // une animation à la fois : celle des cartes s'achève d'un coup
+    this.#enCours = false;
+    this.#viser(but);
+    animer(this.#mener(but));
+  }
+
+  // Trajet vers ce but, mené par la scène.
+  #mener(but: But) {
+    const aller = this.vue.trajet(this.#cadrage(but));
+    this.#vue = this.#zone();
+    return (k: number) => {
+      this.#mienne = true;
+      aller(k);
+      this.#mienne = false;
+    };
+  }
 
   #options(): Options {
     const { garde, reglages: { conjoints, fratries } } = this.affichage!, petit = TELEPHONE.matches, proches = petit ? [2, 2] : [3, 2];
     const carte = petit ? { l: 86, h: 58, centrale: 116, ecart: 8 } : { l: 104, h: 62, centrale: 134, ecart: 12 };
-    const pas = (this.cadre.clientHeight - carte.h - 60) / (proches[0] + proches[1]);
+    const pas = (this.cadre.clientHeight - this.vue.marges().h - carte.h - 60) / (proches[0] + proches[1]);
     return { garde, conjoints, fratries, carte, pas: Math.min(carte.h + 74, Math.max(carte.h + 50, pas)), proches };
   }
 
   #echellePour({ x1, x2, y1, y2 }: Cadre) {
-    return Math.min(1, (this.cadre.clientWidth - 2 * MARGE) / (x2 - x1), (this.cadre.clientHeight - 2 * MARGE) / (y2 - y1));
+    const { l, h } = this.vue.zone();
+    return Math.min(1, (l - 2 * MARGE) / (x2 - x1), (h - 2 * MARGE) / (y2 - y1));
+  }
+
+  #cadrage(but: But) {
+    const { cadre, proche } = this.disposition!, carte = this.dessin.places.get(but)?.carte;
+    if (carte) return vueSur([carte.x, carte.y], this.vue.milieu(), Math.max(this.vue.echelle, ECHELLE_LECTURE), 0);
+    return but === 'tout' ? this.#montrant(cadre, 0) : this.#montrant(proche, this.affichage!.arbre.lien ? LISIBLE : ECHELLE_MIN);
   }
 
   // Montre toute la zone, ou la personne centrale au milieu si la zone est trop grande pour l'échelle minimale.
-  #cadrage(zone: Cadre, minimum: number) {
-    const echelle = Math.max(minimum, this.#echellePour(zone));
+  #montrant(vise: Cadre, minimum: number) {
+    const echelle = Math.max(minimum, this.#echellePour(vise)), { x, y, l, h } = this.vue.zone();
     const caler = (taille: number, a: number, b: number) => ((b - a) * echelle <= taille ? (taille - (a + b) * echelle) / 2 : taille / 2);
-    return { x: caler(this.cadre.clientWidth, zone.x1, zone.x2), y: caler(this.cadre.clientHeight, zone.y1, zone.y2), echelle };
-  }
-
-  #presDuCentre() {
-    const { proche, large } = this.disposition!;
-    if (!this.affichage!.arbre.lien) return this.#cadrage(proche, ECHELLE_MIN);
-    return this.#cadrage(large && this.#echellePour(large) >= LISIBLE ? large : proche, LISIBLE);  // toutes les branches d'un lien si elles se lisent, au moins ses deux bouts
+    return { x: x + caler(l, vise.x1, vise.x2), y: y + caler(h, vise.y1, vise.y2), echelle };
   }
 
   #redimensionner() {
     this.dessin.dimensionner();
-    const { clientWidth: l, clientHeight: h } = this.cadre, change = l !== this.#largeur || (this.affichage?.arbre.lien && h !== this.#hauteur);  // la phrase du lien, au téléphone, prend de la hauteur
-    if (l) [this.#largeur, this.#hauteur] = [l, h];
-    if (this.affichage && l && change) this.montrer(this.affichage, true);
+    const { clientWidth: l, clientHeight: h } = this.cadre, change = l !== this.#largeur;
+    if (!l) return;
+    const plusHaut = h !== this.#hauteur;
+    [this.#largeur, this.#hauteur] = [l, h];
+    if (this.affichage && change) this.montrer(this.affichage, true);
+    else if (plusHaut) this.revoir();
   }
 }

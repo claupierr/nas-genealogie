@@ -15,6 +15,8 @@ const COURSE_ZOOM = 150;   // pixels de glissé qui multiplient l'échelle par e
 const TORSION = 0.17;      // radians (10°) : en deçà, deux doigts qui zooment ne font pas tourner
 const RATTRAPAGE = 20;     // pixels restant à parcourir : au-delà, l'appui arrête la surface et ne choisit personne
 
+export interface Marges { g: number; d: number; h: number; b: number }  // pixels du cadre que des volets recouvrent, de chaque côté
+const AUCUNE: Marges = { g: 0, d: 0, h: 0, b: 0 };
 export interface Contenu { selecteur: string; visible: (vue: Pose) => boolean }
 interface But { x: number; y: number; echelle: number; angle?: number }
 type Trace = [number, number, number];
@@ -29,8 +31,8 @@ export class Vue {
 
   // cadre : zone visible ; surChange(vue) : l'origine du contenu est en (x, y) dans le cadre, à cette échelle et à cet angle ; zoom : { min, max }
   // contenu : { selecteur, visible(vue) }, pour l'élan et le double appui : ce qui reçoit l'appui ; faux si, à { x, y, echelle, angle }, l'écran serait vide
-  // tournante : la surface peut pivoter
-  constructor(cadre: HTMLElement, surChange: (vue: Vue) => void, zoom: { min: number; max: number }, contenu: Contenu | null = null, tournante = false) {
+  // tournante : la surface peut pivoter ; marges() : ce que des volets recouvrent, le milieu étant celui de la zone libre
+  constructor(cadre: HTMLElement, surChange: (vue: Vue) => void, zoom: { min: number; max: number }, contenu: Contenu | null = null, tournante = false, public marges: () => Marges = () => AUCUNE) {
     this.cadre = cadre;
     this.surChange = surChange;
     this.zoom = zoom;
@@ -50,7 +52,7 @@ export class Vue {
     }, true);
     cadre.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.zoomer(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)), ...placeDans(cadre, e));
+      this.zoomer(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)), placeDans(cadre, e));
     }, { passive: false });
     if (tournante) cadre.addEventListener('contextmenu', (e) => e.preventDefault());  // le clic droit fait tourner
   }
@@ -65,7 +67,7 @@ export class Vue {
   // Fonction de l'avancement k (0 à 1) qui mène la vue à `but`, sauf si un geste la déplace entre-temps. L'échelle varie par facteur : de tout
   // près à très loin, le rapprochement reste régulier.
   trajet(but: But) {
-    const centre = this.#centre(), e0 = this.echelle, e1 = but.echelle, t0 = this.angle, t1 = but.angle ?? t0, tour = auPlusCourt(t1 - t0);
+    const centre = this.milieu(), e0 = this.echelle, e1 = but.echelle, t0 = this.angle, t1 = but.angle ?? t0, tour = auPlusCourt(t1 - t0);
     const a = versSurface(this, ...centre), b = versSurface({ ...but, angle: t1 }, ...centre);
     let pose = this.#pose();
     return (k: number) => {
@@ -80,8 +82,15 @@ export class Vue {
     };
   }
 
-  #centre(): Point {
-    return [this.cadre.clientWidth / 2, this.cadre.clientHeight / 2];
+  // Ce que rien ne recouvre : coin du haut à gauche, largeur et hauteur.
+  zone() {
+    const { g, d, h, b } = this.marges();
+    return { x: g, y: h, l: Math.max(1, this.cadre.clientWidth - g - d), h: Math.max(1, this.cadre.clientHeight - h - b) };
+  }
+
+  milieu(): Point {
+    const { x, y, l, h } = this.zone();
+    return [x + l / 2, y + h / 2];
   }
 
   #pose() {
@@ -90,7 +99,7 @@ export class Vue {
 
   // Vue redressée, ce qui est au milieu y restant.
   droite() {
-    const centre = this.#centre();
+    const centre = this.milieu();
     return vueSur(versSurface(this, ...centre), centre, this.echelle, 0);
   }
 
@@ -100,7 +109,7 @@ export class Vue {
     this.poser(cx + dx, cy + dy, this.echelle, auPlusCourt(this.angle + ecart));
   }
 
-  zoomer(facteur: number, cx = this.cadre.clientWidth / 2, cy = this.cadre.clientHeight / 2) {
+  zoomer(facteur: number, [cx, cy]: Point = this.milieu()) {
     const { x, y, echelle } = this.#autour(facteur, cx, cy);
     this.poser(x, y, echelle);
   }
@@ -189,17 +198,17 @@ export class Vue {
     }
     const autre = [...this.pointeurs].find(([id]) => id !== e.pointerId)?.[1];
     this.pointeurs.set(e.pointerId, [e.clientX, e.clientY]);
-    if (this.loupe) { this.zoomer(Math.exp((e.clientY - avant[1]) / COURSE_ZOOM), ...this.loupe); return; }  // vers le bas : rapprocher
+    if (this.loupe) { this.zoomer(Math.exp((e.clientY - avant[1]) / COURSE_ZOOM), this.loupe); return; }  // vers le bas : rapprocher
     this.traces?.push([e.timeStamp, e.clientX, e.clientY]);
     const b = this.cadre.getBoundingClientRect(), ici: [number, number] = [e.clientX, e.clientY];
     if (this.pivote) {
-      const [cx, cy] = this.#centre();
+      const [cx, cy] = this.milieu();
       this.tourner(virage([b.left + cx, b.top + cy], avant, ici), cx, cy);
       return;
     }
     if (!autre) { this.poser(this.x + e.clientX - avant[0], this.y + e.clientY - avant[1], this.echelle); return; }
     const ecart = (p: number[]) => Math.hypot(p[0] - autre[0], p[1] - autre[1]), milieu: Point = [(e.clientX + autre[0]) / 2 - b.left, (e.clientY + autre[1]) / 2 - b.top];
-    this.zoomer(ecart(ici) / Math.max(1, ecart(avant)), ...milieu);
+    this.zoomer(ecart(ici) / Math.max(1, ecart(avant)), milieu);
     if (this.tournante) this.#tordre(virage(autre, avant, ici), milieu);
     this.poser(this.x + (e.clientX - avant[0]) / 2, this.y + (e.clientY - avant[1]) / 2, this.echelle);
   }
