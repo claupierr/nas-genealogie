@@ -30,6 +30,9 @@ class Liens(unittest.TestCase):
         lues = {p["ref"]: [p[c] for c in ("metier", "domaine", "duree", "mariage", "enfants", "freres", "survivants", "consanguinite", "transmise")] for p in (dict(zip(r["champs"], ligne)) for ligne in r["personnes"])}
         self.assertEqual(lues["1-I1"], ["Instituteur", "Administration, école, santé", 75, 28, 1, 1, 0, 1 / 64, 1 / 64])  # Lucien, son demi-frère, a vécu un jour
         self.assertEqual(lues["1-I10"], [None, None, None, None, 1, 1, 1, None, None])  # Anne, sans date sûre, a eu un enfant
+        fratrie = self.lire("/api/arbre/1-I6")  # Auguste, le père de Lucien
+        durees = {p[fratrie["champs"].index("ref")]: p[fratrie["champs"].index("duree")] for p in fratrie["personnes"]}
+        self.assertEqual([durees["1-I9"], durees["1-I1"]], [None, 75])  # mort avant 5 ans : sans couleur, comme un âge inconnu
         self.assertEqual(lues["1-I3"][5:7], [0, 0])  # enfant unique
         self.assertEqual(lues["1-I12"][5:7], [None, None])  # parents inconnus
 

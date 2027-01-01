@@ -13,7 +13,7 @@ pub struct Profil<'m> {
     /// Le premier connu, et son domaine.
     pub metier: Option<&'m str>,
     pub domaine: Option<&'m str>,
-    /// Âge au décès.
+    /// Âge au décès, à partir de cinq ans : plus tôt, il ne colore pas, comme un âge inconnu.
     pub duree: Option<i64>,
     /// Âge au premier mariage.
     pub mariage: Option<i64>,
@@ -42,7 +42,7 @@ pub fn decrire<'m>(mesures: &'m Mesures, graphe: &Graphe, coefficients: &Coeffic
     Profil {
         metier: premiere("metiers").and_then(|m| mesures["metiers"].libelles.get(m)).map(String::as_str),
         domaine: premiere(ACTIVITE).map(|a| &**a),
-        duree: nombre("vies", personne),
+        duree: nombre("durees", personne),
         mariage: nombre("mariages", personne),
         enfants: graphe.unions(personne).filter_map(|(c, _)| nombre(COUPLES, c)).max(),
         freres: fratrie.as_ref().map(|f| f.iter().map(|(_, siens)| siens.len()).sum()),

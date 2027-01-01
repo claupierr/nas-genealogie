@@ -32,7 +32,7 @@ const DOMAINES = ['Terre et élevage', 'Artisanat, industrie', 'Commerce, transp
 const COEFFICIENT: Echelle = { unite: '%', inconnu: 'Aucune connue', lire: Math.log2, dire: (v) => pourCent(2 ** v) };
 const FRATRIE: Echelle = { unite: '', inconnu: 'Parents inconnus' };
 const NOMBRES: Record<Nombre, Echelle> = { consanguinite: COEFFICIENT, transmise: COEFFICIENT,
-  duree: { unite: 'ans', inconnu: 'Inconnue' }, mariage: { unite: 'ans', inconnu: 'Inconnu' }, enfants: { unite: 'enfants', inconnu: 'Aucun connu' }, freres: FRATRIE, survivants: FRATRIE };
+  duree: { unite: 'ans', inconnu: 'Inconnue ou moins de 5 ans' }, mariage: { unite: 'ans', inconnu: 'Inconnu' }, enfants: { unite: 'enfants', inconnu: 'Aucun connu' }, freres: FRATRIE, survivants: FRATRIE };
 
 /* lignee : { centre } (donnees/sablier.ts) ou { bouts: [un, deux] } (donnees/liaison.ts), entière : les couleurs ne dépendent pas des filtres.
    montree(p) : faux hors de la période et de la branche choisies ; seule l'échelle des générations s'y resserre, pour qu'une fenêtre étroite garde des contrastes.

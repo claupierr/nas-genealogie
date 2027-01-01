@@ -384,10 +384,9 @@ fn mesurer_vies(mesures: &mut Mesures, s: &Sources) {
     let nes: Table<Id, i64> = personnes.iter().filter(|(_, d)| situee(&d.signe_naissance)).filter_map(|(p, d)| Some((*p, d.naissance?))).collect();
     mesures.insert(MORTALITE, Mesure { valeurs, libelles: sorts, fixe: true, annees: Some(nes.clone()), ..Default::default() });
 
-    // âge au décès ; toutes les durées servent à calculs/profil
-    let morts = Arc::new(morts(personnes));
+    // âge au décès
+    let morts = morts(personnes);
     let tranches = libelles_fixes(tranches_d_age());
-    let toutes = libelles_fixes(std::iter::once(("0".into(), "Avant 5 ans".into())).chain(tranches_d_age()));
     let adultes: Table<Id, i64> = durees.iter().filter(|(_, a)| **a >= survie::ADULTE).map(|(p, a)| (*p, *a)).collect();
     let concernes = morts.iter().filter(|p| leurs_sorts.get(*p) == Some(&Sort::Survie)).copied().collect();
     mesures.insert(
@@ -401,10 +400,6 @@ fn mesurer_vies(mesures: &mut Mesures, s: &Sources) {
             annees: Some(annees(&deces)),
             ..Default::default()
         },
-    );
-    mesures.insert(
-        "vies",
-        Mesure { valeurs: ranger(&durees, &toutes), libelles: toutes, base: Some(morts), fixe: true, nombres: Some(durees), ..Default::default() },
     );
 
     // mariage, mois de naissance
