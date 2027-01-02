@@ -4,11 +4,11 @@ import type { PersonneLiee } from '../noyau/modeles.ts';
 import type { Pose } from '../noyau/repere.ts';
 import type { Coloration, Valeur } from '../donnees/coloration.ts';
 import type { Carte, Chemin, Couple, Disposition } from '../donnees/disposition.ts';
-import { avecMetier } from '../donnees/disposition.ts';
+import { lignesDeMetier } from '../donnees/disposition.ts';
 import { creer } from '../noyau/dom.ts';
 import { annees, direMetier, nom, pluriel, prenom } from '../noyau/format.ts';
 import { animer, effacer } from './animation.ts';
-import { INCONNUE } from './couleurs.ts';
+import { CLAIRES, INCONNUE } from './couleurs.ts';
 import type { Trace } from './lignee.ts';
 import { ToileLignee } from './lignee.ts';
 
@@ -17,9 +17,10 @@ interface Place { carte: Carte; x: number; y: number; x0: number; y0: number; no
 interface LienPlace { cle: string; haut: Place; dx: number; bas: Place; de: PersonneLiee | null; sautees: number; union: boolean; nouveau: boolean; evident: boolean; estompe: boolean }
 
 export const LISIBLE = 0.3;  // échelle en deçà de laquelle les cartes sont des rectangles
-const DE_PRES = 0.8;         // échelle à partir de laquelle s'écrivent le métier et, sous la carte, le nombre qui colore
+const DE_PRES = 0.8;         // échelle à partir de laquelle s'écrit, sous la carte, le nombre qui colore
+const DE_TRES_PRES = 1.2;    // et le métier
 const PASTILLE = 20;         // ce dont ce nombre dépasse de la carte (.valeur, css/app.css)
-const METIER = 14;           // ce dont un métier l'allonge (.allongee, css/app.css)
+const METIER = { police: '400 10px Roboto, system-ui, sans-serif', bords: 10, ligne: 12, bas: 5 };  // sur une ligne ou deux ; ce dont il allonge la carte (.allongee, css/app.css)
 const DETOUR = 40;           // jusqu'où descend le trait de deux conjoints éloignés
 const MARGE = 150;           // pixels autour de l'écran où les cartes sont déjà prêtes
 const ESTOMPE = 0.4;         // comme .en-retrait (css/app.css)
@@ -28,6 +29,7 @@ const REPERE = 9;            // rayon minimal du repère autour d'une personne m
 export class DessinArbre extends ToileLignee {
   // surChoix(ref) : clic sur une carte
   override papier = 'fond';
+  override palettes = CLAIRES;
   places = new Map<string, Place>();
   liens: LienPlace[] = [];
   partants: LienPlace[] = [];
@@ -35,7 +37,7 @@ export class DessinArbre extends ToileLignee {
   garde: Garde = () => true;
   chemin: Chemin | null = null;
   visee: string | null = null;
-  allongees = new Set<string>();
+  lignes = new Map<string, number>();  // de métier, sur les cartes qu'il allonge
   couples: Couple[] = [];
   valeurs = new Map<string, { valeur: Valeur | null; bord?: 'gauche' | 'droit' }>();  // cartes dont la pastille ne dit pas leur seule valeur
   coloration!: Coloration;
@@ -51,7 +53,7 @@ export class DessinArbre extends ToileLignee {
   montrer({ cartes, liens, couples }: Disposition, { coloration, garde, chemin }: { coloration: Coloration; garde: Garde; chemin: Chemin | null }, suivre: (k: number) => void) {
     const anciennes = this.places, anciens = new Map(this.liens.map((l) => [l.cle, l]));
     this.lireCouleurs();
-    Object.assign(this, { garde, chemin, coloration, couples, allongees: avecMetier(cartes) });
+    Object.assign(this, { garde, chemin, coloration, couples, lignes: lignesDeMetier(cartes, (c) => this.#lignesDe(c)) });
     this.#apparier();
     this.places = new Map(cartes.map((carte) => {
       const a = anciennes.get(carte.cle);
@@ -99,10 +101,11 @@ export class DessinArbre extends ToileLignee {
     this.demander();
   }
 
-  // Étape d'un lien que l'on regarde, ou aucune.
+  // Étape d'un lien que l'on regarde, ou personne choisie ; null : aucune.
   designer(cle: string | null) {
     this.visee = cle;
     for (const [c, { element }] of this.places) element?.classList.toggle('visee', c === cle);
+    this.demander();
   }
 
   // Place de la carte la plus proche d'un point de l'écran.
@@ -133,6 +136,7 @@ export class DessinArbre extends ToileLignee {
     if (this.lireCouleurs()) for (const p of this.places.values()) if (p.element) this.#peindre(p);  // le thème vient de changer
     const { vue } = this, e = vue.echelle, lisible = e >= LISIBLE;
     this.couche.classList.toggle('de-pres', e >= DE_PRES);
+    this.couche.classList.toggle('de-tres-pres', e >= DE_TRES_PRES);
     this.couche.style.transform = `translate(${vue.x}px, ${vue.y}px) scale(${e})`;
     const x1 = (-MARGE - vue.x) / e, x2 = (this.l + MARGE - vue.x) / e, y1 = (-MARGE - vue.y) / e, y2 = (this.h + MARGE - vue.y) / e;
     const visibles: Place[] = [];
@@ -146,6 +150,17 @@ export class DessinArbre extends ToileLignee {
     this.#liens(x1, x2, y1, y2);
     for (const p of visibles) if (lisible) this.#poser(p); else this.#retirer(p);
     if (!lisible) this.#rectangles(visibles);
+  }
+
+  // Place d'un métier sur sa carte : tronqué au-delà de deux lignes.
+  #lignesDe({ personne, l }: Carte) {
+    return !personne?.metier ? 0 : this.mesurer(direMetier(personne.metier), METIER.police) <= l - METIER.bords ? 1 : 2;
+  }
+
+  // Bas d'une carte, allongée si les métiers s'y lisent.
+  #bas({ y, carte }: Place) {
+    const lignes = this.vue.echelle >= DE_TRES_PRES ? this.lignes.get(carte.cle) : 0;
+    return y + carte.h / 2 + (lignes ? lignes * METIER.ligne + METIER.bas : 0);
   }
 
   // Hors du chemin mis en évidence.
@@ -210,11 +225,12 @@ export class DessinArbre extends ToileLignee {
 
   #remplir(place: Place) {
     const { carte: c } = place, element = place.element!;
-    const p = c.personne;
+    const p = c.personne, lignes = this.lignes.get(c.cle);
     element.className = ['personne', c.centrale && 'centrale', !p && 'inconnue', c.cote, this.#enRetrait(c) && 'en-retrait', this.#ecartee(c) && 'ecartee',
-      this.chemin?.cartes.has(c.cle) && 'sur-chemin', this.allongees.has(c.cle) && 'allongee', c.cle === this.visee && 'visee'].filter(Boolean).join(' ');
+      this.chemin?.cartes.has(c.cle) && 'sur-chemin', lignes && 'allongee', c.cle === this.visee && 'visee'].filter(Boolean).join(' ');
     element.style.width = `${c.l}px`;
     element.style.setProperty('--h', `${c.h}px`);
+    element.style.setProperty('--lignes', String(lignes ?? 0));
     element.disabled = !p;
     if (!p) {
       element.replaceChildren(creer('b', { textContent: 'Inconnu' }), creer('span', { textContent: c.role ?? '' }));
@@ -236,16 +252,16 @@ export class DessinArbre extends ToileLignee {
 
   // Deux conjoints que leurs cartes ne montrent pas côte à côte : un trait qui passe dessous.
   #unir(trace: Trace, { haut, bas }: LienPlace, X: (x: number) => number, Y: (y: number) => number) {
-    const sous = (p: Place) => p.y + p.carte.h / 2 + (this.allongees.has(p.carte.cle) ? METIER : 0), creux = Y(Math.max(sous(haut), sous(bas)) + DETOUR);
-    trace.chemin.moveTo(X(haut.x), Y(sous(haut)));
-    trace.chemin.bezierCurveTo(X(haut.x), creux, X(bas.x), creux, X(bas.x), Y(sous(bas)));
+    const creux = Y(Math.max(this.#bas(haut), this.#bas(bas)) + DETOUR);
+    trace.chemin.moveTo(X(haut.x), Y(this.#bas(haut)));
+    trace.chemin.bezierCurveTo(X(haut.x), creux, X(bas.x), creux, X(bas.x), Y(this.#bas(bas)));
   }
 
   #liens(x1: number, x2: number, y1: number, y2: number) {
     const { ctx, vue } = this, e = vue.echelle, traces = new Map<string, Trace>(), X = (x: number) => vue.x + x * e, Y = (y: number) => vue.y + y * e;
-    const pres = e >= DE_PRES, sousPastille = pres && this.coloration.dire ? PASTILLE : 0, ponts: { x: number; y: number; l: number; sautees: number; opacite: number }[] = [];
+    const sousPastille = e >= DE_PRES && this.coloration.dire ? PASTILLE : 0, ponts: { x: number; y: number; l: number; sautees: number; opacite: number }[] = [];
     const ajouter = (lien: LienPlace, opacite: number) => {
-      const { haut, bas } = lien, xh = haut.x + lien.dx, yh = haut.y + haut.carte.h / 2 + (pres && this.allongees.has(haut.carte.cle) ? METIER : 0), haute = haut.carte.passage ? haut.y - haut.carte.h / 2 : yh, xb = bas.x, yb = bas.y - bas.carte.h / 2;
+      const { haut, bas } = lien, xh = haut.x + lien.dx, yh = this.#bas(haut), haute = haut.carte.passage ? haut.y - haut.carte.h / 2 : yh, xb = bas.x, yb = bas.y - bas.carte.h / 2;
       if (Math.max(xh, xb) < x1 || Math.min(xh, xb) > x2 || Math.max(yh, yb) + (lien.union ? DETOUR : 0) < y1 || Math.min(haute, yb) > y2) return;
       if (this.#ecartee(haut.carte) || this.#ecartee(bas.carte)) return;
       if (lien.estompe) opacite *= ESTOMPE;
@@ -290,7 +306,7 @@ export class DessinArbre extends ToileLignee {
     ctx.strokeStyle = this.couleurs!.texte;
     ctx.lineWidth = 2.5;
     for (const p of places) {
-      if (!p.carte.centrale) continue;
+      if (!p.carte.centrale && p.carte.cle !== this.visee) continue;
       ctx.beginPath();
       ctx.arc(vue.x + p.x * e, vue.y + p.y * e, Math.max(REPERE, p.carte.l * e * 0.7), 0, 2 * Math.PI);
       ctx.stroke();

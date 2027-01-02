@@ -12,12 +12,11 @@ import { retenue } from '../donnees/filtres.ts';
 import { CATEGORIES, DEGRADES } from '../donnees/palettes.ts';
 import { ancrer } from './ancrage.ts';
 import { animerHauteur } from './animation.ts';
+import type { Palettes as Choix } from './couleurs.ts';
 import { INCONNUE, cssDe, paletteChoisie } from './couleurs.ts';
 import { Bouton } from './elements.tsx';
 
 const LARGEUR = 260;  // de la boîte des palettes (css/app.css), en pixels
-
-type Palettes = Parameters<typeof cssDe>[1];
 
 // Redessine quand le thème ou une palette change : cssDe donne alors d'autres couleurs. Rend un texte qui dit lesquelles.
 export function useTeintes() {
@@ -32,10 +31,10 @@ export function useColoration(lignee: Lignee | undefined, sens: string | null, r
   return useMemo(() => lignee && colorer(variable, lignee, sens, filtres ? (p) => retenue(p, filtres) : undefined), [lignee, sens, variable, filtres]);
 }
 
-const Bande = ({ gradient, palettes }: { gradient: string[]; palettes?: Palettes }) => (
+const Bande = ({ gradient, palettes }: { gradient: string[]; palettes?: Choix }) => (
   <span className="nuancier" style={{ background: `linear-gradient(90deg, ${gradient.map((nom) => cssDe(nom, palettes)).join()})` }} />
 );
-const Puce = ({ nom, palettes }: { nom: string | null; palettes?: Palettes }) => <span className={nom ? 'puce' : 'puce creuse'} style={nom ? { background: cssDe(nom, palettes) } : undefined} />;
+const Puce = ({ nom, palettes }: { nom: string | null; palettes?: Choix }) => <span className={nom ? 'puce' : 'puce creuse'} style={nom ? { background: cssDe(nom, palettes) } : undefined} />;
 
 // Boîte des palettes, telle qu'à son ouverture : dégradés pour un nombre, couleurs distinctes pour des catégories.
 interface Ouverture { legende: Contenu; actuelle: string; place: { left: string; top: string; bottom: string } }
@@ -85,8 +84,8 @@ function Palettes({ legende, actuelle, surChoix }: Ouverture & { surChoix: (choi
 type Panneau = 'variables' | 'palette' | null;  // ce qui est déplié au-dessus des couleurs
 
 /* Ordinateur : les couleurs toujours visibles ; toucher le bloc, où que ce soit, déplie au-dessus le choix de la variable, ou le replie. Téléphone : une
-   pastille au nom de la variable, qui ouvre la légende entière à la place de la fiche (`ouverte`). surOuvrir(oui) y est demandé. */
-export function VoletLegende({ legende, ouverte, surOuvrir }: { legende: Contenu | null; ouverte: boolean; surOuvrir: (oui: boolean) => void }) {
+   pastille au nom de la variable, qui ouvre la légende entière à la place de la fiche (`ouverte`). surOuvrir(oui) y est demandé. palettes : celles du dessin. */
+export function VoletLegende({ legende, palettes, ouverte, surOuvrir }: { legende: Contenu | null; palettes?: Choix; ouverte: boolean; surOuvrir: (oui: boolean) => void }) {
   useTeintes();
   const telephone = useMedia(TELEPHONE), variable = useVariable(), [, nom, court] = VARIABLES.find(([cle]) => cle === variable)!, [panneau, setPanneau] = useState<Panneau>(null);
   const volet = useRef<HTMLElement>(null), ligne = useRef<HTMLDivElement>(null), entiere = !telephone || ouverte, aPalettes = !!legende && variable !== 'domaine' && !!(legende.gradient || legende.classes?.length);
@@ -121,7 +120,7 @@ export function VoletLegende({ legende, ouverte, surOuvrir }: { legende: Contenu
           <span className="discret">Palette</span>
           {palettesDe(legende!, paletteChoisie(cleDe(classes)), retenir).map(({ valeur, nom: nomPalette, attributs }) => (
             <Bouton key={valeur} {...attributs} aria-label={nomPalette} title={nomPalette}
-              style={{ background: classes ? enBandes(classes.filter(([c]) => c !== INCONNUE).map(([c]) => cssDe(c, { palette: valeur }))) : enDegrade(gradient!.map((c) => cssDe(c, { degrade: valeur }))) }} />
+              style={{ background: classes ? enBandes(classes.filter(([c]) => c !== INCONNUE).map(([c]) => cssDe(c, { ...palettes, palette: valeur }))) : enDegrade(gradient!.map((c) => cssDe(c, { ...palettes, degrade: valeur }))) }} />
           ))}
         </div>
       )}
@@ -132,8 +131,8 @@ export function VoletLegende({ legende, ouverte, surOuvrir }: { legende: Contenu
       </div>
       <div id="couleurs">
         {classes?.length === 0 && <p className="discret">Aucune valeur connue</p>}
-        {classes && classes.length > 0 && <ul className="legende">{classes.map(([c, texte]) => <li key={c}><Puce nom={c} />{texte}</li>)}</ul>}
-        {gradient && <div className="echelle"><Bande gradient={gradient} />{graduations.map(([part, texte]) => <i key={part} style={{ '--part': part } as React.CSSProperties}>{texte}</i>)}</div>}
+        {classes && classes.length > 0 && <ul className="legende">{classes.map(([c, texte]) => <li key={c}><Puce nom={c} palettes={palettes} />{texte}</li>)}</ul>}
+        {gradient && <div className="echelle"><Bande gradient={gradient} palettes={palettes} />{graduations.map(([part, texte]) => <i key={part} style={{ '--part': part } as React.CSSProperties}>{texte}</i>)}</div>}
       </div>
     </section>
   );

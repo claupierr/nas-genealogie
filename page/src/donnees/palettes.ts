@@ -19,6 +19,12 @@ const SUITES: Record<Suite, Rvb[]> = {
   paired: lire('a6cee3 1f78b4 b2df8a 33a02c fb9a99 e31a1c fdbf6f ff7f00 cab2d6 6a3d9a ffff99 b15928'),
   set1: lire('e41a1c 377eb8 4daf4a 984ea3 ff7f00 ffff33 a65628 f781bf 999999') };
 
+// Celles de l'application, en clair puis en sombre ; distinctes pour les daltoniens.
+const ORIGINE: Record<string, Rvb[]> = {
+  pere: lire('0b55c8 3a74ff'), mere: lire('a0007a d024b0'), 'branche-1': lire('25bdf0 4fd0fa'), 'branche-2': lire('fc8ab8 fea3b8'),
+  'domaine-1': lire('257de0 338ced'), 'domaine-2': lire('f47230 e76624'), 'domaine-3': lire('00b894 00a888'), 'domaine-4': lire('f2a600 d28e05'),
+  'domaine-5': lire('ee7fac e24d8b'), 'domaine-6': lire('008a17 0aac23'), 'domaine-7': lire('6a4ce2 9887ef') };
+
 // Clé (stockage/session.rs) et nom. La première est celle d'origine.
 export const DEGRADES = [['ylorrd', 'YlOrRd'], ['jet', 'Jet'], ['pubu', 'PuBu'], ['ylgn', 'YlGn'], ['oranges', 'Oranges']];
 export const CATEGORIES = [['origine', 'D’origine'], ['jet', 'Jet'], ['paired', 'Paired'], ['set1', 'Set1']];
@@ -87,7 +93,7 @@ function enfant(palette: string, k: number, n: number, sombre: boolean) {
   return place === undefined ? null : detacher(SUITES[suite][place], sombre, CONTRASTE.autres);
 }
 
-// Couleur d'une catégorie, ou null si la palette n'en a pas pour elle : c'est alors celle de css/app.css.
+// Couleur d'une catégorie, ou null si la palette n'en a pas pour elle.
 export function categorie(palette: string, nom: string | null, sombre: boolean) {
   const [, rang, enfants] = /^enfant-(\d+)-(\d+)$/.exec(nom ?? '') ?? [];
   if (rang) return enfant(palette, Number(rang) - 1, Number(enfants), sombre);
@@ -95,6 +101,7 @@ export function categorie(palette: string, nom: string | null, sombre: boolean) 
     const noms = BRANCHES.includes(nom!) ? BRANCHES : DOMAINES, k = noms.indexOf(nom!);
     return k < 0 ? null : jet(etaler(k, noms.length), sombre);
   }
+  if (palette === CATEGORIES[0][0]) return ORIGINE[nom!]?.[sombre ? 1 : 0] ?? null;
   const place = PLACES[palette]?.get(nom!);
   return place === undefined ? null : detacher(SUITES[palette as Suite][place], sombre, CONTRASTE.autres);
 }

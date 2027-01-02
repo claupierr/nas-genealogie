@@ -130,7 +130,7 @@ Deno.test('dégradés : toujours détachés du fond, sans saut ni couleur répé
 
 Deno.test('catégories : une couleur à chacune, froide du côté du père, chaude du côté de la mère', () => {
   const branches = ['pere', 'mere', 'branche-1', 'branche-2'], domaines = [1, 2, 3, 4, 5, 6, 7].map((k) => `domaine-${k}`);
-  for (const [palette] of CATEGORIES.slice(1)) for (const sombre of [false, true]) {
+  for (const [palette] of CATEGORIES) for (const sombre of [false, true]) {
     for (const noms of [branches, domaines]) {
       const teintes = noms.map((nom) => categorie(palette, nom, sombre));
       teintes.forEach((c, k) => { assert.ok(contraste(c, sombre) >= 1.39); for (const d of teintes.slice(0, k)) assert.ok(ecart(c, d) > 0.15, `${palette} ${noms[k]} ${sombre}`); });
@@ -145,7 +145,7 @@ Deno.test('catégories : une couleur à chacune, froide du côté du père, chau
   }
   assert.deepEqual(categorie('origine', 'enfant-1-3'), categorie('paired', 'enfant-1-3'));  // Paired d'office
   assert.equal(categorie('set1', 'enfant-9-9'), null);
-  assert.equal(categorie('origine', 'pere', false), null);  // celles de css/app.css
+  assert.equal(categorie('origine', 'gris', false), null);
 });
 
 Deno.test('tailles : selon ceux qui sont au-delà, chacun compté une fois ; bulles jamais superposées, même grandes', () => {

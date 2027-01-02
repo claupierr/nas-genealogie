@@ -4,10 +4,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Changements } from '../noyau/adresse.ts';
 import { allerA, changerAdresse } from '../noyau/adresse.ts';
 import { useDernier, useParametre, useTitre } from '../noyau/crochets.ts';
-import { nomComplet, pluriel, prenom, vie } from '../noyau/format.ts';
+import { nomComplet } from '../noyau/format.ts';
 import { signaler, tenter } from '../noyau/message.ts';
 import type { Fiche, Personne, PersonneLiee } from '../noyau/modeles.ts';
-import { Picto } from '../noyau/pictos.tsx';
 import { retenir, session } from '../noyau/session.ts';
 import type { Ciel } from '../donnees/ciel.ts';
 import { enPas, fil, lireCiel } from '../donnees/ciel.ts';
@@ -141,7 +140,6 @@ export default function Constellation() {
     dessine.current = { lignee, lignes };
     setCiel(nouvelle ? scene.current!.ouvrir(lignee.centre, lignee.sens, garder(retenus)) : scene.current!.filtrer(garder(retenus), nouveau ? lignes?.flat() ?? null : null));
   }, [lignee, retenus, lignes]);
-  const survolee = survol && survol.ciel === ciel ? survol.k : null;
   useLayoutEffect(() => {
     const montre = scene.current!.ciel;
     if (!montre || !coloration || !fiche) return;
@@ -158,13 +156,14 @@ export default function Constellation() {
   // --- Autour du dessin ---
   useFicheDemandee(pliage);
   useTitre(vu && `${nomComplet(vu.fiche)}, ${vu.lignee.sens} — Généalogie`);
-  const mot = (ciel?.sens ?? sens).slice(0, -1), combien = ciel ? ciel.personnes.filter((p) => !p.conjoint).length - 1 : 0, centre = lignee?.centre;
+  const mot = (ciel?.sens ?? sens).slice(0, -1), seule = !!ciel && ciel.personnes.every((p) => p.conjoint || !p.k), centre = lignee?.centre;
   const connus = centre && (lignee.sens === SENS[0] ? centre.parents?.some(Boolean) : centre.couples?.some((c) => c.enfants.length));
-  const qui = survolee !== null ? ciel!.personnes[survolee] : null, parente = useParente(fiche ?? null, etat.centrale, null), defaut = connue(etat.centrale);
+  const parente = useParente(fiche ?? null, etat.centrale, null), defaut = connue(etat.centrale);
   const choixSens = (s: string, nom: string, picto: 'ascendants' | 'descendants') => <Pastille nom={nom} picto={picto} data-sens={s} active={(ciel?.sens ?? sens) === s} surAppui={() => aller({ sens: ecrireSens(s), autour: null })} />;
   return (
     <Cadre etat={etat} feuille={feuille} surFeuille={() => scene.current?.revoir()} legende={coloration?.legende ?? null} zoomer={(f) => scene.current!.zoomer(f)}
-      cible={{ centree: true, nom: '', recentrer: () => {}, toutVoir: () => scene.current!.toutVoir() }} defaut={lien.places ? null : defaut} surDefaut={() => { lien.oublier(); aller({ personne: etat.centrale, autour: null, lien: null }); }}
+      cible={{ centree: true, nom: '', recentrer: () => {}, toutVoir: () => scene.current!.toutVoir() }} aCentrer={ciel && fiche && !lien.places && fiche.ref !== ciel.racine ? fiche : null} surCentrer={() => aller({ autour: null })}
+      defaut={lien.places ? null : defaut} surDefaut={() => { lien.oublier(); aller({ personne: etat.centrale, autour: null, lien: null }); }}
       avant={Math.abs(degres) >= DROIT && (
         <Bouton className="rond" id="boussole" title="Redresser le dessin" aria-label="Redresser le dessin" onClick={() => scene.current!.redresser()}>
           <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style={{ transform: `rotate(${degres}deg)` }}><path d="M12 3l4 9H8z" fill="currentColor" /><path d="M8 12l4 9 4-9z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>
@@ -182,12 +181,7 @@ export default function Constellation() {
         <canvas id="dessin" role="img" aria-label="Une bulle par personne, reliée à ses proches. La recherche et la fiche donnent accès aux mêmes personnes." ref={canvas} />
         <p className="attente discret" role="status">Calcul du dessin…</p>
       </section>
-      <p className="legende-plan">
-        {qui ? <span id="qui"><b>{nomComplet(qui)}</b> <span className="discret">{vie(qui)}</span></span>
-          : <span id="compte" className="discret">{combien && !lien.places ? `${pluriel(combien, mot)}, ${pluriel(ciel!.generations, 'génération')}` : ''}</span>}
-      </p>
-      <p id="vide" className="discret" role="status" hidden={!ciel || !!combien}>{centre && (connus ? `Aucun ${mot} de ${nomComplet(centre)} dans cette période` : `Aucun ${mot} connu pour ${nomComplet(centre)}`)}</p>
-      <Bouton className="plein" id="autour" hidden={!ciel || !fiche || !!lien.places || fiche.ref === ciel.racine} onClick={() => aller({ autour: null })}><Picto nom="recadrer" /><span>{fiche && `Centrer sur ${prenom(fiche)}`}</span></Bouton>
+      <p id="vide" className="discret" role="status" hidden={!seule}>{centre && (connus ? `Aucun ${mot} de ${nomComplet(centre)} dans cette période` : `Aucun ${mot} connu pour ${nomComplet(centre)}`)}</p>
     </Cadre>
   );
 }

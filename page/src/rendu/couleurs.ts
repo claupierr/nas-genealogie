@@ -6,13 +6,16 @@ import { CATEGORIES, DEGRADES, categorie, degrade, enCss } from '../donnees/pale
 
 export const INCONNUE = 'gris';  // traits d'une valeur inconnue ; sa bulle est en creux
 
+export interface Palettes { degrade?: string; palette?: string; sombre?: boolean }
+export const CLAIRES: Palettes = { sombre: false };  // arbre : les mêmes couleurs dans les deux modes
+
 export const paletteChoisie = (cle: 'palette' | 'degrade') => String(session[cle] ?? (cle === 'palette' ? CATEGORIES : DEGRADES)[0][0]);
 export const variable = () => String(session.coloration ?? VARIABLES[0][0]);
 
-// nom : rendu par donnees/coloration.ts. Les palettes sont celles de la session, sauf demande contraire.
-export function cssDe(nom: string | null, { degrade: suite = paletteChoisie('degrade'), palette = paletteChoisie('palette') } = {}) {
+// nom : rendu par donnees/coloration.ts. Les palettes sont celles de la session, et du mode en cours, sauf demande contraire.
+export function cssDe(nom: string | null, { degrade: suite = paletteChoisie('degrade'), palette = paletteChoisie('palette'), sombre = estSombre() }: Palettes = {}) {
   const [, rang] = /^rang-(\d+)$/.exec(nom ?? '') ?? [];
-  if (rang !== undefined) return enCss(degrade(suite, Number(rang) / RANGS, estSombre()));
-  const rvb = categorie(palette, nom, estSombre());
-  return rvb ? enCss(rvb) : couleur(nom ?? INCONNUE) || couleur(INCONNUE);  // plus d'enfants que la palette n'a de couleurs
+  if (rang !== undefined) return enCss(degrade(suite, Number(rang) / RANGS, sombre));
+  const rvb = categorie(palette, nom, sombre);
+  return rvb ? enCss(rvb) : couleur(INCONNUE);  // plus d'enfants que la palette n'a de couleurs
 }

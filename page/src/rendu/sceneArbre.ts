@@ -11,7 +11,7 @@ import { animer, arreterAnimation } from './animation.ts';
 import { DessinArbre, LISIBLE } from './arbre.ts';
 
 const ECHELLE_MIN = 0.45;  // à l'ouverture, jamais moins : en deçà, les cartes ne se lisent plus
-const ECHELLE_LECTURE = 0.8;
+const ECHELLE_LECTURE = 0.8;  // étape d'un lien, ou carte touchée de trop loin pour être lue
 const MARGE = 8;
 
 // placer : ce qu'il y a à dessiner, selon les filtres et les réglages ; lien : on y suit le lien entre deux personnes
@@ -101,6 +101,18 @@ export class SceneArbre {
     if (cle) this.#aller(cle);
   }
 
+  // Cette personne a une carte ici, même hors de l'écran.
+  porte(ref: string) { return !!this.#carteDe(ref); }
+
+  // Personne choisie : mise en évidence si elle n'est pas au centre ; `aller` : amenée au milieu.
+  choisir(ref: string, aller: boolean) {
+    const carte = this.#carteDe(ref);
+    this.dessin.designer(carte && !carte.centrale ? carte.cle : null);
+    if (carte && aller) this.#aller(carte.cle);
+  }
+
+  #carteDe(ref: string) { return this.disposition?.cartes.find((c) => c.personne?.ref === ref && !c.relais); }
+
   // Les volets ont changé de taille : le dessin s'y recadre tant que personne ne l'a déplacé.
   revoir() {
     if (!this.disposition || !this.#but || this.#enCours || this.#vue === this.#zone()) return;
@@ -138,7 +150,7 @@ export class SceneArbre {
     const { garde, reglages: { conjoints, fratries } } = this.affichage!, petit = TELEPHONE.matches, proches = petit ? [2, 2] : [3, 2];
     const carte = petit ? { l: 86, h: 58, centrale: 116, ecart: 8 } : { l: 104, h: 62, centrale: 134, ecart: 12 };
     const pas = (this.cadre.clientHeight - this.vue.marges().h - carte.h - 60) / (proches[0] + proches[1]);
-    return { garde, conjoints, fratries, carte, pas: Math.min(carte.h + 74, Math.max(carte.h + 50, pas)), proches };
+    return { garde, conjoints, fratries, carte, pas: Math.min(carte.h + 74, Math.max(carte.h + 60, pas)), proches };
   }
 
   #echellePour({ x1, x2, y1, y2 }: Cadre) {
@@ -148,8 +160,9 @@ export class SceneArbre {
 
   #cadrage(but: But) {
     const { cadre, proche } = this.disposition!, carte = this.dessin.places.get(but)?.carte;
-    if (carte) return vueSur([carte.x, carte.y], this.vue.milieu(), Math.max(this.vue.echelle, ECHELLE_LECTURE), 0);
-    return but === 'tout' ? this.#montrant(cadre, 0) : this.#montrant(proche, this.affichage!.arbre.lien ? LISIBLE : ECHELLE_MIN);
+    const { lien } = this.affichage!.arbre;
+    if (carte) return vueSur([carte.x, carte.y], this.vue.milieu(), Math.max(this.vue.echelle, lien || this.vue.echelle < LISIBLE ? ECHELLE_LECTURE : ECHELLE_MIN), 0);
+    return but === 'tout' ? this.#montrant(cadre, 0) : this.#montrant(proche, lien ? LISIBLE : ECHELLE_MIN);
   }
 
   // Montre toute la zone, ou la personne centrale au milieu si la zone est trop grande pour l'échelle minimale.

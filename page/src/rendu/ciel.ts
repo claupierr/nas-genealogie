@@ -116,7 +116,7 @@ export class DessinCiel extends ToileLignee {
 
   #peindre() {
     this.lireCouleurs();
-    const { ctx, vue, l, h } = this, { ciel, accent, garde } = this.etat!;
+    const { vue, l, h } = this, { ciel, accent, garde } = this.etat!;
     this.places = ciel.personnes.map((p) => versEcran(vue, p.x, p.y));
     this.rayons = ciel.personnes.map((p) => Math.max(p.r * vue.echelle, p.k === 0 ? CENTRE.rayon : this.suivis.has(p.k) ? SUIVI.rayon : 0));
     this.effacer();
@@ -126,14 +126,24 @@ export class DessinCiel extends ToileLignee {
       return montrees[k] && x + r > 0 && x - r < l && y + r > 0 && y - r < h;
     });
     const devant = visibles.filter((p) => actives[p.k]);
-    this.#liens(montrees, actives);
-    ctx.globalAlpha = ESTOMPE;
+    const { estompes, vifs } = this.#liens(montrees, actives);
+    this.tracer(estompes);
     this.#bulles(visibles.filter((p) => !actives[p.k]));
-    ctx.globalAlpha = 1;
+    if (accent) this.#voiler();
+    this.tracer(vifs);
     this.#suivi();
     this.#bulles(devant);
     this.#valeurs(devant);
     this.#noms(devant);
+  }
+
+  // Un seul voile sur tout ce qui n'est pas en évidence, dessiné plein : traits et bulles pâlissent ensemble, sans se voir au travers les uns des autres.
+  #voiler() {
+    const { ctx } = this;
+    ctx.globalAlpha = 1 - ESTOMPE;
+    ctx.fillStyle = this.couleurs!.fond;
+    ctx.fillRect(0, 0, this.l, this.h);
+    ctx.globalAlpha = 1;
   }
 
   // Épaisseur à l'écran du lien d'une personne, prise du côté éloigné du centre ; jamais plus large que sa bulle.
@@ -142,17 +152,17 @@ export class DessinCiel extends ToileLignee {
   }
 
   #liens(montrees: boolean[], actives: boolean[]) {
-    const { l, h } = this, { ciel } = this.etat!, { personnes, couples } = ciel, traces = new Map<string, Trace>();
+    const { l, h } = this, { ciel } = this.etat!, { personnes, couples } = ciel, estompes = new Map<string, Trace>(), vifs = new Map<string, Trace>();
     this.ponts = [];   // milieux des pointillés assez longs pour porter leur nombre de générations
     this.jalons = [];  // le long des traits
     const tracer = (lien: Lien, nomCouleur: string | null, large: number, actif: boolean, sautees = 0) => {
       const { points } = lien, [x1, y1] = points[0], [x2, y2] = points.at(-1)!;  // les coudes sont dans le rectangle des deux bouts
       if (Math.max(x1, x2) < 0 || Math.min(x1, x2) > l || Math.max(y1, y2) < 0 || Math.min(y1, y2) > h) return;
-      const pointille = sautees > 0, epaisseur = pointille ? 1.5 : Math.ceil(large / PAS_TRAIT) * PAS_TRAIT, cle = `${nomCouleur} ${epaisseur} ${actif} ${pointille}`;
+      const pointille = sautees > 0, epaisseur = pointille ? 1.5 : Math.ceil(large / PAS_TRAIT) * PAS_TRAIT, cle = `${nomCouleur} ${epaisseur} ${pointille}`, traces = actif ? vifs : estompes;
       if (pointille && actif && longueur(points[0], points.at(-1)!) > LONGUEUR_PONT) { const [x, y] = this.#aMiChemin(points); this.ponts.push({ x, y, sautees }); }
       if (actif) this.#jalonner(points, epaisseur);
       let trace = traces.get(cle);
-      if (!trace) traces.set(cle, trace = { chemin: new Path2D(), nomCouleur, epaisseur, opacite: actif ? 1 : ESTOMPE, pointille, devant: actif });
+      if (!trace) traces.set(cle, trace = { chemin: new Path2D(), nomCouleur, epaisseur, opacite: 1, pointille, devant: false });
       this.#couder(trace.chemin, lien, epaisseur);
     };
     for (const couple of couples) {
@@ -168,7 +178,7 @@ export class DessinCiel extends ToileLignee {
         }
       }
     }
-    this.tracer(traces);
+    return { estompes, vifs };
   }
 
   // Rayon à l'écran, anneau du centre compris.

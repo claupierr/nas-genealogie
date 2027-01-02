@@ -1,6 +1,6 @@
 // Arbre sablier : lecture de la réponse du serveur (donnees/sablier.ts) et géométrie (donnees/disposition.ts).
 import assert from 'node:assert/strict';
-import { avecMetier, disposer, ranger } from '../../page/src/donnees/disposition.ts';
+import { disposer, lignesDeMetier, ranger } from '../../page/src/donnees/disposition.ts';
 import { lireSablier } from '../../page/src/donnees/sablier.ts';
 
 const carte = { l: 100, h: 60, centrale: 130, ecart: 10 };
@@ -231,10 +231,10 @@ Deno.test('fratrie : reliée au centre, sans en prendre l’aspect', () => {
   assert.deepEqual(d.cartes.filter((c) => c.centrale).map((c) => c.cle), ['c#0']);
 });
 
-Deno.test('métier : la carte s’allonge, et celles de son couple avec elle ; pas les voisines', () => {
+Deno.test('métier : la carte s’allonge d’autant de lignes qu’il en prend, et celles de son couple avec elle ; pas les voisines', () => {
   const centre = famille(2, 2, 0), [pere, mere] = centre.parents;
   mere.metier = 'fileuse';
   pere.parents[0].metier = 'laboureur';
-  const { cartes } = disposer(centre, options()), allongees = avecMetier(cartes);
-  assert.deepEqual(cartes.filter((c) => allongees.has(c.cle)).map((c) => c.personne.ref).sort(), ['cm', 'cp', 'cpm', 'cpp']);
+  const { cartes } = disposer(centre, options()), lignes = lignesDeMetier(cartes, ({ personne: p }) => (!p?.metier ? 0 : p.metier === 'fileuse' ? 2 : 1));
+  assert.deepEqual(Object.fromEntries([...lignes].sort()), { 'cm#0': 2, 'cp#0': 2, 'cpm#0': 1, 'cpp#0': 1 });
 });

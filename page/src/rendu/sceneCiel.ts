@@ -187,7 +187,7 @@ export class SceneCiel {
       this.dessin.demander();
       if (encore) { requestAnimationFrame(suite); return; }
       this.#couder();
-      this.cadre.dataset.forme = '';
+      this.cadre.dataset.forme = String(this.ciel!.personnes.length);  // achevé, et de combien de personnes
     };
     delete this.cadre.dataset.forme;
     requestAnimationFrame(suite);

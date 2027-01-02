@@ -17,7 +17,7 @@ export interface EtatMigrations { donnees: Migrations; filtres: Filtres; ecart: 
 const ANNEES_VIVES = 80;   // avant la fin de la période ; un trajet plus ancien a fini de s'estomper
 const PALE = 0.28;
 const ANNEAU = { trou: 0.58, mini: 10, chiffres: 15 };  // part du rayon vide au centre ; en deçà de ces rayons, en pixels : disque plein, et aucun nombre
-export const COULEURS: Record<string, string> = { naissance: 'domaine-1', deces: 'domaine-2' };
+const FAITS = ['naissance', 'deces'];  // leurs couleurs portent leur nom (css/app.css)
 const rayon = (n: number) => (n ? Math.min(15, 2 + 1.1 * Math.log2(1 + n)) : 0);
 
 export class DessinMigrations extends Toile<{ texte: string; fond: string; trajet: string; faits: Record<string, string> }> {
@@ -55,7 +55,7 @@ export class DessinMigrations extends Toile<{ texte: string; fond: string; traje
 
   dessiner() {
     if (!this.etat || !this.canvas.width) return;
-    this.couleurs ??= { texte: couleur('texte'), fond: couleur('terre'), trajet: couleur('bleu'), faits: Object.fromEntries(Object.entries(COULEURS).map(([f, nom]) => [f, couleur(nom)])) };
+    this.couleurs ??= { texte: couleur('texte'), fond: couleur('terre'), trajet: couleur('bleu'), faits: Object.fromEntries(FAITS.map((f) => [f, couleur(f)])) };
     const { ctx, etat: { points, parcours, filtres } } = this, zoom = this.carte.getZoom(), monde = 512 * 2 ** zoom;
     const { lng, lat } = this.carte.getCenter(), centre = mercator(lat, lng);
     this.projeter = (p) => ({ x: (p.x - centre.x) * monde + this.l / 2, y: (p.y - centre.y) * monde + this.h / 2 });

@@ -5,11 +5,13 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { TELEPHONE } from '../noyau/adresse.ts';
 import { useDernier, useMedia } from '../noyau/crochets.ts';
 import type { Etat, Personne } from '../noyau/modeles.ts';
-import { nomComplet } from '../noyau/format.ts';
+import { nomComplet, prenom } from '../noyau/format.ts';
+import { Picto } from '../noyau/pictos.tsx';
 import type { Legende } from '../donnees/coloration.ts';
 import type { Marges } from '../gestes/vue.ts';
 import { animerHauteur } from './animation.ts';
-import { Rond } from './elements.tsx';
+import type { Palettes } from './couleurs.ts';
+import { Bouton, Rond } from './elements.tsx';
 import { Frise } from './frise.tsx';
 import { VoletLegende } from './legende.tsx';
 
@@ -34,15 +36,18 @@ interface Propres {
   pastilles: ReactNode;               // null : aucune à cet instant
   volet: ReactNode;
   legende: Legende | null;
+  palettes?: Palettes;                // du dessin, si ce ne sont pas celles du mode en cours
   cible: Cible;
   zoomer: (facteur: number) => void;
+  aCentrer: Personne | null;          // celle que l'on a choisie dans le dessin, si elle n'en est pas le centre
+  surCentrer: () => void;
   defaut: Personne | null;            // personne par défaut, où ramène la maison ; null : pas de bouton
   surDefaut: () => void;
   avant?: ReactNode;                  // bouton propre à l'écran, au-dessus des autres
   children: ReactNode;                // le dessin, et ce qui s'écrit dessus
 }
 
-export function Cadre({ etat, feuille, surFeuille, champ, pastilles, volet, legende, cible, zoomer, defaut, surDefaut, avant, children }: Propres) {
+export function Cadre({ etat, feuille, surFeuille, champ, pastilles, volet, legende, palettes, cible, zoomer, aCentrer, surCentrer, defaut, surDefaut, avant, children }: Propres) {
   const telephone = useMedia(TELEPHONE), [legendeOuverte, setLegendeOuverte] = useState(false), rappel = useDernier(surFeuille);
   useLayoutEffect(() => {
     const element = feuille.current!, mesurer = () => {
@@ -60,10 +65,11 @@ export function Cadre({ etat, feuille, surFeuille, champ, pastilles, volet, lege
         <div className="haut-plan">{champ}{pastilles && <div className="pastilles-plan">{pastilles}</div>}</div>
         <div id="feuille" ref={feuille}>
           {!(telephone && legendeOuverte) && volet}
-          <VoletLegende legende={legende} ouverte={legendeOuverte} surOuvrir={(oui) => animerHauteur(feuille.current!, () => setLegendeOuverte(oui))} />
+          <VoletLegende legende={legende} palettes={palettes} ouverte={legendeOuverte} surOuvrir={(oui) => animerHauteur(feuille.current!, () => setLegendeOuverte(oui))} />
         </div>
       </div>
       {children}  {/* après la recherche et la fiche : au clavier, des centaines de cartes ne les précèdent pas */}
+      {aCentrer && <Bouton className="plein" id="autour" onClick={surCentrer}><Picto nom="recadrer" /><span>{`Centrer sur ${prenom(aCentrer)}`}</span></Bouton>}
       <div className="commandes">
         {avant}
         {defaut && <Rond picto="accueil" titre={`Revenir à ${nomComplet(defaut)}`} id="accueil" onClick={surDefaut} />}

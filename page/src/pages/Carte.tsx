@@ -20,7 +20,6 @@ import { AvecFrise } from '../rendu/frise.tsx';
 import type { FaitDuLieu } from '../rendu/lieux.tsx';
 import { listerGroupe, listerLieu, listerParcours, listerTrajets } from '../rendu/lieux.tsx';
 import { Volet } from '../rendu/liste.tsx';
-import { COULEURS } from '../rendu/migrations.ts';
 import { Panneau, useParente } from '../rendu/panneau.tsx';
 import { useFiltres } from '../rendu/periode.ts';
 import type { Reglage } from '../rendu/reglettes.tsx';
@@ -176,7 +175,7 @@ export default function Carte() {
 const FaitsMontres = ({ montres }: { montres: string[] }) => (
   <div className="faits" role="group" aria-label="Événements montrés">
     {[['naissance', 'Naissances'], ['deces', 'Décès']].map(([fait, nom]) => (
-      <Bouton key={fait} aria-pressed={montres.includes(fait)} data-fait={fait} onClick={() => changerAdresse({ faits: basculerFait(montres, fait) })}><span className="puce" style={{ background: `var(--${COULEURS[fait]})` }} />{nom}</Bouton>
+      <Bouton key={fait} aria-pressed={montres.includes(fait)} data-fait={fait} onClick={() => changerAdresse({ faits: basculerFait(montres, fait) })}><span className="puce" style={{ background: `var(--${fait})` }} />{nom}</Bouton>
     ))}
   </div>
 );

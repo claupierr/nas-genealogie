@@ -359,13 +359,16 @@ export function cadre(cartes: Carte[]): Cadre {
   return r;
 }
 
-// Cartes à allonger pour écrire un métier : celles qui en ont un, et leurs voisines accolées, pour qu'un bloc garde une seule hauteur.
-export function avecMetier(cartes: Carte[]) {
-  const allongees = new Set<string>();
+// Lignes dont allonger chaque carte pour écrire les métiers : autant à toutes celles d'un bloc, qui garde une seule hauteur. compter(carte) : celles que prend le sien.
+export function lignesDeMetier(cartes: Carte[], compter: (c: Carte) => number) {
+  const lignes = new Map<string, number>();
   for (const rangee of Map.groupBy(cartes.filter((c) => !c.relais), (c) => c.y).values()) {
     const blocs: Carte[][] = [];
     for (const c of rangee.sort((a, b) => a.x - b.x)) if (c.cote === 'milieu' || c.cote === 'droite') blocs.at(-1)!.push(c); else blocs.push([c]);
-    for (const bloc of blocs) if (bloc.some((c) => c.personne?.metier)) for (const c of bloc) allongees.add(c.cle);
+    for (const bloc of blocs) {
+      const n = Math.max(...bloc.map(compter));
+      if (n) for (const c of bloc) lignes.set(c.cle, n);
+    }
   }
-  return allongees;
+  return lignes;
 }

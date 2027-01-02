@@ -1,5 +1,6 @@
 // Canvas d'une lignée (arbre, constellation) : couleurs communes, couleur de chaque personne, liens tracés ensemble.
 import { encreSur } from '../donnees/palettes.ts';
+import type { Palettes } from './couleurs.ts';
 import { cssDe } from './couleurs.ts';
 import { couleur } from '../noyau/theme.ts';
 import { Toile } from './toile.ts';
@@ -13,6 +14,7 @@ export abstract class ToileLignee extends Toile<CouleursLignee> {
   teintes = new Map<string | null, string>();
   encres = new Map<string, string>();
   papier = 'surface';  // couleur derrière le dessin (css/app.css)
+  palettes: Palettes = {};
 
   // Au premier dessin, puis après un changement de thème ; faux si elles étaient déjà lues.
   lireCouleurs() {
@@ -27,7 +29,7 @@ export abstract class ToileLignee extends Toile<CouleursLignee> {
 
   // nomCouleur : rendu par donnees/coloration.ts
   teinte(nomCouleur: string | null) {
-    if (!this.teintes.has(nomCouleur)) this.teintes.set(nomCouleur, cssDe(nomCouleur));
+    if (!this.teintes.has(nomCouleur)) this.teintes.set(nomCouleur, cssDe(nomCouleur, this.palettes));
     return this.teintes.get(nomCouleur)!;
   }
 

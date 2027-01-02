@@ -20,9 +20,9 @@
   --vert: #188038;     --vert-fond: #e3f1e6;     --vert-texte: #0f5c27;
   --mer: #dfe6f1; --terre: #ffffff; --cote: #aab6c6;
   --gris: #4a4e57;     --gris-fond: #e6e9ef;     --gris-texte: #4a4e57;
-  /* coloration d'une lignée (donnees/coloration.ts), distincte pour les daltoniens ; l'or n'est qu'à la personne au centre */
-  --pere: #0b55c8; --mere: #a0007a; --branche-1: #25bdf0; --branche-2: #fc8ab8; --or: #f5b800; --station: #1d2a6b;
-  --domaine-1: #257de0; --domaine-2: #f47230; --domaine-3: #00b894; --domaine-4: #f2a600; --domaine-5: #ee7fac; --domaine-6: #008a17; --domaine-7: #6a4ce2;
+  --naissance: #257de0; --deces: #f47230; --station: #1d2a6b;
+  /* dans les deux modes : l'or de la personne au centre ; papier et encres des cartes colorées de l'arbre */
+  --or: #f5b800; --carte: #ffffff; --encre: #1b1c1f; --encre-2: #555962;
   --maison: #f4b800; --ombre: 0 1px 2px rgba(20, 25, 40, .16), 0 2px 10px rgba(20, 25, 40, .1);
   /* mouvement, comme tracker et cockpit ; durées et courbes reprises dans rendu/animation.ts et gestes/balayage.ts */
   --court: 150ms; --moyen: 250ms; --long: 400ms;
@@ -38,8 +38,7 @@
   --vert: #8dcc9f;     --vert-fond: #1f3526;     --vert-texte: #8dcc9f;
   --mer: #1a1c21; --terre: #2b2e34; --cote: #4a4f59;
   --gris: #c3c6cd;     --gris-fond: #2a2c31;     --gris-texte: #c3c6cd;
-  --pere: #3a74ff; --mere: #d024b0; --branche-1: #4fd0fa; --branche-2: #fea3b8; --or: #ffd24a; --station: #c8d3ff;
-  --domaine-1: #338ced; --domaine-2: #e76624; --domaine-3: #00a888; --domaine-4: #d28e05; --domaine-5: #e24d8b; --domaine-6: #0aac23; --domaine-7: #9887ef;
+  --naissance: #338ced; --deces: #e76624; --station: #c8d3ff;
   --ombre: 0 1px 3px rgba(0, 0, 0, .6), 0 3px 12px rgba(0, 0, 0, .35);
 }
 [data-teinte="bleu"]     { --teinte: var(--bleu);     --teinte-fond: var(--bleu-fond);     --teinte-texte: var(--bleu-texte); }
@@ -142,18 +141,19 @@ button.pastille:hover { background: color-mix(in srgb, var(--teinte) 12%, var(--
 #arbre { overflow: clip; background: var(--fond); touch-action: none; cursor: grab; user-select: none; }
 #arbre.de-loin { cursor: zoom-in; }
 #blocs { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; transform-origin: 0 0; }
-.personne { position: absolute; left: 0; top: 0; height: var(--h); padding: 0 5px; border: 0; border-radius: 18px; background: color-mix(in srgb, var(--teinte) 18%, var(--surface)); color: var(--texte); text-align: center; box-shadow: inset 0 -5px var(--teinte), inset 0 0 0 1.5px var(--teinte); }
+.personne { position: absolute; left: 0; top: 0; height: var(--h); padding: 0 5px; border: 0; border-radius: 18px; background: color-mix(in srgb, var(--teinte) 18%, var(--carte)); color: var(--encre); text-align: center; box-shadow: inset 0 -5px var(--teinte), inset 0 0 0 1.5px var(--teinte); }
 .personne > b, .personne > span, .personne > small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .personne > b { font-size: 14px; line-height: 18px; }
 .personne > span { font-size: 13px; line-height: 16px; }
-.personne > small { font-size: 12px; line-height: 16px; }
+.personne > small { font-size: 12px; line-height: 16px; color: var(--encre-2); }
 .personne > .estimee { font-style: italic; }
-/* métier, de près : la carte s'allonge vers le bas, et avec elle celles de son couple (avecMetier, donnees/disposition.ts) */
+/* métier, de très près, sur deux lignes au plus : la carte s'allonge vers le bas, et avec elle celles de son couple (METIER, rendu/arbre.ts) */
 .personne > .metier { display: none; }
-.de-pres > .allongee { height: calc(var(--h) + 14px); }
-.de-pres > .allongee > .metier { display: block; min-height: 14px; line-height: 14px; }
-.personne.sans-valeur { background: var(--surface); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gris) 45%, var(--surface)); }
-.personne.centrale { z-index: 1; background: var(--or); color: #1b1c1f; box-shadow: 0 0 0 3px var(--fond), 0 0 0 5.5px var(--texte); }
+.de-tres-pres > .allongee { height: calc(var(--h) + var(--lignes) * 12px + 5px); padding-bottom: 5px; }
+.de-tres-pres > .allongee > .metier { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; height: calc(var(--lignes) * 12px); font-size: 10px; line-height: 12px; white-space: normal; overflow-wrap: anywhere; }
+.personne.sans-valeur { color: var(--texte); background: var(--surface); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gris) 45%, var(--surface)); }
+.personne.sans-valeur > small { color: var(--texte-2); }
+.personne.centrale { z-index: 1; background: var(--or); color: var(--encre); box-shadow: 0 0 0 3px var(--fond), 0 0 0 5.5px var(--texte); }
 .personne.centrale > small { color: inherit; }
 .personne.inconnue { border: 1px dashed var(--bordure); background: var(--surface); box-shadow: none; color: var(--texte-2); opacity: 1; cursor: grab; }
 .partante { pointer-events: none; }  /* s'efface ; ni transition ni animation ici sur .personne : le script écrit sa place et son opacité à chaque image */
@@ -164,7 +164,8 @@ button.pastille:hover { background: color-mix(in srgb, var(--teinte) 12%, var(--
 .personne:is(.milieu, .droite)::before { content: ""; position: absolute; inset: 0 auto 0 -1px; width: 2px; background: var(--fond); }
 /* ligne entre deux personnes : au-dessus de la carte accolée, qui couvrirait le contour */
 .personne.sur-chemin:not(.centrale) { z-index: 1; box-shadow: 0 0 0 3px var(--teinte); }
-.personne.visee { z-index: 3; outline: 4px solid var(--texte); outline-offset: 5px; }
+.personne.visee { z-index: 3; outline: 3px solid var(--texte); }
+.personne.visee.sur-chemin { outline-width: 4px; outline-offset: 5px; }
 .personne.a-cheval { z-index: 2; }
 .lettre { position: absolute; left: -13px; top: -13px; width: 28px; height: 28px; border-radius: 50%; background: var(--texte); box-shadow: 0 0 0 2px var(--fond); color: var(--surface); font-size: 14px; font-style: normal; font-weight: 700; line-height: 28px; }
 .implexe { position: absolute; right: -6px; top: -6px; padding: 0 6px; border-radius: 10px; background: var(--texte); color: var(--surface); font-size: 12px; font-style: normal; font-weight: 700; line-height: 20px; }
@@ -332,8 +333,6 @@ button.pastille:hover { background: color-mix(in srgb, var(--teinte) 12%, var(--
 .zoom { display: flex; flex-direction: column; border-radius: 24px; background: var(--surface); box-shadow: var(--ombre); overflow: hidden; }
 .page-plan .zoom .rond { height: 46px; border-radius: 0; box-shadow: none; }
 .zoom .rond + .rond { border-top: 1px solid var(--filet); }
-.legende-plan { position: absolute; z-index: 3; left: 420px; top: 82px; max-width: calc(100% - 420px - 20px); overflow: hidden; font-size: 14px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
-.legende-plan > :not(:empty) { padding: 2px 8px; border-radius: 12px; background: color-mix(in srgb, var(--surface) 85%, transparent); }
 #vide { position: absolute; z-index: 3; inset: auto 80px 40% 424px; text-align: center; pointer-events: none; }
 #autour { position: absolute; z-index: 3; inset: auto 80px calc(var(--pied) + 16px) 424px; width: fit-content; max-width: calc(100% - 504px); margin: 0 auto; box-shadow: var(--ombre); white-space: nowrap; }
 #autour > span { overflow: hidden; text-overflow: ellipsis; }
@@ -616,7 +615,6 @@ progress { width: 100%; height: 8px; accent-color: var(--vert); }
   #palettes button { height: 40px; }
   .page-plan .commandes { right: 10px; bottom: calc(var(--pied) + var(--feuille, 0px) + 10px); }
   #autour { inset: auto 68px calc(var(--pied) + var(--feuille, 0px) + 64px) 50px; max-width: calc(100% - 118px); padding: 0 16px; }  /* une ligne au-dessus de la légende */
-  .legende-plan { left: 44px; top: 110px; max-width: calc(100% - 52px); }
   #vide { inset: auto 20px 50% 60px; }
   .page-plan #message { bottom: calc(var(--pied) + var(--feuille, 0px) + 118px); }
   :root[data-entree] .colonne-plan > * { animation: entree-ecran var(--moyen) var(--entree); }
