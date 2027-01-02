@@ -142,7 +142,7 @@ button.pastille:hover { background: color-mix(in srgb, var(--teinte) 12%, var(--
 #arbre { overflow: clip; background: var(--fond); touch-action: none; cursor: grab; user-select: none; }
 #arbre.de-loin { cursor: zoom-in; }
 #blocs { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; transform-origin: 0 0; }
-.personne { position: absolute; left: 0; top: 0; height: var(--h); padding: 0 5px; border: 0; border-radius: 18px; background: color-mix(in srgb, var(--teinte) 18%, var(--surface)); color: var(--texte); text-align: center; --contour: inset 0 0 0 1.5px color-mix(in srgb, var(--gris) 45%, var(--surface)); box-shadow: inset 0 -5px var(--teinte), var(--contour); }
+.personne { position: absolute; left: 0; top: 0; height: var(--h); padding: 0 5px; border: 0; border-radius: 18px; background: color-mix(in srgb, var(--teinte) 18%, var(--surface)); color: var(--texte); text-align: center; box-shadow: inset 0 -5px var(--teinte), inset 0 0 0 1.5px var(--teinte); }
 .personne > b, .personne > span, .personne > small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .personne > b { font-size: 14px; line-height: 18px; }
 .personne > span { font-size: 13px; line-height: 16px; }
@@ -152,7 +152,7 @@ button.pastille:hover { background: color-mix(in srgb, var(--teinte) 12%, var(--
 .personne > .metier { display: none; }
 .de-pres > .allongee { height: calc(var(--h) + 14px); }
 .de-pres > .allongee > .metier { display: block; min-height: 14px; line-height: 14px; }
-.personne.sans-valeur { background: var(--surface); box-shadow: var(--contour); }
+.personne.sans-valeur { background: var(--surface); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gris) 45%, var(--surface)); }
 .personne.centrale { z-index: 1; background: var(--or); color: #1b1c1f; box-shadow: 0 0 0 3px var(--fond), 0 0 0 5.5px var(--texte); }
 .personne.centrale > small { color: inherit; }
 .personne.inconnue { border: 1px dashed var(--bordure); background: var(--surface); box-shadow: none; color: var(--texte-2); opacity: 1; cursor: grab; }

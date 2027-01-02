@@ -4,12 +4,12 @@
 
 - **Âge** : cette couleur remplace « Durée de vie ». Les personnes vivantes y ont leur âge d'aujourd'hui, les autres l'âge de leur décès. Une naissance approchée ne donne pas d'âge.
 - **Fiche** : l'âge tient compte du mois de naissance quand le jour manque.
-- **Arbre** : plus d'infobulle sur les cartes ; un contour gris autour des cartes colorées ; un fond blanc pour celles qui n'ont pas de valeur, et pour les parents inconnus.
+- **Arbre** : plus d'infobulle sur les cartes ; un contour de leur couleur autour des cartes colorées ; un fond blanc pour celles qui n'ont pas de valeur, et pour les parents inconnus.
 - **Légende, ordinateur** : toucher le bloc, où que ce soit, ouvre le choix de la variable. Il se voit en entier, sans ascenseur.
 - **Légende, téléphone** : le bouton dit le nom de la variable choisie.
 - **Ordinateur** : onglets, paramètres et thème dans une seule barre.
 - **Personne par défaut** : une maison remplace l'étoile, dans la fiche comme sur le bouton qui y ramène.
-- **Constellation, téléphone** : des bulles plus petites.
+- **Constellation** : des bulles plus petites, de la même taille sur ordinateur et téléphone.
 
 ## Nouveautés de la v3.0.0
 

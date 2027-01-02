@@ -559,20 +559,20 @@ class Pages(unittest.TestCase):
             Vue.prototype.poser = function (...place) { window.vueCiel = this; return poser.apply(this, place); };
             cadre.dispatchEvent(new WheelEvent('wheel', { deltaY: 0, cancelable: true }));  // sans effet : la vue se fait connaître
             const ciel = lireCiel(await charger('1-I3'), 'ascendants');
-            dimensionner(ciel, { bulle: [6, innerWidth < 960 ? 42 : 62], trait: [3, 23] });
+            dimensionner(ciel, { bulle: [6, 42], trait: [3, 23] });
             new Attraction(ciel).avancer(Infinity);
             const p = ciel.personnes[ciel.rang.get('REF')];
             const [x, y] = versEcran(vueCiel, p.x, p.y);
             return [Math.round(b.left + x), Math.round(b.top + y)]; })()""".replace("REF", ref))
 
     def test_constellation_taille_des_bulles(self):
-        """Un tiers de moins au téléphone pour la plus grosse, celle du centre ; les places se calculent avec ces tailles."""
-        for largeur, hauteur, rayon in ((1280, 860, 62), (390, 844, 42)):
+        """La plus grosse, celle du centre, a la même taille sur ordinateur et téléphone ; les places se calculent avec elle."""
+        for largeur, hauteur in ((1280, 860), (390, 844)):
             n = self.ouvrir_ciel("?personne=1-I3", largeur, hauteur)
             x, y = self.bulle(n, "1-I3")
             dores = n.evaluer("""(() => { const c = document.querySelector('#dessin'), b = c.getBoundingClientRect(), e = c.width / b.width, { data } = c.getContext('2d').getImageData(0, Math.round((Y - b.top) * e), c.width, 1);
                 let n = 0; for (let i = 0; i < data.length; i += 4) if (data[i] === 245 && data[i + 1] === 184 && data[i + 2] === 0) n++; return n / e / vueCiel.echelle; })()""".replace("Y", str(y)))
-            self.assertAlmostEqual(dores, 2 * rayon, delta=4)
+            self.assertAlmostEqual(dores, 2 * 42, delta=4)
 
     def test_constellation_stable(self):
         """Deux ouvertures, même dessin ; l'autre sens le change, revenir le rend à l'identique."""
@@ -956,6 +956,9 @@ class Pages(unittest.TestCase):
         self.assertRegex(n.evaluer("document.querySelector('.centrale .valeur').textContent"), r"^\d+$")  # Émile est vivant : son âge aujourd'hui, celui que dit sa fiche
         self.assertEqual(n.evaluer("` - ${document.querySelector('.centrale .valeur').textContent} ans`"), n.evaluer("document.querySelector('#identite .age').textContent"))
         self.assertTrue(n.evaluer("document.querySelector(\".personne[data-ref='1-I14']\").matches('.sans-valeur')"))
+        ombres = n.evaluer("['1-I1', '1-I14'].map((ref) => getComputedStyle(document.querySelector(`.personne[data-ref='${ref}']`)).boxShadow.match(/(rgb|color)\\([^)]*\\)/g))")
+        self.assertEqual((len(ombres[0]), len(set(ombres[0])), len(ombres[1])), (2, 1, 1), ombres)  # bande et contour de la couleur de la carte ; sans valeur, le contour seul
+        self.assertNotEqual(ombres[0][0], ombres[1][0])  # gris
         self.retenu("coloration", "duree")
         self.choisir_couleur(n, "consanguinite")  # Henri seul a des parents apparentés
         n.attendre("document.querySelector('.echelle')?.innerText.includes('1,56')")
