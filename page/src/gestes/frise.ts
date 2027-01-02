@@ -1,7 +1,7 @@
 // Piste de la frise : glisser à la souris ou au doigt, et clavier. Ne connaît ni années ni période : la frise (rendu/frise.tsx) les en déduit.
 import type { Partie } from '../donnees/periode.ts';
 
-export interface Gestes {
+interface Gestes {
   enColonne: () => boolean; viser: (x: number) => Partie; surPrise: () => void; surGlisse: (partie: Partie, dx: number) => void;
   surTouche: (partie: Partie, ecart: number) => void; surFin: (abouti: boolean) => void;
 }

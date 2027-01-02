@@ -3,7 +3,7 @@ import { nombre, pluriel } from '../noyau/format.ts';
 
 export interface Point { tranche: number; n: number; valeur: number; bas: number | null; haut: number | null }
 export interface PointParts { tranche: number; n: number; parts: Record<string, number> }
-export type PointEmpile = PointParts & { etages: Map<string, [number, number]> };
+type PointEmpile = PointParts & { etages: Map<string, [number, number]> };
 export interface Mots { unite?: string; qui: string; taux?: string }
 
 export const ANS_PAR_TRANCHE = 50, PAS_GLISSANT = 10;  // périodes de 50 ans ; celles d'un graphe se recouvrent, tous les 10 ans (comme calculs/evolutions.rs)

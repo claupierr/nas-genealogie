@@ -7,7 +7,7 @@ export interface PersonneCiel extends Omit<PersonneLiee, 'parents' | 'enfants' |
   source: PersonneLiee; k: number; generation: number; cran: number; vers: number | null; conjoint: boolean; parents: number[]; enfants: number[]; conjoints: number[];
   x: number; y: number; direction: number; n: number; r: number; trait: number; fx?: number; fy?: number;
 }
-export interface CoupleCiel { parents: number[]; enfants: number[]; sautees: number[] }
+interface CoupleCiel { parents: number[]; enfants: number[]; sautees: number[] }
 export interface Ciel { personnes: PersonneCiel[]; couples: CoupleCiel[]; rang: Map<string, number>; racine: string; sens: string; generations: number; coudes: Map<string, number> }  // coudes : donnees/coudes.ts
 
 const PAS = 62;  // entre deux générations montrées, au départ

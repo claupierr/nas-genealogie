@@ -65,7 +65,7 @@ export const BarreOnglets = ({ etat, recherche, telephone }: { etat: Etat | null
   </header>
 );
 
-// Posés en haut à droite du dessin. L'état des données est le point du pignon.
+// Une seule barre, en haut à droite du dessin : onglets, données, thème. L'état des données est le point du pignon.
 export function OngletsPoses({ etat }: { etat: Etat | null }) {
   const titre = direDonnees(etat);
   return (

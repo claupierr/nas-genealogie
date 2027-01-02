@@ -4,7 +4,7 @@ import { cssDe } from './couleurs.ts';
 import { couleur } from '../noyau/theme.ts';
 import { Toile } from './toile.ts';
 
-export interface CouleursLignee { texte: string; discret: string; fond: string; centre: string; nom: string }
+interface CouleursLignee { texte: string; discret: string; fond: string; centre: string; nom: string }
 export interface Trace { chemin: Path2D; nomCouleur: string | null; epaisseur: number; opacite: number; pointille: boolean; devant: boolean }
 
 const POINTILLE = [2, 7];  // pixels : lien par-dessus des générations écartées

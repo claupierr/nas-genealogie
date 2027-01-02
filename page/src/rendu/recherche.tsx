@@ -73,7 +73,7 @@ export function ChampPersonnes({ lien, personne, defaut, surChoix }: Propres) {
   useEffect(() => { if (edition?.validee && trouvees[0] && pour === edition.texte.trim()) choisir(trouvees[0].ref); }, [edition, trouvees, pour]);
   const autre = lie && edition ? personnes[1 - edition.place] : null, ici = lie ? null : personnes[0];
   const proposees: [Personne, NomPicto, string][] = cherche ? trouvees.slice(0, MONTREES).map((p) => [p, 'prenom', vie(p)]) : [
-    ...(defaut && defaut.ref !== autre?.ref ? [[defaut, 'etoile', 'Personne par défaut']] as [Personne, NomPicto, string][] : []),
+    ...(defaut && defaut.ref !== autre?.ref ? [[defaut, 'accueil', 'Personne par défaut']] as [Personne, NomPicto, string][] : []),
     ...recentes().filter((p) => ![defaut, autre, ici].some((q) => q?.ref === p.ref)).map((p): [Personne, NomPicto, string] => [p, 'prenom', vie(p)])];
   const reste = cherche ? trouvees.length - MONTREES : 0;
   // En lien, au téléphone, rien ne recouvre l'arbre tant que l'on n'écrit pas : on peut y toucher la personne.

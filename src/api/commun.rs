@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use jiff::ZonedDateTime;
 use rusqlite::Connection;
 use serde::ser::SerializeSeq;
 use serde::{Serialize, Serializer};
@@ -9,6 +10,7 @@ use serde_json::{Map, Value};
 
 use super::memoire::Memoire;
 use crate::calculs::consanguinite::Coefficients;
+use crate::calculs::deplacements::Fait;
 use crate::calculs::profil::{self, Profil};
 use crate::calculs::statistiques::{Sens, Statistiques};
 use crate::calculs::vies::Population;
@@ -231,8 +233,8 @@ pub struct Lignee<'a> {
 
 impl<'a> Lignee<'a> {
     pub fn de(personnes: impl IntoIterator<Item = &'a Id>, statistiques: &'a Statistiques, coefficients: &Coefficients) -> Self {
-        let s = statistiques;
-        let ligne = |p: &Id| Ligne { profil: Some(profil::decrire(&s.mesures, &s.graphe, coefficients, *p)), ..Ligne::de(&s.population, *p) };
+        let (s, aujourdhui) = (statistiques, Fait::le(ZonedDateTime::now().date()));
+        let ligne = |p: &Id| Ligne { profil: Some(profil::decrire(s, coefficients, &aujourdhui, *p)), ..Ligne::de(&s.population, *p) };
         Self { champs: CHAMPS_PERSONNE.into_iter().chain(profil::CHAMPS).collect(), personnes: personnes.into_iter().map(ligne).collect() }
     }
 }

@@ -4,7 +4,7 @@
 import type { Periode } from './filtres.ts';
 import { limiter } from '../noyau/calcul.ts';
 
-export interface Annees { ancienne: number; derniere: number }
+interface Annees { ancienne: number; derniere: number }
 export interface Echelle { min: number; max: number; libre: { de: boolean; a: boolean } }
 export type Partie = 'de' | 'a' | 'plage';
 

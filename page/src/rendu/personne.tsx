@@ -28,12 +28,12 @@ interface Propres {
 
 export function VoletPersonne({ fiche, lien, centrale, pliage, surChoix, surValeur, surCentrale, surBranches }: Propres) {
   const { refus, choisirValeur } = useValeurs(fiche, surValeur), { enCours, choisirCentrale } = useCentrale(fiche, 'personne par défaut', surCentrale);
-  const defaut = fiche.ref === centrale, age = direAge(fiche), etoile = defaut ? `${nomComplet(fiche)} est la personne par défaut` : `Définir ${nomComplet(fiche)} comme personne par défaut`;
+  const defaut = fiche.ref === centrale, age = direAge(fiche), intitule = defaut ? `${nomComplet(fiche)} est la personne par défaut` : `Définir ${nomComplet(fiche)} comme personne par défaut`;
   const sousTitre = [dates(fiche), fiche.lieu_naissance].filter(Boolean).join(' · ');
   return (
     <Volet nom="Personne sélectionnée" pliage={pliage} cle={fiche.ref}
       tete={<><h2>{nomComplet(fiche)}</h2><span className="sous-titre"><span>{sousTitre || 'Dates inconnues'}</span>{age && <span className="age">{` - ${age}`}</span>}</span></>}
-      boutons={<Bouton className="etoile" id="centrale" aria-label={etoile} title={etoile} aria-pressed={defaut} disabled={enCours} onClick={() => { if (!defaut) void choisirCentrale(); }}><Picto nom="etoile" taille={22} plein={defaut} /></Bouton>}>
+      boutons={<Bouton className="maison" id="centrale" aria-label={intitule} title={intitule} aria-pressed={defaut} disabled={enCours} onClick={() => { if (!defaut) void choisirCentrale(); }}><Picto nom="accueil" taille={22} plein={defaut} /></Bouton>}>
       <p id="phrase">{defaut ? 'Personne par défaut' : lien ? phraseDuLien(lien.fiche, lien.parente) : '…'}</p>
       <Proches fiche={fiche} surChoix={surChoix} />
       <div className="fiche">

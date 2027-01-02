@@ -13,7 +13,7 @@ import { CATEGORIES, DEGRADES } from '../donnees/palettes.ts';
 import { ancrer } from './ancrage.ts';
 import { animerHauteur } from './animation.ts';
 import { INCONNUE, cssDe, paletteChoisie } from './couleurs.ts';
-import { Bouton, Rond } from './elements.tsx';
+import { Bouton } from './elements.tsx';
 
 const LARGEUR = 260;  // de la boîte des palettes (css/app.css), en pixels
 
@@ -84,11 +84,11 @@ function Palettes({ legende, actuelle, surChoix }: Ouverture & { surChoix: (choi
 
 type Panneau = 'variables' | 'palette' | null;  // ce qui est déplié au-dessus des couleurs
 
-/* Ordinateur : les couleurs toujours visibles, le choix de la variable se déplie au-dessus. Téléphone : un bouton rond, qui ouvre la légende entière à la
-   place de la fiche (`ouverte`). surOuvrir(oui) y est demandé. */
+/* Ordinateur : les couleurs toujours visibles ; toucher le bloc, où que ce soit, déplie au-dessus le choix de la variable, ou le replie. Téléphone : une
+   pastille au nom de la variable, qui ouvre la légende entière à la place de la fiche (`ouverte`). surOuvrir(oui) y est demandé. */
 export function VoletLegende({ legende, ouverte, surOuvrir }: { legende: Contenu | null; ouverte: boolean; surOuvrir: (oui: boolean) => void }) {
   useTeintes();
-  const telephone = useMedia(TELEPHONE), variable = useVariable(), [, nom] = VARIABLES.find(([cle]) => cle === variable)!, [panneau, setPanneau] = useState<Panneau>(null);
+  const telephone = useMedia(TELEPHONE), variable = useVariable(), [, nom, court] = VARIABLES.find(([cle]) => cle === variable)!, [panneau, setPanneau] = useState<Panneau>(null);
   const volet = useRef<HTMLElement>(null), ligne = useRef<HTMLDivElement>(null), entiere = !telephone || ouverte, aPalettes = !!legende && variable !== 'domaine' && !!(legende.gradient || legende.classes?.length);
   const montre: Panneau = !entiere ? null : panneau === 'palette' && aPalettes ? 'palette' : telephone ? 'variables' : panneau === 'palette' ? null : panneau;
   const deplier = (p: Panneau) => animerHauteur(volet.current!, () => setPanneau(p));
@@ -105,15 +105,15 @@ export function VoletLegende({ legende, ouverte, surOuvrir }: { legende: Contenu
     return () => document.removeEventListener('pointerdown', ailleurs);
   }, [panneau, telephone]);
   useCurseurRendu(ouverte, () => (ouverte ? '#variable' : '#ouvrir-legende'));
-  if (!entiere) return <Rond picto="palette" titre={`Couleurs : ${nom}`} id="ouvrir-legende" onClick={() => surOuvrir(true)} />;
+  if (!entiere) return <Bouton className="pastille-plan" id="ouvrir-legende" title={`Couleurs : ${nom}`} aria-label={`Couleurs : ${nom}`} onClick={() => surOuvrir(true)}>{court}</Bouton>;
 
   const replier = () => { if (telephone) { setPanneau(null); surOuvrir(false); } else deplier(panneau === 'variables' ? null : 'variables'); };
   const { classes, gradient, graduations = [] } = legende ?? {};
   return (
-    <section id="legende" className="volet" aria-label="Couleurs" ref={volet}>
+    <section id="legende" className="volet" aria-label="Couleurs" ref={volet} onClick={(e) => { if (!telephone && !(e.target as Element).closest('button')) replier(); }}>
       {montre === 'variables' && (
         <div id="variables" role="group" aria-label="Colorer selon" ref={ligne}>
-          {VARIABLES.map(([v, entier, court]) => <Bouton key={v} className="choix-plan" data-variable={v} aria-pressed={v === variable} aria-label={entier} title={entier} onClick={() => retenir({ coloration: v })}>{court}</Bouton>)}
+          {VARIABLES.map(([v, entier, abrege]) => <Bouton key={v} className="choix-plan" data-variable={v} aria-pressed={v === variable} aria-label={entier} title={entier} onClick={() => retenir({ coloration: v })}>{abrege}</Bouton>)}
         </div>
       )}
       {montre === 'palette' && (

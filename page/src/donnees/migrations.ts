@@ -18,8 +18,8 @@ export interface Trajet { personne: Personne; de: number; a: number; annee: numb
 export interface Migrations { sites: Site[]; comptes: Compte[]; trajets: Trajet[]; absents: MigrationsRecues['absents'] }
 export interface Groupe { x: number; y: number; nom: string; sites: Site[]; n: number }
 export interface Groupes { groupes: Groupe[]; groupeDe: Groupe[] }
-export type EffectifLieu = Record<'total' | 'naissance' | 'deces' | 'trajets', number>;
-export interface Reuni { de: Groupe; a: Groupe; n: number; annee: number }
+type EffectifLieu = Record<'total' | 'naissance' | 'deces' | 'trajets', number>;
+interface Reuni { de: Groupe; a: Groupe; n: number; annee: number }
 export interface Etape extends Position { cle: string; commune: string; faits: { type: string; annee: number | null; signe: string }[] }
 
 export const lirePersonnes = ({ champs_personne: champs, personnes }: PersonnesRecues) => personnes.map((v) => objet<Personne>(champs, v));

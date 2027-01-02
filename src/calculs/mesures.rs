@@ -198,7 +198,7 @@ fn transmises(aines: &Table<Id, Vec<(Id, usize)>>, valeurs: &Valeurs, sources: &
 }
 
 /// Années révolues entre deux dates exactes ; à un an près si l'une d'elles n'est connue qu'à l'année.
-fn age(naissance: Option<&Fait>, fait: &Fait) -> Option<i64> {
+pub fn age(naissance: Option<&Fait>, fait: &Fait) -> Option<i64> {
     let naissance = naissance.filter(|n| n.signe.is_empty() && fait.signe.is_empty())?;
     let avant_l_anniversaire = fait.ordre.get(4..)? < naissance.ordre.get(4..)?;
     Some(fait.annee? - naissance.annee? - i64::from(avant_l_anniversaire))
@@ -223,6 +223,12 @@ pub fn mesurer(s: &Sources, regroupements: &[Regroupements; variantes::DOMAINES.
     mesurer_lieux(&mut mesures, s);
     mesurer_vies(&mut mesures, s);
     mesures
+}
+
+/// Naissance des vivants présumés, si elle est datée : leur âge se compte au jour de la demande, et non une fois pour toutes.
+pub fn naissances_des_vivants(personnes: &Table<Id, Carte>, faits: &Faits) -> Table<Id, Fait> {
+    let dates = unique(faits, Type::Naissance).into_iter().filter(|(p, f)| f.annee.is_some() && personnes.get(p).is_some_and(|d| d.vivant));
+    dates.map(|(p, f)| (p, f.clone())).collect()
 }
 
 fn mesurer_textes(mesures: &mut Mesures, s: &Sources, regroupements: &[Regroupements; variantes::DOMAINES.len()], domaines: &Domaines) {
@@ -448,6 +454,25 @@ mod tests {
         assert_eq!(age(Some(&ne), &fait("1850-01-01", "v")), None);
         assert_eq!(age(Some(&ne), &fait("", "")), None);
         assert_eq!(age(None, &ne), None);
+    }
+
+    #[test]
+    fn age_d_un_vivant() {
+        use crate::stockage::consultation::essais::carte;
+        let vivant = || Carte { vivant: true, ..carte(Some(1950), None) };
+        let ne = |ordre: &str, signe: &'static str| vec![Fait { type_: Type::Naissance, ..fait(ordre, signe) }, fait("1990-01-01", "")];
+        let personnes =
+            Table::from_iter([(1, vivant()), (2, vivant()), (3, vivant()), (4, vivant()), (5, carte(Some(1950), Some(1990))), (6, vivant())]);
+        let faits = Table::from_iter([
+            (1, ne("1950-01-02", "")),
+            (2, ne("1950-01-03", "")),
+            (3, ne("2026-12-31", "")),
+            (4, ne("1950-01-01", "v")),
+            (5, ne("1950-01-01", "")),
+            (6, vec![fait("1990-01-01", "")]),
+        ]);
+        let (vivants, jour) = (naissances_des_vivants(&personnes, &faits), Fait::le(jiff::civil::date(2027, 1, 2)));
+        assert_eq!([1, 2, 3, 4, 5, 6].map(|p| age(vivants.get(&p), &jour)), [Some(77), Some(76), Some(0), None, None, None]);
     }
 
     #[test]

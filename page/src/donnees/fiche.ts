@@ -16,13 +16,17 @@ export function direDemi({ sexe, communs }: Pick<Frere, 'sexe' | 'communs'>) {
   return communs ? `${sexe === 'F' ? 'demi-sœur' : sexe === 'M' ? 'demi-frère' : 'demi-frère ou demi-sœur'} par ${communs === 1 ? 'le père' : 'la mère'}` : '';
 }
 
-// Âge au décès, ou l'âge actuel d'une personne présumée vivante. Null si l'on ne sait pas. Sans le jour des deux dates, à un an près : « env. ».
-const JOUR = /^\d{1,2}(er)? \p{L}+ \d{4}$/u;
+// Âge au décès, ou l'âge actuel d'une personne présumée vivante. Null si l'on ne sait pas. Sans le jour des deux dates, à un an près : « env. » ; leur mois
+// suffit à dire si l'anniversaire est passé.
+const JOUR = /^\d{1,2}(er)? \p{L}+ \d{4}$/u, MOIS = /^(\d{1,2}(er)? )?\p{L}+ \d{4}$/u;
 export function direAge({ naissance, signe_naissance, deces, signe_deces, vivant, evenements }: Fiche, aujourdhui = new Date().toISOString().slice(0, 10)) {
   const fin = vivant ? Number(aujourdhui.slice(0, 4)) : deces;
   if (naissance === null || fin === null || [signe_naissance, signe_deces].some((s) => ['av', 'ap', 'est'].includes(s))) return null;
-  const jour = (type: string, annee: number) => evenements.find((e) => e.type === type && JOUR.test(e.date) && e.ordre.startsWith(String(annee)))?.ordre ?? null;
-  const ne = signe_naissance ? null : jour('BIRT', naissance), mort = vivant ? aujourdhui : signe_deces ? null : jour('DEAT', fin);
-  const ans = (n: number) => (n > 1 ? `${n} ans` : n === 1 ? '1 an' : 'moins d’un an');
-  return ne && mort ? ans(fin - naissance - (mort.slice(5) < ne.slice(5) ? 1 : 0)) : `env. ${ans(fin - naissance)}`;
+  const dater = (type: string, annee: number, signe: string) => {
+    const [jour, mois] = [JOUR, MOIS].map((precision) => evenements.find((e) => !signe && e.type === type && precision.test(e.date) && e.ordre.startsWith(String(annee)))?.ordre);
+    return { ordre: jour ?? mois, exacte: !!jour };
+  };
+  const ne = dater('BIRT', naissance, signe_naissance), mort = vivant ? { ordre: aujourdhui, exacte: true } : dater('DEAT', fin, signe_deces);
+  const n = fin - naissance - (ne.ordre && mort.ordre && mort.ordre.slice(5) < ne.ordre.slice(5) ? 1 : 0);
+  return `${ne.exacte && mort.exacte ? '' : 'env. '}${n > 1 ? `${n} ans` : n === 1 ? '1 an' : 'moins d’un an'}`;
 }

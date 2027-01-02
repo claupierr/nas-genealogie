@@ -67,6 +67,8 @@ Deno.test('âge : exact au jour près si les deux dates le disent, sinon « env.
   assert.equal(direAge(de('1750', '14 juin 1801', jours)), 'env. 51 ans');
   assert.equal(direAge(de('1er mars 1750', '2 mars 1750', { ne: '1750-03-01', mort: '1750-03-02' })), 'moins d’un an');
   assert.equal(direAge(de('15 juin 1990', null, { ne: '1990-06-15', vivant: true }), '2027-01-01'), '36 ans');
+  const mai = { ne: '1990-05-01', vivant: true };  // le mois seul : avant l'anniversaire, après
+  assert.deepEqual(['2027-01-02', '2027-06-01'].map((jour) => direAge(de('mai 1990', null, mai), jour)), ['env. 36 ans', 'env. 37 ans']);
   assert.equal(direAge(de('1750', null)), null);
   for (const signe of ['av', 'ap', 'est']) assert.equal(direAge(de('1750', '1801', { signe_naissance: signe })), null);
 });

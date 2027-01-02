@@ -9,7 +9,7 @@ export interface Personne {
 
 export interface Couple { conjoint: PersonneLiee | null; enfants: PersonneLiee[]; nombre: number }  // combien ils en ont eu, montrés ou non
 
-// Personne d'une lignée, reliée aux siens. `enfants` : combien elle en a eu, présents ou non dans la lignée ;
+// Personne d'une lignée, reliée aux siens. `duree` : son âge, ou celui de son décès à partir de cinq ans ; `enfants` : combien elle en a eu, présents ou non dans la lignée ;
 // `freres` : combien ils sont dans sa fratrie, demis et elle compris, null si ses parents sont inconnus ou si elle est morte avant cinq ans ; `survivants` : ceux qui ont dépassé cinq ans.
 export interface PersonneLiee extends Personne {
   fin: number; metier: string; domaine: string | null; duree: number | null; mariage: number | null; enfants: number | null; freres: number | null; survivants: number | null;
@@ -26,14 +26,14 @@ export interface Fratrie { ascendant: PersonneLiee; generation: number; communs:
 
 export interface Lieu { commune: string; code: string; departement: string; pays: string; subdivision: string }
 
-export interface Temoin { role: string; personne: Personne | null; note: string }
+interface Temoin { role: string; personne: Personne | null; note: string }
 
 export interface Evenement {
   type: string; valeur: string; fichier: number; couple: number | null; date: string; date_origine: string; ordre: string; lieu: Lieu | null;
   heure: string; nature: string; cause: string; ages: Record<string, string>; temoins: Temoin[]; notes: string[]; sources: string[];
 }
 
-export interface FicheFichier {
+interface FicheFichier {
   fichier: number; xref: string; individu: number; nom: string; prenoms: string; sexe: string; filiation: string; surnom: string; autres_noms: string[];
   retenus: string[]; notes: string[]; sources: string[]; divers: { etiquette: string; valeur: string }[];
 }
@@ -58,7 +58,7 @@ export interface Reglages { seuil_vivant: number; fratries: boolean; conjoints: 
 
 export interface Bilan { nom: string; ajoutees: number; modifiees: number; disparues: number; avant: number; apres: number }
 
-export interface Tache {
+interface Tache {
   phase: 'repos' | 'construction' | 'confirmation' | 'echec'; etape?: string; part?: number | null; erreur?: string; bilan?: Bilan[];
   termine?: { action: string; bilan: Bilan[] | null; orphelins: number };
 }

@@ -36,7 +36,7 @@ interface Propres {
   legende: Legende | null;
   cible: Cible;
   zoomer: (facteur: number) => void;
-  defaut: Personne | null;            // personne par défaut, où ramène l'étoile ; null : pas de bouton
+  defaut: Personne | null;            // personne par défaut, où ramène la maison ; null : pas de bouton
   surDefaut: () => void;
   avant?: ReactNode;                  // bouton propre à l'écran, au-dessus des autres
   children: ReactNode;                // le dessin, et ce qui s'écrit dessus
@@ -66,7 +66,7 @@ export function Cadre({ etat, feuille, surFeuille, champ, pastilles, volet, lege
       {children}  {/* après la recherche et la fiche : au clavier, des centaines de cartes ne les précèdent pas */}
       <div className="commandes">
         {avant}
-        {defaut && <Rond picto="etoile" titre={`Revenir à ${nomComplet(defaut)}`} id="accueil" onClick={surDefaut} />}
+        {defaut && <Rond picto="accueil" titre={`Revenir à ${nomComplet(defaut)}`} id="accueil" onClick={surDefaut} />}
         {cible.centree ? <Rond picto="recadrer" titre="Tout voir" id="tout-voir" onClick={cible.toutVoir} /> : <Rond picto="cible" titre={cible.nom} id="recadrer" onClick={cible.recentrer} />}
         {!telephone && <div className="zoom"><Rond picto="plus" titre="Agrandir" id="zoom-plus" onClick={() => zoomer(1.3)} /><Rond picto="moins" titre="Réduire" id="zoom-moins" onClick={() => zoomer(1 / 1.3)} /></div>}
       </div>

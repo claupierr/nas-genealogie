@@ -6,7 +6,7 @@ import type { Coloration, Valeur } from '../donnees/coloration.ts';
 import type { Carte, Chemin, Couple, Disposition } from '../donnees/disposition.ts';
 import { avecMetier } from '../donnees/disposition.ts';
 import { creer } from '../noyau/dom.ts';
-import { annees, direMetier, nom, nomComplet, pluriel, prenom, vie } from '../noyau/format.ts';
+import { annees, direMetier, nom, pluriel, prenom } from '../noyau/format.ts';
 import { animer, effacer } from './animation.ts';
 import { INCONNUE } from './couleurs.ts';
 import type { Trace } from './lignee.ts';
@@ -221,14 +221,13 @@ export class DessinArbre extends ToileLignee {
       return;
     }
     element.dataset.ref = p.ref;
-    element.title = `${nomComplet(p)}, ${vie(p)}`;
     element.onclick = () => this.surChoix(p.ref);
     element.replaceChildren(
       creer('b', { textContent: prenom(p) }), creer('span', { textContent: nom(p) }),
       creer('small', { textContent: annees(p), className: p.signe_naissance === 'est' ? 'estimee' : '' }),
       creer('small', { className: 'metier', textContent: p.metier ? direMetier(p.metier) : '' }),
-      ...(c.lettre ? [creer('em', { className: 'lettre', textContent: c.lettre, title: `Personne ${c.lettre}` })] : []),
-      ...(c.places > 1 ? [creer('em', { className: 'implexe', textContent: `×${c.places}`, title: `Présent à ${c.places} places de l’arbre` })] : []),
+      ...(c.lettre ? [creer('em', { className: 'lettre', textContent: c.lettre })] : []),
+      ...(c.places > 1 ? [creer('em', { className: 'implexe', textContent: `×${c.places}` })] : []),
       creer('em', { className: 'valeur' }));
     this.#peindre(place);
   }

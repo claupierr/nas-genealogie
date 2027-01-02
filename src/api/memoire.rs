@@ -123,7 +123,8 @@ impl Deduit {
             annee: gens.situation.annee,
         };
         let mesurees = mesures::mesurer(&sources, &actuels.regroupements, &Domaines::nouveaux(&referentiels::DOMAINES));
-        let faites = Arc::new(Statistiques::nouvelles(gens.population.clone(), graphe, mesurees));
+        let vivants = mesures::naissances_des_vivants(&gens.population.personnes, &attestes.faits);
+        let faites = Arc::new(Statistiques::nouvelles(gens.population.clone(), graphe, mesurees, vivants));
         gens.statistiques = Some((actuels, faites.clone()));
         Ok(faites)
     }

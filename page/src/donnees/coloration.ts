@@ -18,7 +18,7 @@ type Atteintes = Map<string, Atteinte>;
 type Nombre = 'duree' | 'mariage' | 'enfants' | 'freres' | 'survivants' | 'consanguinite' | 'transmise';
 
 // clé, nom, nom court
-export const VARIABLES = [['branche', 'Branche familiale', 'Branche'], ['generation', 'Écart de génération', 'Génération'], ['domaine', 'Domaine d’activité', 'Activité'], ['duree', 'Durée de vie', 'Durée de vie'],
+export const VARIABLES = [['branche', 'Branche familiale', 'Branche'], ['generation', 'Écart de génération', 'Génération'], ['domaine', 'Domaine d’activité', 'Activité'], ['duree', 'Âge', 'Âge'],
   ['mariage', 'Âge au premier mariage', 'Âge au mariage'], ['enfants', 'Enfants par couple', 'Enfants'], ['freres', 'Fratrie', 'Fratrie'], ['survivants', 'Fratrie > 5 ans', 'Fratrie > 5 ans'],
   ['consanguinite', 'Consanguinité', 'Consanguinité'], ['transmise', 'Consanguinité transmise', 'Cons. transmise']];
 export const RANGS = 100;     // couleurs distinctes d'un gradient : l'œil n'en sépare pas davantage, et le dessin les trace par groupes

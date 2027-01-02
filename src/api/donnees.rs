@@ -52,7 +52,6 @@ struct Etat {
 
 #[derive(Serialize)]
 struct EnService {
-    date: Option<String>,
     centrale: Option<String>,
     annees: Option<Annees>,
     jonction: bool,
@@ -87,7 +86,6 @@ pub fn lire_etat(app: &Application, _: &Demande) -> Resultat<Reponse> {
         etat.session.insert("personne".to_owned(), encore_connue(&base, &etat.session)?);
         etat.a_appliquer = arbre::lire_meta(&base, "version_choix")?.and_then(|v| v.parse().ok()).unwrap_or(0) != choix::version(&choisis)?;
         etat.en_service = Some(EnService {
-            date: arbre::lire_meta(&base, "date")?,
             centrale: consultation::centrale(&base, choix::designation_centrale(&choisis)?)?,
             annees: app.memoire.annees(&base)?,
             jonction: jonction(&base)?.is_some(),

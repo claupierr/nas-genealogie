@@ -559,11 +559,20 @@ class Pages(unittest.TestCase):
             Vue.prototype.poser = function (...place) { window.vueCiel = this; return poser.apply(this, place); };
             cadre.dispatchEvent(new WheelEvent('wheel', { deltaY: 0, cancelable: true }));  // sans effet : la vue se fait connaître
             const ciel = lireCiel(await charger('1-I3'), 'ascendants');
-            dimensionner(ciel, { bulle: [6, 62], trait: [3, 23] });
+            dimensionner(ciel, { bulle: [6, innerWidth < 960 ? 42 : 62], trait: [3, 23] });
             new Attraction(ciel).avancer(Infinity);
             const p = ciel.personnes[ciel.rang.get('REF')];
             const [x, y] = versEcran(vueCiel, p.x, p.y);
             return [Math.round(b.left + x), Math.round(b.top + y)]; })()""".replace("REF", ref))
+
+    def test_constellation_taille_des_bulles(self):
+        """Un tiers de moins au téléphone pour la plus grosse, celle du centre ; les places se calculent avec ces tailles."""
+        for largeur, hauteur, rayon in ((1280, 860, 62), (390, 844, 42)):
+            n = self.ouvrir_ciel("?personne=1-I3", largeur, hauteur)
+            x, y = self.bulle(n, "1-I3")
+            dores = n.evaluer("""(() => { const c = document.querySelector('#dessin'), b = c.getBoundingClientRect(), e = c.width / b.width, { data } = c.getContext('2d').getImageData(0, Math.round((Y - b.top) * e), c.width, 1);
+                let n = 0; for (let i = 0; i < data.length; i += 4) if (data[i] === 245 && data[i + 1] === 184 && data[i + 2] === 0) n++; return n / e / vueCiel.echelle; })()""".replace("Y", str(y)))
+            self.assertAlmostEqual(dores, 2 * rayon, delta=4)
 
     def test_constellation_stable(self):
         """Deux ouvertures, même dessin ; l'autre sens le change, revenir le rend à l'identique."""
@@ -941,9 +950,11 @@ class Pages(unittest.TestCase):
         self.assertEqual(branches["1-I6"], branches["1-I1"])  # le père et son père
         self.assertNotEqual(branches["1-I7"], branches["1-I1"])  # sa mère a la sienne
         self.choisir_couleur(n, "duree")
-        self.assertEqual(n.evaluer("[document.querySelectorAll('.echelle i').length > 1, document.querySelectorAll('#couleurs .puce').length, document.querySelector('#variable b').textContent]"), [True, 0, "Durée de vie"])
+        self.assertEqual(n.evaluer("[document.querySelectorAll('.echelle i').length > 1, document.querySelectorAll('#couleurs .puce').length, document.querySelector('#variable b').textContent]"), [True, 0, "Âge"])
         durees = n.evaluer(teintes)
         self.assertTrue(durees["1-I1"].startswith("rgb("), durees)
+        self.assertRegex(n.evaluer("document.querySelector('.centrale .valeur').textContent"), r"^\d+$")  # Émile est vivant : son âge aujourd'hui, celui que dit sa fiche
+        self.assertEqual(n.evaluer("` - ${document.querySelector('.centrale .valeur').textContent} ans`"), n.evaluer("document.querySelector('#identite .age').textContent"))
         self.assertTrue(n.evaluer("document.querySelector(\".personne[data-ref='1-I14']\").matches('.sans-valeur')"))
         self.retenu("coloration", "duree")
         self.choisir_couleur(n, "consanguinite")  # Henri seul a des parents apparentés
@@ -959,7 +970,7 @@ class Pages(unittest.TestCase):
         n.attendre(f"document.documentElement.dataset.theme === 'sombre' && ({teintes})['1-I1'] !== ''")
         n.cliquer("#theme")
         n = self.ouvrir_ciel("?personne=1-I3")
-        self.assertEqual(n.evaluer("document.querySelector('#variable b').textContent"), "Durée de vie")
+        self.assertEqual(n.evaluer("document.querySelector('#variable b').textContent"), "Âge")
         depart = self.image(n)
         self.choisir_couleur(n, "generation")
         self.assertNotEqual(self.image(n), depart)
@@ -973,6 +984,7 @@ class Pages(unittest.TestCase):
         self.session(coloration="duree")
         for largeur, hauteur in ((1280, 860), (390, 844)):
             n = self.ouvrir("?personne=1-I3", largeur, hauteur)
+            self.assertEqual(n.evaluer("document.querySelectorAll('#arbre .personne[title], #arbre .personne [title]').length"), 0)  # aucune infobulle
             x, y = n.evaluer("(() => { const b = document.querySelector('.centrale').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()")
             if largeur > 400:
                 n.molette(x, y, -300)
@@ -980,7 +992,7 @@ class Pages(unittest.TestCase):
                 n.pincer(x, y, 60, 180)
             n.attendre(f"({ecrites})['1-I1'] === '75'")
             lues = n.evaluer(ecrites)
-            self.assertFalse({"1-I3", "1-I14"} & set(lues), lues)  # Émile, vivant ; sans décès connu
+            self.assertNotIn("1-I14", lues)  # sans décès connu
             self.assertTrue(all(v.isdigit() for v in lues.values()), lues)
             if largeur > 400:
                 self.choisir_couleur(n, "consanguinite")
@@ -1046,6 +1058,25 @@ class Pages(unittest.TestCase):
         self.assertTrue(n.evaluer("(() => { const c = document.querySelector('#variables [aria-pressed=true]').getBoundingClientRect(); return c.left >= 40 && c.right <= innerWidth; })()"))  # la ligne s'ouvre sur la variable choisie
         self.regler_palette(n, "jet")
         self.assertNotEqual(self.image(n), depart)
+
+    def test_legende_du_bloc(self):
+        """Ordinateur : toucher le bloc, où que ce soit, déplie le choix de la variable, entier, et le replie. Téléphone : une pastille au nom de la variable, qui ne touche pas « Centrer sur »."""
+        n = self.ouvrir()
+        for endroit in ("#couleurs", "#couleurs li", ".entete-volet > .replier"):
+            n.cliquer(endroit)
+            n.attendre(f"document.querySelector('#variables') && {n.ANIMATIONS_FINIES}")
+            self.assertTrue(n.evaluer("(() => { const v = document.querySelector('#variables'); return v.scrollHeight <= v.clientHeight; })()"))  # sans ascenseur
+            n.cliquer(endroit)
+            n.attendre(f"!document.querySelector('#variables') && {n.ANIMATIONS_FINIES}")
+        n.cliquer("#regler-palette")
+        n.attendre(f"document.querySelector('#palettes') && !document.querySelector('#variables') && {n.ANIMATIONS_FINIES}")
+        self.session(coloration="transmise")  # le nom le plus long
+        for largeur, hauteur in ((390, 844), (360, 640)):
+            n = self.ouvrir_ciel("?personne=1-I1&autour=1-I3", largeur, hauteur)
+            self.assertEqual(n.evaluer("document.querySelector('#ouvrir-legende').textContent"), "Cons. transmise")
+            self.assertEqual(self.debordent(n, ["#ouvrir-legende", "#autour", "#accueil", "#tout-voir, #recadrer"]), [])
+            self.assertFalse(n.evaluer("""(() => { const [a, b, c] = ['#ouvrir-legende', '#autour', '.commandes'].map((s) => document.querySelector(s).getBoundingClientRect()), croise = (p, q) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom;
+                return croise(a, b) || croise(a, c) || croise(b, c); })()"""))
 
     def test_statistiques_activites(self):
         """Toucher une aire liste les personnes de ce domaine et de cette période ; au clavier, toute la période ; la légende change les couleurs."""

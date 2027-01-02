@@ -2,7 +2,7 @@
 // sombre, sont écartées (bout pâle ou sombre d'un dégradé) ou bien foncées, ou éclaircies, juste assez pour s'en détacher. Une couleur : [rouge, vert, bleu], de 0 à 1.
 import { limiter } from '../noyau/calcul.ts';
 
-export type Rvb = number[];
+type Rvb = number[];
 type Suite = 'ylorrd' | 'pubu' | 'ylgn' | 'oranges' | 'paired' | 'set1';
 
 const FONDS = { clair: [255, 255, 255], sombre: [30, 32, 36] };  // --surface (css/app.css)

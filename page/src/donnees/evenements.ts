@@ -2,7 +2,7 @@
 import type { Evenement, Fiche, Lieu } from '../noyau/modeles.ts';
 
 export type EvenementReuni = Evenement & { fichiers: number[] };
-export interface Desaccord { champ: string; libelle: string; valeurs: { fichier: number; texte: string; affichee: boolean }[] }
+interface Desaccord { champ: string; libelle: string; valeurs: { fichier: number; texte: string; affichee: boolean }[] }
 
 const TYPES: Record<string, string> = {
   BIRT: 'Naissance', BAPM: 'Baptême', DEAT: 'Décès', BURI: 'Inhumation', CREM: 'Crémation', ADOP: 'Adoption', CONF: 'Confirmation',

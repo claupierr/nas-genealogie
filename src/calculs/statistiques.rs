@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Serialize;
 
+use super::deplacements::Fait;
 use super::evolutions::{self, ANS_PAR_TRANCHE, Point, glisser};
 use super::libelles::Cle;
 use super::mesures::{COMMUNE_DE_NAISSANCE, COUPLES, MORTALITE, Mesure, Mesures};
@@ -147,6 +148,8 @@ pub struct Statistiques {
     pub population: Population,
     pub graphe: Arc<Graphe>,
     pub mesures: Mesures,
+    /// Leur naissance, dont se tire leur âge.
+    pub vivants: Table<Id, Fait>,
     nes: Annees,
     morts: Annees,
     /// Des mesures qui ont leur propre année.
@@ -157,7 +160,7 @@ pub struct Statistiques {
 }
 
 impl Statistiques {
-    pub fn nouvelles(population: Population, graphe: Arc<Graphe>, mesures: Mesures) -> Self {
+    pub fn nouvelles(population: Population, graphe: Arc<Graphe>, mesures: Mesures, vivants: Table<Id, Fait>) -> Self {
         let annees = |lire: fn(&Carte) -> (Option<i64>, &str)| -> Annees {
             population
                 .personnes
@@ -174,6 +177,7 @@ impl Statistiques {
             population,
             graphe,
             mesures,
+            vivants,
             chiffres: Mutex::default(),
             retenues: Mutex::default(),
         }

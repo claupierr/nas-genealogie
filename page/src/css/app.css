@@ -23,7 +23,7 @@
   /* coloration d'une lignée (donnees/coloration.ts), distincte pour les daltoniens ; l'or n'est qu'à la personne au centre */
   --pere: #0b55c8; --mere: #a0007a; --branche-1: #25bdf0; --branche-2: #fc8ab8; --or: #f5b800; --station: #1d2a6b;
   --domaine-1: #257de0; --domaine-2: #f47230; --domaine-3: #00b894; --domaine-4: #f2a600; --domaine-5: #ee7fac; --domaine-6: #008a17; --domaine-7: #6a4ce2;
-  --etoile: #f4b800; --ombre: 0 1px 2px rgba(20, 25, 40, .16), 0 2px 10px rgba(20, 25, 40, .1);
+  --maison: #f4b800; --ombre: 0 1px 2px rgba(20, 25, 40, .16), 0 2px 10px rgba(20, 25, 40, .1);
   /* mouvement, comme tracker et cockpit ; durées et courbes reprises dans rendu/animation.ts et gestes/balayage.ts */
   --court: 150ms; --moyen: 250ms; --long: 400ms;
   --standard: cubic-bezier(.2, 0, 0, 1); --entree: cubic-bezier(.05, .7, .1, 1);
@@ -142,7 +142,7 @@ button.pastille:hover { background: color-mix(in srgb, var(--teinte) 12%, var(--
 #arbre { overflow: clip; background: var(--fond); touch-action: none; cursor: grab; user-select: none; }
 #arbre.de-loin { cursor: zoom-in; }
 #blocs { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; transform-origin: 0 0; }
-.personne { position: absolute; left: 0; top: 0; height: var(--h); padding: 0 5px; border: 0; border-radius: 18px; background: color-mix(in srgb, var(--teinte) 18%, var(--surface)); color: var(--texte); text-align: center; box-shadow: inset 0 -5px var(--teinte); }
+.personne { position: absolute; left: 0; top: 0; height: var(--h); padding: 0 5px; border: 0; border-radius: 18px; background: color-mix(in srgb, var(--teinte) 18%, var(--surface)); color: var(--texte); text-align: center; --contour: inset 0 0 0 1.5px color-mix(in srgb, var(--gris) 45%, var(--surface)); box-shadow: inset 0 -5px var(--teinte), var(--contour); }
 .personne > b, .personne > span, .personne > small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .personne > b { font-size: 14px; line-height: 18px; }
 .personne > span { font-size: 13px; line-height: 16px; }
@@ -152,10 +152,10 @@ button.pastille:hover { background: color-mix(in srgb, var(--teinte) 12%, var(--
 .personne > .metier { display: none; }
 .de-pres > .allongee { height: calc(var(--h) + 14px); }
 .de-pres > .allongee > .metier { display: block; min-height: 14px; line-height: 14px; }
-.personne.sans-valeur { background: color-mix(in srgb, var(--gris) 8%, var(--surface)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gris) 45%, var(--surface)); }
+.personne.sans-valeur { background: var(--surface); box-shadow: var(--contour); }
 .personne.centrale { z-index: 1; background: var(--or); color: #1b1c1f; box-shadow: 0 0 0 3px var(--fond), 0 0 0 5.5px var(--texte); }
 .personne.centrale > small { color: inherit; }
-.personne.inconnue { border: 1px dashed var(--bordure); background: none; box-shadow: none; color: var(--texte-2); opacity: 1; cursor: grab; }
+.personne.inconnue { border: 1px dashed var(--bordure); background: var(--surface); box-shadow: none; color: var(--texte-2); opacity: 1; cursor: grab; }
 .partante { pointer-events: none; }  /* s'efface ; ni transition ni animation ici sur .personne : le script écrit sa place et son opacité à chaque image */
 /* couple : un seul bloc, cartes accolées, séparées d'un filet */
 .personne.gauche { border-radius: 18px 0 0 18px; }
@@ -201,7 +201,7 @@ button.pastille:hover { background: color-mix(in srgb, var(--teinte) 12%, var(--
 .puces { display: flex; flex-wrap: wrap; gap: 4px; }
 .boite ul { max-height: 50dvh; overflow-y: auto; }
 .boite li { padding: 6px 0; }
-.rond.actif, .rond[aria-pressed="true"] { border-color: transparent; background: var(--bleu-fond) !important; color: var(--bleu-texte); }
+.rond.actif { border-color: transparent; background: var(--bleu-fond) !important; color: var(--bleu-texte); }
 
 /* ---------- arbre et constellation : le dessin sur tout l'écran, le reste posé dessus (rendu/cadre.tsx) ---------- */
 .pour-lecteur { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -216,21 +216,22 @@ button.pastille:hover { background: color-mix(in srgb, var(--teinte) 12%, var(--
 .volet { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-radius: 20px; background: var(--surface); box-shadow: var(--ombre); }
 .volet, .page-plan #recherche, .pastilles-plan > * { pointer-events: auto; }
 #panneau.volet { flex: 0 1 auto; }
-#legende.volet { flex: none; }
+#legende.volet { flex: none; cursor: pointer; }
 .page-plan :is(.rond, .pastille-plan) { border: 0; background: var(--surface); box-shadow: var(--ombre); }
 .page-plan .rond { width: 48px; height: 48px; }
 .page-plan :is(.rond, .pastille-plan):hover { background: var(--surface-2); }
 .page-plan #recherche .rond, .page-plan .branches-lien .rond, #regler-frise.rond { width: 44px; height: 44px; background: none; box-shadow: none; }
 
-/* onglets posés */
-.barre.posee { position: absolute; z-index: 4; top: 12px; right: 12px; margin: 0; }
-.posee nav { margin: 0; padding: 4px; border-radius: 26px; box-shadow: var(--ombre); }
+/* onglets posés, données et thème : une seule barre */
+.barre.posee { position: absolute; z-index: 4; top: 12px; right: 12px; gap: 0; margin: 0; padding: 4px; border-radius: 26px; background: var(--surface); box-shadow: var(--ombre); }
+.posee nav { position: relative; margin: 0 6px 0 0; padding: 0 6px 0 0; border-radius: 0; background: none; }
+.posee nav::after { content: ""; position: absolute; inset: 10px 0 10px auto; width: 1px; background: var(--bordure); }
 .posee nav a { min-height: 44px; padding: 0 16px; border-radius: 22px; }
-.page-plan .posee .rond { width: 52px; height: 52px; background: var(--surface) !important; }
+.page-plan .posee .rond { width: 44px; height: 44px; background: none !important; box-shadow: none; }
 .page-plan .posee .rond:hover { background: var(--surface-2) !important; }
 :is(.posee, #barre-basse) #etat { position: absolute; width: 10px; height: 10px; margin: 0; padding: 0; border-radius: 50%; background: currentColor; font-size: 0; }
 :is(.posee, #barre-basse) #etat::before { content: none; }
-.posee #etat { top: 11px; right: 11px; box-shadow: 0 0 0 2px var(--surface); }
+.posee #etat { top: 7px; right: 7px; box-shadow: 0 0 0 2px var(--surface); }
 :is(.posee, #barre-basse) #etat.occupe { animation: battement 1.6s ease-in-out infinite; }
 
 /* recherche : une personne, ou les deux d'un lien */
@@ -251,7 +252,7 @@ button.pastille:hover { background: color-mix(in srgb, var(--teinte) 12%, var(--
 .case.active, .case:focus-within { border-color: var(--bleu); }
 .case > i { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--texte); color: var(--surface); font-size: 13px; font-style: normal; font-weight: 700; line-height: 24px; text-align: center; }
 .vider { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--texte-2); }
-.vider:hover, .chevron:hover, .etoile:hover:not(:disabled) { background: var(--surface-2); }
+.vider:hover, .chevron:hover, .maison:hover:not(:disabled) { background: var(--surface-2); }
 #trouvees { position: absolute; top: 100%; left: 0; right: 0; max-height: 50dvh; padding: 6px 6px 8px; overflow-y: auto; border-top: 1px solid var(--filet); border-radius: 0 0 20px 20px; background: var(--surface); box-shadow: var(--ombre); clip-path: inset(0 -20px -20px); }
 #trouvees .proche { gap: 14px; padding: 4px 10px; }
 #trouvees .proche > svg { width: 20px; color: var(--texte-2); }
@@ -277,10 +278,10 @@ button.pastille:hover { background: color-mix(in srgb, var(--teinte) 12%, var(--
 .sous-titre > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sous-titre > .age { flex: none; }
 .sous-titre.detail-lien { display: block; white-space: normal; }
-.chevron, .etoile { display: grid; place-items: center; flex: none; width: 40px; height: 44px; padding: 0; border-radius: 22px; color: var(--texte-2); }
-.etoile { width: 44px; color: var(--bleu); }
-.etoile[aria-pressed="true"] { color: var(--etoile); cursor: default; }
-.etoile:disabled { opacity: 1; }
+.chevron, .maison { display: grid; place-items: center; flex: none; width: 40px; height: 44px; padding: 0; border-radius: 22px; color: var(--texte-2); }
+.maison { width: 44px; color: var(--bleu); }
+.maison[aria-pressed="true"] { color: var(--maison); cursor: default; }
+.maison:disabled { opacity: 1; }
 #accueil { color: var(--bleu); }
 .volet #contenu { position: relative; display: grid; align-content: start; gap: 12px; min-height: 0; padding: 0 14px 14px; overflow-y: auto; overscroll-behavior: contain; }
 .volet #contenu > #phrase { padding: 8px 12px; border-radius: 12px; background: var(--bleu-fond); color: var(--bleu-texte); font-size: 14px; }
@@ -307,7 +308,7 @@ button.pastille:hover { background: color-mix(in srgb, var(--teinte) 12%, var(--
 #etapes i::after { content: ""; position: absolute; left: 3px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border: 3px solid var(--teinte); border-radius: 50%; background: var(--surface); }
 
 /* couleurs */
-#variables { flex: none; display: flex; flex-wrap: wrap; gap: 6px; max-height: 158px; padding: 14px 14px 2px; overflow-y: auto; }
+#variables { flex: none; display: flex; flex-wrap: wrap; gap: 6px; max-height: calc(4 * 32px + 3 * 6px + 16px); padding: 14px 14px 2px; overflow-y: auto; }  /* quatre lignes ; l'ascenseur au-delà */
 .choix-plan { flex: none; height: 32px; padding: 0 12px; border: 1px solid var(--bordure); border-radius: 18px; background: none; font-size: 14px; white-space: nowrap; }
 .choix-plan:hover { background: var(--surface-2); }
 .choix-plan[aria-pressed="true"] { border-color: transparent; background: var(--bleu-fond); color: var(--bleu-texte); }
@@ -604,7 +605,8 @@ progress { width: 100%; height: 8px; accent-color: var(--vert); }
   .volet .proches :is(dt, .lien, dd) { line-height: 20px; }
   .volet .proches .lien { padding: 6px 0; }
   .suite-proches { margin-top: -2px; }
-  #ouvrir-legende { position: absolute; left: 10px; bottom: calc(100% + 10px); pointer-events: auto; }
+  #ouvrir-legende { position: absolute; left: 10px; bottom: calc(100% + 10px); height: 44px; padding: 0 16px; border-radius: 22px; pointer-events: auto; }
+  #legende.volet { cursor: default; }
   #variables { flex-wrap: nowrap; padding: 12px 14px 2px; overflow: auto hidden; scrollbar-width: none; }
   .choix-plan { height: 40px; }
   @media (max-width: 380px) {  /* les trois pastilles tiennent sans glisser */
@@ -613,10 +615,10 @@ progress { width: 100%; height: 8px; accent-color: var(--vert); }
   }
   #palettes button { height: 40px; }
   .page-plan .commandes { right: 10px; bottom: calc(var(--pied) + var(--feuille, 0px) + 10px); }
-  #autour { inset: auto 68px calc(var(--pied) + var(--feuille, 0px) + 10px) 108px; max-width: calc(100% - 176px); padding: 0 16px; }
+  #autour { inset: auto 68px calc(var(--pied) + var(--feuille, 0px) + 64px) 50px; max-width: calc(100% - 118px); padding: 0 16px; }  /* une ligne au-dessus de la légende */
   .legende-plan { left: 44px; top: 110px; max-width: calc(100% - 52px); }
   #vide { inset: auto 20px 50% 60px; }
-  .page-plan #message { bottom: calc(var(--pied) + var(--feuille, 0px) + 68px); }
+  .page-plan #message { bottom: calc(var(--pied) + var(--feuille, 0px) + 118px); }
   :root[data-entree] .colonne-plan > * { animation: entree-ecran var(--moyen) var(--entree); }
 }
 @media (prefers-reduced-motion: reduce) {

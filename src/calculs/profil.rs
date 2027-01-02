@@ -1,9 +1,11 @@
 //! Ce qui colore une personne dans l'arbre et la constellation, en plus de son état civil : tiré des mesures des statistiques.
 
 use super::consanguinite::Coefficients;
-use super::mesures::{ACTIVITE, COUPLES, FRERES, MORTALITE, Mesures, SURVIVANTS};
+use super::deplacements::Fait;
+use super::mesures::{ACTIVITE, COUPLES, FRERES, MORTALITE, Mesures, SURVIVANTS, age};
+use super::statistiques::Statistiques;
 use super::survie::Sort;
-use crate::stockage::graphe::{Communs, Graphe};
+use crate::stockage::graphe::Communs;
 use crate::tables::Id;
 
 pub const CHAMPS: [&str; 9] = ["metier", "domaine", "duree", "mariage", "enfants", "freres", "survivants", "consanguinite", "transmise"];
@@ -13,7 +15,7 @@ pub struct Profil<'m> {
     /// Le premier connu, et son domaine.
     pub metier: Option<&'m str>,
     pub domaine: Option<&'m str>,
-    /// Âge au décès, à partir de cinq ans : plus tôt, il ne colore pas, comme un âge inconnu.
+    /// Âge d'un vivant présumé, ou âge au décès à partir de cinq ans : plus tôt, il ne colore pas, comme un âge inconnu.
     pub duree: Option<i64>,
     /// Âge au premier mariage.
     pub mariage: Option<i64>,
@@ -35,13 +37,14 @@ pub fn survivants(mesures: &Mesures, fratrie: &[(Communs, Vec<Id>)]) -> usize {
     fratrie.iter().flat_map(|(_, siens)| siens).filter(a_survecu).count()
 }
 
-pub fn decrire<'m>(mesures: &'m Mesures, graphe: &Graphe, coefficients: &Coefficients, personne: Id) -> Profil<'m> {
+pub fn decrire<'s>(statistiques: &'s Statistiques, coefficients: &Coefficients, aujourdhui: &Fait, personne: Id) -> Profil<'s> {
+    let Statistiques { mesures, graphe, vivants, .. } = statistiques;
     let premiere = |mesure: &str| mesures[mesure].valeurs.get(&personne).and_then(|v| v.first());
     let nombre = |mesure: &str, element: Id| mesures[mesure].nombres.as_ref()?.get(&element).copied();
     Profil {
         metier: premiere("metiers").and_then(|m| mesures["metiers"].libelles.get(m)).map(String::as_str),
         domaine: premiere(ACTIVITE).map(|a| &**a),
-        duree: nombre("durees", personne),
+        duree: nombre("durees", personne).or_else(|| age(vivants.get(&personne), aujourdhui).filter(|ans| *ans >= 0)),
         mariage: nombre("mariages", personne),
         enfants: graphe.unions(personne).filter_map(|(c, _)| nombre(COUPLES, c)).max(),
         freres: nombre(FRERES, personne),

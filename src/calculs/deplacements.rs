@@ -3,6 +3,7 @@
 //! Un déplacement relie deux faits successifs d'une même personne, dans deux communes assez éloignées. Sa date est celle du second : on sait
 //! seulement que la personne était là cette année-là, pas quand elle a quitté le lieu précédent.
 
+use jiff::civil::Date;
 use rusqlite::Connection;
 use serde::Serialize;
 
@@ -35,6 +36,13 @@ pub struct Fait {
     pub signe: &'static str,
     /// Rang de la commune.
     pub site: Option<usize>,
+}
+
+impl Fait {
+    /// Un jour, où il ne se passe rien : ce jour même, pour un âge.
+    pub fn le(jour: Date) -> Self {
+        Self { type_: Type::Autre, ordre: jour.to_string(), annee: Some(jour.year().into()), signe: "", site: None }
+    }
 }
 
 pub type Faits = Table<Id, Vec<Fait>>;

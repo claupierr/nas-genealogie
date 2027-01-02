@@ -1,6 +1,7 @@
 """Routes de la parenté et du lien entre deux personnes, et mémoire du serveur, sur les familles fictives."""
 
 import unittest
+from datetime import date
 
 import socle
 SOURCE, DONNEES = socle.preparer()
@@ -46,6 +47,8 @@ class Liens(unittest.TestCase):
         self.assertEqual([lucien[c] for c in ("duree", "freres", "survivants")], [None] * 3)  # mort avant 5 ans : sans couleur, comme un inconnu ; sa fiche compte les siens
         self.assertEqual(lues["1-I3"][5:7], [1, 1])  # enfant unique
         self.assertEqual(lues["1-I12"][5:7], [None, None])  # parents inconnus
+        jour = date.today()
+        self.assertEqual([lues[ref][2] for ref in ("1-I3", "1-I4", "1-I2", "1-I14")], [jour.year - 1948 - ((jour.month, jour.day) < (5, 8)), jour.year - 1976 - ((jour.month, jour.day) < (7, 20)), 87, None])  # deux vivants : leur âge aujourd'hui ; une morte ; une fin inconnue
 
     def test_fratrie_de_la_fiche(self):
         """Demi-frères compris, avec le parent partagé (1 : le père) ; le nombre qui colore compte en plus la personne."""

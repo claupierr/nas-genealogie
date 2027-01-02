@@ -2,7 +2,7 @@
 import { taille } from '../noyau/calcul.ts';
 
 export type Effectif = Record<string, number>;
-export interface Anneau { n: number; r: number; parts: [string, number, number][] }
+interface Anneau { n: number; r: number; parts: [string, number, number][] }
 
 export const FAITS = ['naissance', 'deces'];
 

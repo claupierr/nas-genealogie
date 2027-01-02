@@ -1,5 +1,6 @@
 // Constellation à l'écran : son dessin, qui prend forme sous les yeux, sa vue (déplacement, zoom, rotation), son cadrage. La page lui dit quoi montrer.
 import type { PersonneLiee } from '../noyau/modeles.ts';
+import { TELEPHONE } from '../noyau/adresse.ts';
 import { calme } from '../noyau/mouvement.ts';
 import { DOIGT, cercleSous, placeDans, tourner, versSurface, vueSur } from '../noyau/repere.ts';
 import { Attraction } from '../donnees/attraction.ts';
@@ -21,7 +22,8 @@ const ENTREE = 50, SORTIE = 150;  // ms : une bulle seulement traversée n'est p
 const REPOS = 120;          // ms sans tourner avant de revoir de quel côté tourne chaque trait
 const DEGRE = Math.PI / 180;
 
-const TAILLES = { bulle: [6, 62], trait: [3, 23] };  // rayon à l'échelle 1, pixels de l'écran
+const BULLES = { ordinateur: [6, 62], telephone: [6, 42] };  // rayons à l'échelle 1 ; sur un petit écran, les plus grosses couvriraient les noms
+const TRAITS = [3, 23];     // pixels de l'écran
 
 type Garde = (p: PersonneLiee) => boolean;
 interface Rapports { surAngle: (degres: number) => void; surSurvol: (k: number | null) => void; surAppui: (k: number | null) => void }
@@ -135,7 +137,7 @@ export class SceneCiel {
   // Le dessin de ce qui est à montrer, à ses tailles.
   #composer(sens: string, garde: Garde) {
     const compose = lireCiel(restreindre(this.#centre, garde), sens, this.#directions);
-    dimensionner(compose, TAILLES);
+    dimensionner(compose, { bulle: BULLES[TELEPHONE.matches ? 'telephone' : 'ordinateur'], trait: TRAITS });
     return compose;
   }
 
